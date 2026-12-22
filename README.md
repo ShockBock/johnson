@@ -48,3 +48,7 @@ Window sills are at 1.0, so a window works like a waist-high wall.
 
 Door leaves, climbing over low walls, ammo and reloading, player death, enemy movement, sound, saving.
 A prone body can poke through a wall it lies against, because movement only keeps the character's middle clear.
+
+## License
+
+Public domain ([Unlicense](LICENSE)): do anything you like with it, no credit needed.
