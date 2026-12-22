@@ -51,4 +51,4 @@ A prone body can poke through a wall it lies against, because movement only keep
 
 ## License
 
-Public domain ([Unlicense](LICENSE)): do anything you like with it, no credit needed.
+[MIT](LICENSE), © 2026 ShockBock: use it for anything, but keep the copyright notice and license text with it.
