@@ -1,25 +1,49 @@
-# Johnson
+# Project Johnson
 
 Grey-box prototype with its own small engine: plain JavaScript and WebGL2, no libraries, no build step.
 
 Run `./play.sh`. It serves the folder on localhost and opens the default browser. Needs Python 3 and a browser with WebGL2.
-`?seed=7` in the address picks a town.
+`?seed=7` in the address picks a town. Exit game also stops the server.
 
 ## Controls
 
+As in the classic Fallout games, except where marked *.
+
 | Input | Action |
 |---|---|
-| Left click / double-click | Walk / run there (running stands up first) |
-| Right button | Fire. Hold for the machine gun. Grenade: hold to aim, release to throw |
-| Wheel | Zoom |
-| C, Z | Crouch, prone (again to stand) |
-| 1-5 | Pistol, rifle, machine gun, rocket launcher, grenade |
-| Middle-drag, WASD, arrows; Space | Pan; back to the player |
-| V | Walls: see-through near player and cursor / low / solid |
-| G, H, N | Grid, dummies shoot back, new town |
+| Right click, M | Change cursor: walk, look, and in combat aim |
+| Left click | Do what the cursor says. Double-click runs * |
+| Click the weapon in the bar | Aim, in or out of combat |
+| N | Attack mode, including aimed shots at a body part |
+| 1-9, 0 | Hold the weapon on that key * |
+| B | Back to the last weapon |
+| I, C, S, Esc or O | Inventory, character, skilldex, options |
+| A, Space, Enter | Start combat, end turn, end combat |
+| T | Turn-based or real time *. In real time Space pauses, and orders can be given while paused |
+| Q, E | Crouch, prone * |
+| Z | Rest |
+| Arrows, screen edges, middle-drag *; Home | Scroll; back to the player |
+| Wheel *, V *, G * | Zoom; walls see-through, low or solid; grid |
 
-Shots aimed at the ground fly level, so they pass over low walls. Shots aimed at a body go to the point under the cursor.
-A dark line ending in a cube means a wall stops the shot.
+In the inventory, point at a weapon and press a number to put it on that key. Click it to hold it.
+
+## Rules
+
+`game/rules.js` follows Fallout 2: the seven stats, 18 skills, 16 traits, action points, armor class, called shots,
+criticals, and damage threshold and resistance. `game/weapons.js` has 91 weapons with Fallout 2's numbers, plus bare hands.
+
+What had to change without hexes, or is new:
+
+- One hex is one metre, measured straight and unrounded. Walking costs 1 action point a metre, in fractions.
+- Partial cover: up to 40% off for the share of the body that is hidden. No line of sight at all is an X.
+- Shooting crouched is +10%, prone +20%. A crouched target is 5% harder to hit and a prone one 15%, beyond 4 m.
+  Changing stance costs 2 action points.
+- Shots are real: a miss flies on, and can hit whoever or whatever is behind.
+- In real time a full set of action points flows back in 3 seconds. An attack order repeats until the target drops.
+- The to-hit number runs from red through orange and yellow to green. (The originals drew it white.)
+
+In combat, outlines are green for you and friends, yellow for neutral, red for hostile, and dim for people heard but not seen.
+Attacking a bystander or a guard turns them hostile.
 
 ## World rules
 
@@ -40,15 +64,21 @@ Window sills are at 1.0, so a window works like a waist-high wall.
 
 ## Code
 
-- `engine/`: renderer, camera, input, grid world and collision, pathfinding, particles.
-- `game/`: `town.js` generator, `rig.js` dummy and poses, `character.js`, `weapons.js`, `combat.js`, `hud.js`, `main.js`.
-- `npm test` (Node 18+): walls, camera, towns, paths, cover, weapons.
+- `engine/`: renderer (with the outline pass), camera, input, grid world and collision, pathfinding, particles.
+- `game/`: `rules.js` character sheet, to-hit and damage; `weapons.js` table and models; `combat.js` attacks, projectiles and blasts;
+  `battle.js` turns, real time and enemy decisions; `people.js` townsfolk and raiders; `town.js` generator; `rig.js` dummy, poses and
+  melee moves; `character.js`; screens in `title.js`, `creation.js`, `inventory.js`, `panels.js`, `hud.js`, with texts in `texts.js`;
+  `main.js` ties it together.
+- `npm test` (Node 18+): walls, towns, paths, cover, rules, every weapon in every mode, whole battles.
 
 ## Not there yet
 
-Door leaves, climbing over low walls, ammo and reloading, player death, enemy movement, sound, saving.
+Experience and levels, armor to wear, looting, talking, ammo, door leaves, climbing over low walls, sound, saving.
+Combat skills, Sneak, First Aid and Doctor do something; the other skills, and five traits, are only on the sheet, which says so.
 A prone body can poke through a wall it lies against, because movement only keeps the character's middle clear.
 
 ## License
 
 [MIT](LICENSE), © 2026 ShockBock: use it for anything, but keep the copyright notice and license text with it.
+
+The files in `fonts/` are not covered by it: they belong to their own makers, under their own terms.

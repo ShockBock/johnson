@@ -4,7 +4,7 @@ import { rng } from "../engine/math.js";
 const GROUND = 150, STREET = 128, FLOOR = 178, YARD = 142;
 const LOWER = [WALL.low, WALL.waist, WALL.waist, WALL.chest];
 
-/** Build a town of roofless single-storey buildings. Returns {world, spawn: [x, y], dummies: [{x, y, stance, yaw}], buildings}. */
+/** Build a town of roofless single-storey buildings. Returns {world, spawn: [x, y], people: [{x, y, kind, yaw}], buildings}. */
 export function makeTown(seed, size = 120) {
   const R = rng(seed), world = new World(size, size);
   const room = new Int32Array(size * size);   // 0 outdoors, otherwise a room number unique in the town
@@ -153,17 +153,30 @@ export function makeTown(seed, size = 120) {
   }
   world.build();
 
-  // Target dummies, some near the start and the rest all over
-  const seen = world.flood(si, sj), dummies = [];
-  for (let tries = 0; dummies.length < 30 && tries < 6000; tries++) {
-    const near = dummies.length < 7, d = near ? 15 : size;
-    const i = R.int(Math.max(1, si - d), Math.min(size - 2, si + d)), j = R.int(Math.max(1, sj - d), Math.min(size - 2, sj + d));
-    if (!seen[world.cell(i, j)] || !farFromSpawn(i, j, 4) || dummies.some(o => Math.hypot(o.x - i, o.y - j) < 4)) continue;
-    if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => !world.open(i, j, a, b) && world.between(i, j, a, b)?.kind !== "wall") ) continue;
-    if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => world.between(i, j, a, b)?.kind === "door")) continue;
-    dummies.push({ x: i + 0.5, y: j + 0.5, stance: R.pick([0, 0, 0, 1, 1, 2]), yaw: R() * Math.PI * 2 });
+  // People: bystanders and friends near the start, and bands of hostiles farther off
+  const seen = world.flood(si, sj), people = [];
+  const fits = (i, j) => world.inside(i, j) && seen[world.cell(i, j)] && !people.some(o => Math.hypot(o.x - i - 0.5, o.y - j - 0.5) < 1.6)
+    && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => { const e = world.between(i, j, a, b); return e ? e.kind === "wall" : true; });
+  const place = (kind, ci, cj, near, far) => {
+    for (let tries = 0; tries < 300; tries++) {
+      const i = Math.round(ci + (R() * 2 - 1) * far), j = Math.round(cj + (R() * 2 - 1) * far);
+      if (Math.hypot(i - ci, j - cj) < near || !fits(i, j)) continue;
+      people.push({ x: i + 0.5, y: j + 0.5, kind, yaw: R() * Math.PI * 2 });
+      return true;
+    }
+    return false;
+  };
+  for (const kind of ["guard", "guard", "townsperson", "townsperson"]) place(kind, si, sj, 3, 10);
+  for (let n = 0; n < 8; n++) place("townsperson", size / 2, size / 2, 14, size / 2 - 3);
+  for (let bands = 0, tries = 0; bands < 8 && tries < 400; tries++) {
+    const i = R.int(4, size - 5), j = R.int(4, size - 5), d = Math.hypot(i - si, j - sj);
+    if (d < 19 || (bands < 2 && d > 34) || people.some(o => o.band && Math.hypot(o.x - i, o.y - j) < 18) || !fits(i, j)) continue;
+    const from = people.length;
+    for (const kind of R.pick([["raider", "raider", "thug"], ["thug", "thug"], ["raider", "gunner"], ["raider", "thug", "gunner"]])) place(kind, i, j, 0, 4);
+    bands++;
+    for (const p of people.slice(from)) p.band = bands;
   }
-  return { world, spawn: [si + 0.5, sj + 0.5], dummies, buildings, room };
+  return { world, spawn: [si + 0.5, sj + 0.5], people, buildings, room };
 }
 
 const count = seen => seen.reduce((a, b) => a + b, 0);

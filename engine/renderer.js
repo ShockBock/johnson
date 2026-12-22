@@ -132,6 +132,35 @@ void main() {
   o = vec4(light(c, vec3(0.0, 0.0, 1.0), vWorld), 1.0);
 }`;
 
+// Outlines: the marked bodies are drawn flat into a mask, then every pixel just outside the mask takes its colour, with slow
+// bands of brightness rolling down the screen as Fallout 2's cycling outline colours did.
+const MASK_FS = `#version 300 es
+precision highp float;
+in vec3 vColor; out vec4 o;
+void main() { o = vec4(vColor, 1.0); }`;
+
+const FULL_VS = `#version 300 es
+void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }`;
+
+const OUTLINE_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uMask; uniform float uWidth, uTime; out vec4 o;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy), size = textureSize(uMask, 0);
+  if (texelFetch(uMask, p, 0).a > 0.5) discard;
+  int w = int(uWidth);
+  vec4 n = vec4(0.0);
+  for (int x = -w; x <= w; x++) for (int y = -w; y <= w; y++) {
+    if (abs(x) + abs(y) > w) continue;
+    vec4 m = texelFetch(uMask, clamp(p + ivec2(x, y), ivec2(0), size - 1), 0);
+    if (m.a > n.a) n = m;
+  }
+  if (n.a < 0.5) discard;
+  float wave = 0.5 + 0.5 * sin(6.2831853 * (-gl_FragCoord.y / uWidth / 46.0 - uTime * 0.7));
+  float beat = 0.88 + 0.12 * sin(uTime * 5.0);
+  o = vec4(mix(n.rgb * 0.5, mix(n.rgb, vec3(1.0), 0.28), wave * wave) * beat, 1.0);
+}`;
+
 const DEPTH_FS = `#version 300 es
 precision highp float;
 void main() {}`;
@@ -139,6 +168,7 @@ void main() {}`;
 export class Renderer {
   sun = norm([0.42, -0.62, 1.0]);
   dynamic = new Batch();
+  marked = new Batch();   // bodies to outline, each in its outline colour
   #static = null;
   #buffers = new Map();
 
@@ -149,6 +179,11 @@ export class Renderer {
     this.main = this.#program(VS, FS);
     this.ground = this.#program(GROUND_VS, GROUND_FS);
     this.depth = this.#program(VS, DEPTH_FS);
+    this.mask = this.#program(VS, MASK_FS);
+    this.outline = this.#program(FULL_VS, OUTLINE_FS);
+    this.maskMap = gl.createTexture();
+    this.maskFbo = gl.createFramebuffer();
+    this.maskSize = [0, 0];
     this.meshes = {};
     for (const [name, data] of Object.entries(MESHES)) {
       const buffer = gl.createBuffer();
@@ -256,7 +291,7 @@ export class Renderer {
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   }
 
-  /** @param view {holes: [x,y,z,radius][], cutHeight, grid, flashes: [x,y,z,power][]} */
+  /** @param view {holes: [x,y,z,radius][], cutHeight, grid, flashes: [x,y,z,power][], time} */
   render(camera, view) {
     const gl = this.gl, vp = camera.matrix(), lightVP = this.#lightMatrix(camera), cut = view.cutHeight ?? 99;
     this.#upload(this.dynamic, "dynamic", gl.DYNAMIC_DRAW);
@@ -322,6 +357,36 @@ export class Renderer {
       gl.depthMask(true);
       gl.disable(gl.BLEND);
     }
+    if (Object.values(this.marked.lists).some(l => l.n)) this.#outlines(vp, view.time ?? 0);
     gl.bindVertexArray(null);
+  }
+
+  #outlines(vp, time) {
+    const gl = this.gl, { width: w, height: h } = this.canvas;
+    gl.bindTexture(gl.TEXTURE_2D, this.maskMap);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.maskFbo);
+    if (this.maskSize[0] !== w || this.maskSize[1] !== h) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.maskMap, 0);
+      this.maskSize = [w, h];
+    }
+    this.#upload(this.marked, "marked", gl.DYNAMIC_DRAW);
+    gl.disable(gl.DEPTH_TEST);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(this.mask.p);
+    gl.uniformMatrix4fv(this.mask.u.uVP, false, vp);
+    gl.uniform1f(this.mask.u.uCutHeight, 99);
+    this.#draw(this.marked, "marked");
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.useProgram(this.outline.p);
+    gl.uniform1i(this.outline.u.uMask, 0);
+    gl.uniform1f(this.outline.u.uWidth, Math.max(1, Math.round(w / this.canvas.clientWidth)));
+    gl.uniform1f(this.outline.u.uTime, time);
+    gl.bindVertexArray(this.emptyVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.enable(gl.DEPTH_TEST);
   }
 }

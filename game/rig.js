@@ -1,6 +1,6 @@
 import { add, sub, mul, mad, dot, cross, norm, len, mix, lerp, clamp, smooth } from "../engine/math.js";
 import { KIND } from "../engine/renderer.js";
-import { drawWeapon } from "./weapons.js";
+import { drawWeapon, MODELS } from "./weapons.js";
 
 // A crash-test dummy posed entirely in code: feet and hands are placed, and two-bone IK bends the limbs to reach.
 // Local space: x forward, y left, z up, origin on the ground. Height 1.76 m.
@@ -34,9 +34,41 @@ function ik(a, target, l1, l2, pole) {
   return [mad(mad(a, d, x), side, h), mad(a, d, l)];
 }
 
+// Melee attacks as key poses: [time, hand, weapon direction, shoulder twist, lean, step forward]. Hands are measured from the
+// right shoulder (from between the shoulders for two-handed swings). The blow lands at STRIKE_AT.
+export const STRIKE_AT = 0.55;
+const STRIKES = {
+  slash: [[0.34, [-0.14, -0.26, 0.24], [-0.5, -0.3, 0.8], -0.7, -0.05, 0], [0.55, [0.47, 0.1, -0.02], [0.92, 0.38, -0.05], 0.5, 0.16, 1], [0.72, [0.24, 0.42, -0.22], [0.25, 0.95, -0.25], 0.85, 0.2, 1]],
+  heave: [[0.38, [-0.06, -0.2, 0.36], [-0.75, -0.25, 0.6], -0.6, -0.14, 0], [0.55, [0.47, 0.02, -0.08], [0.97, 0.1, -0.1], 0.35, 0.3, 1], [0.72, [0.4, 0.16, -0.42], [0.75, 0.25, -0.62], 0.5, 0.4, 1]],
+  thrust: [[0.34, [-0.2, -0.1, -0.24], [1, 0.04, 0.12], -0.6, 0, 0], [0.55, [0.5, 0.08, -0.08], [1, 0.02, 0], 0.6, 0.2, 1], [0.68, [0.48, 0.08, -0.1], [1, 0.02, 0], 0.6, 0.2, 1]],
+  punch: [[0.32, [-0.08, -0.08, -0.16], [1, 0, 0.1], -0.6, 0, 0], [0.55, [0.54, 0.16, 0.0], [1, 0, 0], 0.8, 0.16, 1], [0.66, [0.52, 0.16, 0], [1, 0, 0], 0.8, 0.16, 1]],
+  kick: [[0.32, [0.2, -0.02, -0.1], [1, 0, 0.1], -0.2, 0.05, 0], [0.55, [0.08, -0.14, -0.14], [1, 0, 0.1], 0.3, -0.32, 0], [0.68, [0.08, -0.14, -0.14], [1, 0, 0.1], 0.3, -0.32, 0]]
+};
+// Resting guards: hand, direction. up is ready to fight, low is at ease.
+const GUARDS = {
+  one: { up: [[0.27, -0.05, -0.16], [0.5, 0.05, 0.86]], low: [[0.08, -0.08, -0.47], [0.92, 0, -0.38]] },
+  two: { up: [[0.26, -0.08, -0.22], [0.05, 0.2, 0.97]], low: [[0.2, -0.12, -0.42], [0.55, 0.75, 0.35]] },
+  spear: { up: [[0.02, -0.08, -0.32], [1, 0.12, 0.08]], low: [[0.16, -0.06, -0.36], [0.35, 0.2, 0.9]] },
+  fist: { up: [[0.25, 0.07, -0.08], [0.7, 0.1, 0.7]], low: [[0.07, -0.05, -0.5], [0.4, 0, -0.9]] }
+};
+
+// Pose of a melee hold at a moment of a strike: {hand, dir, twist, lean, step}
+function strikePose(hold, kind, t, ready) {
+  const g = GUARDS[hold], rest = [0, mix(g.up[0], g.low[0], ready), mix(g.up[1], g.low[1], ready), 0, 0, 0];
+  if (t == null) return rest;
+  const keys = [rest, ...STRIKES[kind], [1, ...rest.slice(1)]];
+  let i = 0;
+  while (i < keys.length - 2 && keys[i + 1][0] < t) i++;
+  const [a, b] = [keys[i], keys[i + 1]], q = (t - a[0]) / (b[0] - a[0]), f = b[0] === STRIKE_AT ? q * q : smooth(q);   // the blow itself speeds up
+  return [t, mix(a[1], b[1], f), mix(a[2], b[2], f), lerp(a[3], b[3], f), lerp(a[4], b[4], f), lerp(a[5], b[5], f)];
+}
+
+/** Which strike a weapon model makes in an attack mode. */
+export const strikeFor = (hold, kind) => kind === "punch" || kind === "kick" || kind === "thrust" ? kind : hold === "two" ? "heave" : "slash";
+
 /**
  * Pose and draw a character. c: {pos, yaw, stance (0-2), gait (cycles), stride (m), moving (0-1), running (0-1), moveDir (local radians),
- * aim (0-1), aimPitch, weapon, kick, throwing (0-1 or null), fall (0-1), fallDir (local radians), twitch, colors}.
+ * aim (0-1), aimPitch, weapon, kick, throwing (0-1 or null), strike (0-1 or null), strikeKind, fall (0-1), fallDir (local radians), twitch, colors}.
  * Returns {muzzle, hand}: world positions.
  */
 export function drawDummy(batch, c) {
@@ -54,13 +86,18 @@ export function drawDummy(batch, c) {
 
   // Walk cycle
   const cyc = c.gait * Math.PI * 2, mdx = Math.cos(c.moveDir), mdy = Math.sin(c.moveDir);
+  const model = MODELS[c.weapon?.model ?? "bare"], armed = c.weapon ? c.weapon.model : null, hold = model.hold;
+  const gunLike = hold === "pistol" || hold === "long" || hold === "shoulder", handToHand = !gunLike && hold !== "throw";
+  const ready = (1 - c.aim) * (1 - prone);
+  const blow = handToHand ? strikePose(hold, c.strikeKind, c.strike, 1 - c.aim) : null, twist = blow ? blow[3] : 0, lunge = blow ? blow[5] : 0;
+  const kicking = c.strike != null && c.strikeKind === "kick" ? smooth(1 - Math.abs(c.strike - 0.6) / 0.38) : 0;
   const pelvis = between(POSE.pelvis, s);
+  pelvis[0] += lunge * 0.12; pelvis[2] -= lunge * 0.05;
   pelvis[2] += m * (up * (-0.045 - 0.05 * c.running + Math.abs(Math.cos(cyc)) * lerp(0.025, 0.07, c.running)) + crouch * 0.05);
-  const spine = between(POSE.spine, s) + m * up * lerp(0.05, 0.3, c.running) * mdx + m * crouch * 0.12 - c.twitch * 0.35;
+  const spine = between(POSE.spine, s) + m * up * lerp(0.05, 0.3, c.running) * mdx + m * crouch * 0.12 - c.twitch * 0.35 + (blow ? blow[4] : 0);
   const u = [Math.sin(spine), Math.sin(cyc) * 0.03 * m, Math.cos(spine)];
-  const fwd = [Math.cos(spine), 0, -Math.sin(spine)];
   const sway = Math.sin(cyc) * 0.12 * m * (1 - c.aim) * (1 - prone * 0.5);   // shoulders turn against the hips
-  const left = norm([-sway, 1, 0]);
+  const left = norm([-sway - Math.sin(twist), Math.cos(twist), 0]), fwd = norm(cross(left, u));
 
   const foot = (base, phase) => {
     const t = ((c.gait + phase) % 1 + 1) % 1, half = c.stride / 2;
@@ -72,6 +109,8 @@ export function drawDummy(batch, c) {
     return { p: mix(base, step, m), lift: lift * m };
   };
   const feet = [foot(between(POSE.footL, s), 0), foot(between(POSE.footR, s), 0.5)];
+  feet[0].p[0] += lunge * 0.24; feet[1].p[0] -= lunge * 0.12;
+  if (kicking) feet[1].p = mix(feet[1].p, [0.78, -0.03, 0.88], kicking);
 
   // Torso and head
   const chest = mad(pelvis, u, 0.17), shoulders = mad(pelvis, u, 0.46), neck = mad(pelvis, u, 0.52);
@@ -81,13 +120,13 @@ export function drawDummy(batch, c) {
   const face = norm(mix(hf, [1, 0, 0.05], prone)), crown = norm(cross(face, [0, 1, 0]));
 
   // Weapon placement
-  const w = c.weapon, long = w && w.id !== "pistol" && w.id !== "grenade", ready = (1 - c.aim) * (1 - prone);
+  const long = hold === "long" || hold === "shoulder", shoulder = hold === "shoulder";
   const gunZ = between(MUZZLE_Z, s), bob = Math.sin(cyc * 2) * 0.012 * m;
-  const pitch = lerp(c.aimPitch * c.aim, w?.id === "launcher" ? 0.5 : lerp(-0.75, -0.3, crouch), ready) + c.kick * 1.6;
-  const gx = [Math.cos(pitch), 0, Math.sin(pitch)], gy = [0, 1, 0], gz = [-Math.sin(pitch), 0, Math.cos(pitch)];
-  let grip = [shoulders[0] + (long ? 0.2 : 0.46), long ? -0.13 : -0.03, gunZ - (w?.muzzle?.[2] ?? 0)];
-  if (w?.id === "launcher") grip = [shoulders[0] + 0.14, -0.2, gunZ - 0.11];
-  const low = w?.id === "launcher" ? [shoulders[0] + 0.12, -0.2, gunZ - 0.12] : [shoulders[0] + (long ? 0.14 : 0.3), -0.12, shoulders[2] - (long ? 0.24 : 0.3)];
+  const pitch = lerp(c.aimPitch * c.aim, shoulder ? 0.5 : lerp(-0.75, -0.3, crouch), ready) + c.kick * 1.6;
+  let gx = [Math.cos(pitch), 0, Math.sin(pitch)], gy = [0, 1, 0], gz = [-Math.sin(pitch), 0, Math.cos(pitch)];
+  let grip = [shoulders[0] + (long ? 0.2 : 0.46), long ? -0.13 : -0.03, gunZ - (model.muzzle?.[2] ?? 0)];
+  if (shoulder) grip = [shoulders[0] + 0.14, -0.2, gunZ - 0.11];
+  const low = shoulder ? [shoulders[0] + 0.12, -0.2, gunZ - 0.12] : [shoulders[0] + (long ? 0.14 : 0.3), -0.12, shoulders[2] - (long ? 0.24 : 0.3)];
   grip = mix(grip, low, ready);
   grip = add(grip, [-c.kick + prone * m * Math.sin(cyc) * 0.07, 0, bob]);
 
@@ -95,9 +134,20 @@ export function drawDummy(batch, c) {
   const swing = Math.sin(cyc) * lerp(0.16, 0.3, c.running) * m;
   const hang = (sh, sign) => prone > 0.5 ? [sh[0] + 0.32 + sign * Math.sin(cyc) * 0.14 * m, sh[1] * 1.15, 0.07]
     : [sh[0] + 0.06 + crouch * 0.2 - sign * swing, sh[1] * 1.12, Math.max(0.1, sh[2] - lerp(0.52, 0.42, c.running * m) + Math.abs(swing) * 0.3)];
-  let handR = w ? grip : hang(shoulderR, -1), handL = hang(shoulderL, 1);
-  if (w && w.id !== "grenade") handL = add(grip, add(add(mul(gx, w.fore[0]), mul(gy, w.fore[1])), mul(gz, w.fore[2])));
-  if (w?.id === "grenade") {
+  let handR = armed && gunLike ? grip : hang(shoulderR, -1), handL = hang(shoulderL, 1);
+  if (armed && gunLike) handL = add(grip, add(add(mul(gx, model.fore[0]), mul(gy, model.fore[1])), mul(gz, model.fore[2])));
+  if (handToHand && c.throwing == null && (armed !== "bare" || c.aim > 0.02 || c.strike != null)) {
+    const base = hold === "two" ? mix(shoulders, add(shoulders, [0, -0.2, 0]), 0.3) : add(shoulders, [0, -0.2, 0]);
+    const swingBack = c.strike == null ? [ready * -swing * 0.8, 0, 0] : [0, 0, 0];
+    handR = add(add(base, blow[1]), swingBack);
+    handR[2] = Math.max(0.1, handR[2]);
+    gx = norm(blow[2]);
+    if (prone > 0.3) gx = norm(mix(gx, [1, 0, 0.05], prone));
+    gy = norm(mad([0, 1, 0], gx, -gx[1])); gz = cross(gx, gy);
+    if (model.fore) handL = add(handR, mul(gx, model.fore));
+    else if (hold === "fist" || c.strike != null || c.aim > 0.02) handL = mix(handL, add(shoulderL, [0.27, -0.1, -0.1]), Math.max(c.aim, c.strike != null ? 1 : 0) * (hold === "fist" ? 1 : 0.6));
+  }
+  if (hold === "throw" || c.throwing != null) {
     const carry = mix(hang(shoulderR, -1), add(shoulderR, [0.24, -0.05, 0.02]), Math.max(c.aim * 0.9, 0.35) * (1 - prone));
     const back = add(shoulderR, [-0.3, -0.12, 0.26 - prone * 0.05]), front = add(shoulderR, [0.42, 0.06, 0.24]);
     handR = c.throwing == null ? carry : c.throwing < 0.5 ? mix(carry, back, smooth(c.throwing * 2)) : mix(back, front, smooth(c.throwing * 2 - 1));
@@ -164,10 +214,10 @@ export function drawDummy(batch, c) {
   }
 
   let muzzle = at(handR);
-  if (w && !(w.id === "grenade" && c.empty)) {
+  if (armed && !c.empty) {
     const X = turnV(gx), Y = turnV(gy), Z = turnV(gz), o = at(handR);
-    drawWeapon(batch, w.id, o, X, Y, Z);
-    if (w.muzzle) muzzle = [0, 1, 2].map(a => o[a] + X[a] * w.muzzle[0] + Z[a] * w.muzzle[2]);
+    drawWeapon(batch, armed, o, X, Y, Z);
+    if (model.muzzle) muzzle = [0, 1, 2].map(a => o[a] + X[a] * model.muzzle[0] + Z[a] * model.muzzle[2]);
   }
   return { muzzle, hand: at(handR) };
 }

@@ -26,23 +26,21 @@ export class Input {
         this.#last = { t: double ? -1e9 : now, x: e.clientX, y: e.clientY };
         this.on.click?.(e.clientX, e.clientY, double);
       }
-      if (e.button === 2) this.on.fire?.();
+      if (e.button === 2) this.on.right?.();
     });
-    window.addEventListener("mouseup", e => {
-      if (this.buttons.delete(e.button) && e.button === 2) this.on.release?.();
-    });
+    window.addEventListener("mouseup", e => this.buttons.delete(e.button));
     canvas.addEventListener("contextmenu", e => e.preventDefault());
     canvas.addEventListener("wheel", e => {
       e.preventDefault();
       this.on.wheel?.(e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1));
     }, { passive: false });
     window.addEventListener("keydown", e => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
-      if (!e.repeat) this.on.key?.(e.code);
+      if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input")) return;
+      if (["Space", "Home", "Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
+      if (!e.repeat) this.on.key?.(e.code, e);
       this.held.add(e.code);
     });
     window.addEventListener("keyup", e => this.held.delete(e.code));
-    window.addEventListener("blur", () => { this.held.clear(); this.buttons.clear(); this.on.cancel?.(); });
+    window.addEventListener("blur", () => { this.held.clear(); this.buttons.clear(); });
   }
 }

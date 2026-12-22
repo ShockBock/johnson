@@ -1,0 +1,199 @@
+import { dist2d } from "../engine/math.js";
+import { cutPath, pathLength } from "./character.js";
+import { isMelee, reach } from "./rules.js";
+
+const REFILL = 3;          // in real time, seconds to win back a full set of action points
+const FORGET = 12;         // seconds out of sight before a hostile gives up
+const enemies = (a, b) => (a.side === "hostile") !== (b.side === "hostile") && a.side !== "neutral" && b.side !== "neutral";
+
+/** Who is fighting whom, whose turn it is, and what everyone but the player does about it. */
+export class Battle {
+  active = false;
+  turns = true;            // turn-based, or real time with pause
+  order = []; index = 0; round = 0;
+  #think = 0; #look = 0; #idle = 0; #turnTime = 0; #quiet = 0;
+
+  constructor(game) { this.game = game; }
+
+  /** Whose turn it is in a turn-based fight, else null. */
+  get current() { return this.active && this.turns ? this.order[this.index] ?? null : null; }
+  /** May the player give orders now? */
+  get playerMay() { const p = this.game.player; return !p.dead && (!this.current || (this.current === p && !p.busy && p.up && !this.game.combat.flying)); }
+
+  setTurns(on) {
+    this.turns = on;
+    if (this.active && on) { this.#line(this.game.player); this.#begin(); }
+  }
+
+  /** Someone starts a fight, and in turns gets the first go. byHand: the player just wants to, so it lasts a round. */
+  start(first, byHand = false) {
+    if (this.active) return;
+    this.byHand = byHand;
+    this.active = true;
+    this.round = 1; this.#quiet = 0;
+    for (const c of this.game.everyone) { c.ap = c.sheet.maxAp; c.spareAp = 0; if (c !== first || !this.turns) c.stop(); }
+    this.game.log("Combat begins.");
+    this.#line(first);
+    if (this.turns) this.#begin(true);
+    this.game.fightChanged();
+  }
+
+  end() {
+    this.active = false;
+    this.order = [];
+    for (const c of this.game.everyone) { c.aware = false; c.ap = c.sheet.maxAp; c.spareAp = 0; if (c.side !== "player") c.stop(); if (!c.dead) c.down = Math.min(c.down, 1); }
+    this.game.log("Combat ends.");
+    this.game.fightChanged();
+  }
+
+  /** The player asks to stop fighting (Enter). */
+  tryEnd() {
+    if (!this.active) return;
+    const p = this.game.player;
+    if (this.game.everyone.some(c => c.side === "hostile" && c.aware && !c.dead && this.game.world.sees(c.eye, [...p.pos.slice(0, 2), 1]))) this.game.log("You can't end combat with hostile creatures nearby.");
+    else this.end();
+  }
+
+  // Everyone in the fight, quickest first
+  #line(first) {
+    const all = this.game.everyone.filter(c => !c.dead && (c.side === "player" || c.aware || (c.side === "friendly" && dist2d(c.pos, this.game.player.pos) < 25)));
+    this.order = all.sort((a, b) => (b === first) - (a === first) || b.sheet.sequence - a.sheet.sequence);
+    this.index = 0;
+  }
+
+  #begin(fresh = false) {
+    const c = this.current;
+    this.#turnTime = this.#idle = 0; this.#think = 0.25;
+    if (!c) return;
+    if (!fresh) c.ap = c.sheet.maxAp;
+    c.spareAp = 0;
+    if (c.down > 0) { c.down = 0; c.ap = Math.max(0, c.ap - 3); }   // getting up
+    if (c === this.game.player) this.game.log("Your turn.");
+  }
+
+  /** Finish the current turn. Unspent action points help armour class until the next one. */
+  next() {
+    const c = this.current;
+    if (!c) return;
+    c.stop();
+    c.spareAp = Math.floor(c.ap);
+    do this.index++; while (this.order[this.index]?.dead);
+    if (this.index >= this.order.length) {
+      this.round++;
+      this.#line();
+      if (!this.#fighters()) return this.end();
+    }
+    this.#begin();
+  }
+
+  endPlayerTurn() { if (this.playerMay && this.current === this.game.player) this.next(); }
+
+  #fighters() { return this.game.everyone.some(c => c.side === "hostile" && c.aware && !c.dead); }
+
+  /** An attack is made on someone: bystanders turn on whoever does it, and a fight starts. */
+  provoke(who, target) {
+    if (who.side === "player" && target.side !== "hostile") {
+      this.game.log(target.name + " turns hostile.");
+      target.side = "hostile";
+    }
+    this.#alert(target.side === "hostile" ? target : who);
+    this.start(who);
+  }
+
+  /** Someone was hurt, perhaps by accident. */
+  wounded(who, target) {
+    if (target.dead || who === target) return;
+    if (who.side === "player" && target.side !== "hostile") target.side = "hostile";
+    if (target.side === "hostile") this.#alert(target);
+    this.start(who);
+  }
+
+  #alert(c) {
+    if (c.side !== "hostile") return;
+    for (const o of this.game.everyone) if (o.side === "hostile" && !o.dead && (o === c || dist2d(o.pos, c.pos) < 9)) { o.aware = true; o.lastSeen = this.game.time; o.setStance(0); this.#join(o); }
+  }
+
+  #join(c) { if (this.active && !this.order.includes(c)) this.order.push(c); }
+
+  /** How far a hostile notices the player from. */
+  sight(c) {
+    const p = this.game.player, r = 2 + 2 * c.sheet.stat(1);
+    return p.sneaking ? r * Math.max(0.25, 1 - p.sheet.skill(8) / 130) : r;
+  }
+
+  update(dt) {
+    const { game } = this, p = game.player;
+    if (p.dead) return;
+    if ((this.#look -= dt) <= 0) {
+      this.#look = 0.25;
+      for (const c of game.everyone) {
+        if (c.side !== "hostile" || c.dead) continue;
+        const near = dist2d(c.pos, p.pos), sees = near < (c.aware ? 40 : this.sight(c)) && p.spots.some(s => game.world.sees(c.eye, s));
+        if (sees) c.lastSeen = game.time;
+        if (sees && !c.aware) { this.#alert(c); this.start(c); }
+        else if (c.aware && !this.turns && game.time - c.lastSeen > FORGET) c.aware = false;
+      }
+    }
+    if (!this.active) return;
+    this.#quiet = this.#fighters() ? 0 : this.#quiet + dt;
+    if (this.#quiet > (this.byHand && this.round < 2 ? 20 : 1) && !game.combat.flying && !p.action) return this.end();
+
+    if (!this.turns) {
+      for (const c of game.everyone) {
+        if (c.dead) continue;
+        c.spareAp = 0;
+        c.ap = Math.min(c.sheet.maxAp, c.ap + c.sheet.maxAp / REFILL * dt);
+        if (c === p || !c.up || c.action) continue;
+        if ((c.wait = (c.wait ?? Math.random() * 0.6) - dt) > 0) continue;
+        c.wait = 0.35 + Math.random() * 0.3;
+        if (c.aware || c.side === "friendly") this.#decide(c);
+      }
+      return;
+    }
+
+    const c = this.current;
+    if (!c) return this.next();
+    this.#turnTime += dt;
+    if (c.dead) return this.next();
+    if (c.busy || game.combat.flying) { this.#idle = 0; if (this.#turnTime < 25) return; }
+    this.#idle += dt;
+    if (c === p) { if (c.ap < 1 && this.#idle > 0.5) this.next(); return; }
+    if ((this.#think -= dt) > 0) return;
+    this.#think = 0.15;
+    if (this.#turnTime > 15 || !this.#decide(c)) this.next();
+  }
+
+  // One decision for a character the computer plays: attack or close in. Returns false when there is nothing (more) to do.
+  #decide(c) {
+    const { combat, world, everyone } = this.game;
+    const foes = everyone.filter(o => !o.dead && enemies(c, o)).sort((a, b) => dist2d(a.pos, c.pos) - dist2d(b.pos, c.pos));
+    const foe = foes[0];
+    if (!foe || dist2d(foe.pos, c.pos) > 45) return false;
+    let best = null;
+    for (const body of foes.slice(0, 3)) c.weapon.modes.forEach((mode, i) => {
+      const info = combat.judge(c, { body }, { mode, aimed: false });
+      if (!info.ok || info.chance < 10) return;
+      const worth = info.chance * (mode.kind === "burst" ? (info.distance < 7 ? 2 : 0.7) : 1);
+      if (!best || worth > best.worth) best = { info, body, worth, i };
+    });
+    const waiting = c.ap < Math.min(...c.weapon.modes.map(m => m.ap));
+    const farther = best && best.info.chance < 35 && best.info.distance > 6 && c.ap > best.info.ap + 2;
+    if (best && !farther) { c.modeIndex = best.i; combat.attack(c, { body: best.body }, best.info); return true; }
+    if (waiting && !this.turns && combat.judge(c, { body: foe }).seen.length && !isMelee(c.mode)) return true;   // stand and get the points back
+
+    // Walk until there is a shot, or an arm's length away
+    const route = c.route(world, foe.pos, everyone.filter(o => o !== c && o !== foe && o.up).map(o => o.pos.slice(0, 2)));
+    const total = pathLength(route), close = isMelee(c.weapon.modes[0]), want = close ? reach(c.sheet, c.weapon.modes[0]) - 0.25 : Math.min(reach(c.sheet, c.weapon.modes[0]) - 1, 12);
+    let go = total;
+    for (let d = 0; d < total; d += 0.4) {
+      const at = cutPath(route, d).at(-1);
+      if (dist2d(at, foe.pos) <= want && world.sees([at[0], at[1], 1.4], [foe.pos[0], foe.pos[1], foe.stance > 0.5 ? 0.6 : 1.2])) { go = d; break; }
+    }
+    if (farther && go < 0.5) go = Math.min(total, 3);
+    if (this.turns) go = Math.min(go, c.ap / c.stepCost);
+    if (best && go < 0.5) { c.modeIndex = best.i; combat.attack(c, { body: best.body }, best.info); return true; }
+    if (go < 0.4) return false;
+    c.follow(cutPath(route, go), true);
+    return c.path.length > 0;
+  }
+}

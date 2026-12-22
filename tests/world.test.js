@@ -28,9 +28,10 @@ test("camera has Fallout's tile proportions", () => {
 });
 
 for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) test(`town ${seed}: rooms reachable, no overlapping walls, paths stay clear`, () => {
-  const { world, spawn, dummies, room, buildings } = makeTown(seed);
+  const { world, spawn, people, room, buildings } = makeTown(seed);
   assert.ok(buildings.length >= 9, "buildings " + buildings.length);
-  assert.ok(dummies.length >= 20, "dummies " + dummies.length);
+  assert.ok(people.length >= 20, "people " + people.length);
+  assert.ok(people.filter(p => p.band).length >= 10 && people.every(p => !p.band || Math.hypot(p.x - spawn[0], p.y - spawn[1]) > 12), "hostiles about, but not on top of you");
   const kinds = new Set(), heights = new Set();
   for (const e of [...world.v, ...world.hz]) if (e) { kinds.add(e.kind); heights.add(e.height); }
   assert.deepEqual([...kinds].sort(), ["door", "wall", "window"]);
@@ -53,7 +54,7 @@ for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) test(`town ${seed}: rooms reachable
   const rnd = () => (r = (r * 48271) % 2147483647) / 2147483647;
   let at = spawn;
   for (let n = 0; n < 60; n++) {
-    const to = [rnd() * world.w, rnd() * world.h], path = findPath(world, at, to, dummies.map(d => [d.x, d.y]));
+    const to = [rnd() * world.w, rnd() * world.h], path = findPath(world, at, to, people.map(d => [d.x, d.y]));
     for (let k = 1; k < path.length; k++) assert.ok(world.clear(path[k - 1], path[k], BODY - 1e-4), `blocked leg ${path[k - 1]} -> ${path[k]}`);
     const end = path.at(-1);
     assert.ok(world.free(...end), "ends in the clear");
