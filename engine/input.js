@@ -1,0 +1,48 @@
+/** Mouse and keyboard state. Clicks and key presses arrive through the callbacks in `on`. */
+export class Input {
+  x = 0; y = 0;
+  inside = false;
+  held = new Set();      // KeyboardEvent.code
+  buttons = new Set();   // 0 left, 1 middle, 2 right
+  on = {};
+  #last = { t: -1e9, x: 0, y: 0 };
+
+  constructor(canvas, { doubleMs = 320 } = {}) {
+    const track = e => { this.x = e.clientX; this.y = e.clientY; this.inside = true; };
+    canvas.addEventListener("pointermove", e => {
+      if (this.buttons.has(1)) this.on.drag?.(e.clientX - this.x, e.clientY - this.y);
+      track(e);
+    });
+    canvas.addEventListener("pointerleave", () => { this.inside = false; });
+    // mousedown, not pointerdown: pressing a second button while one is held fires no second pointerdown
+    canvas.addEventListener("pointerdown", e => canvas.setPointerCapture(e.pointerId));
+    canvas.addEventListener("mousedown", e => {
+      e.preventDefault();
+      track(e);
+      this.buttons.add(e.button);
+      if (e.button === 0) {
+        const l = this.#last, now = performance.now();
+        const double = now - l.t < doubleMs && Math.hypot(e.clientX - l.x, e.clientY - l.y) < 14;
+        this.#last = { t: double ? -1e9 : now, x: e.clientX, y: e.clientY };
+        this.on.click?.(e.clientX, e.clientY, double);
+      }
+      if (e.button === 2) this.on.fire?.();
+    });
+    window.addEventListener("mouseup", e => {
+      if (this.buttons.delete(e.button) && e.button === 2) this.on.release?.();
+    });
+    canvas.addEventListener("contextmenu", e => e.preventDefault());
+    canvas.addEventListener("wheel", e => {
+      e.preventDefault();
+      this.on.wheel?.(e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1));
+    }, { passive: false });
+    window.addEventListener("keydown", e => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
+      if (!e.repeat) this.on.key?.(e.code);
+      this.held.add(e.code);
+    });
+    window.addEventListener("keyup", e => this.held.delete(e.code));
+    window.addEventListener("blur", () => { this.held.clear(); this.buttons.clear(); this.on.cancel?.(); });
+  }
+}
