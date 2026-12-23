@@ -1,24 +1,47 @@
 import { Sheet, SKILL } from "./rules.js";
 import { weapon } from "./weapons.js";
+import { Bag } from "./bag.js";
+import { item } from "./items.js";
 
 const TARGET = { skin: [0.66, 0.7, 0.74], joint: [0.24, 0.25, 0.27], pad: [0.93, 0.93, 0.92] };
 export const PLAYER_COLORS = { skin: [0.86, 0.66, 0.25], joint: [0.17, 0.17, 0.18], pad: [0.93, 0.91, 0.86] };
 
-// Townsfolk and trouble: stats, combat skill points on top, armour (class, damage threshold and resistance) and weapons to pick from
+// Townsfolk and trouble: stats, combat skill points on top, armor and weapons to pick from ("" for none), clips of spare ammo (from, to),
+// and other things they may have: [name, chance, from, to]
 const KINDS = {
-  townsperson: { name: "Townsperson", side: "neutral", base: [5, 5, 5, 5, 5, 5, 5], extra: 0, armor: 0, dt: 0, dr: 0, weapons: ["Unarmed", "Unarmed", "Knife"] },
-  guard: { name: "Town Guard", side: "friendly", base: [6, 6, 6, 5, 5, 6, 5], extra: 35, armor: 10, dt: 2, dr: 20, hp: 20, weapons: ["Hunting Rifle", "10mm Pistol", "Shotgun"] },
-  thug: { name: "Thug", side: "hostile", base: [6, 5, 5, 3, 3, 6, 4], extra: 10, armor: 3, dt: 0, dr: 5, hp: 2, weapons: ["Knife", "Club", "Spear", "Crowbar", "Sledgehammer", "Unarmed"] },
-  raider: { name: "Raider", side: "hostile", base: [5, 5, 5, 3, 4, 5, 5], extra: 15, armor: 6, dt: 1, dr: 15, hp: 6, weapons: ["10mm Pistol", "Pipe Rifle", "Hunting Rifle", "Zip Gun", "Shotgun"] },
-  gunner: { name: "Raider Gunner", side: "hostile", base: [6, 6, 6, 3, 4, 6, 5], extra: 20, armor: 10, dt: 2, dr: 20, hp: 14, weapons: ["10mm SMG", "Assault Rifle", "Tommy Gun"] }
+  townsperson: { name: "Townsperson", side: "neutral", base: [5, 5, 5, 5, 5, 5, 5], extra: 0, wear: [""], weapons: ["", "", "Knife"], clips: [0, 0],
+    extras: [["Money", 0.8, 2, 40], ["Fruit", 0.3, 1, 3], ["Cookie", 0.2, 1, 2], ["Lighter", 0.2, 1, 1], ["Deck of Cards", 0.1, 1, 1]] },
+  guard: { name: "Town Guard", side: "friendly", base: [6, 6, 6, 5, 5, 6, 5], extra: 35, hp: 20, wear: ["Leather Armor"], weapons: ["Hunting Rifle", "10mm Pistol", "Shotgun"], clips: [2, 3],
+    extras: [["Club", 0.6, 1, 1], ["Combat Knife", 0.5, 1, 1], ["Stimpak", 0.5, 1, 2], ["Money", 0.6, 5, 60]] },
+  thug: { name: "Thug", side: "hostile", base: [6, 5, 5, 3, 3, 6, 4], extra: 10, hp: 2, wear: ["", "", "Leather Jacket"], weapons: ["Knife", "Club", "Spear", "Crowbar", "Sledgehammer", ""], clips: [0, 0],
+    extras: [["Rock", 0.2, 1, 3], ["Shiv", 0.3, 1, 1], ["Beer", 0.3, 1, 2], ["Money", 0.5, 1, 25]] },
+  raider: { name: "Raider", side: "hostile", base: [5, 5, 5, 3, 4, 5, 5], extra: 15, hp: 6, wear: ["Leather Jacket", "Leather Jacket", "Leather Armor"], weapons: ["10mm Pistol", "Pipe Rifle", "Hunting Rifle", "Zip Gun", "Shotgun"], clips: [1, 3],
+    extras: [["Knife", 0.4, 1, 1], ["Switchblade", 0.3, 1, 1], ["Crowbar", 0.2, 1, 1], ["Zip Gun", 0.2, 1, 1], ["Stimpak", 0.2, 1, 1], ["Money", 0.6, 3, 50]] },
+  gunner: { name: "Raider Gunner", side: "hostile", base: [6, 6, 6, 3, 4, 6, 5], extra: 20, hp: 14, wear: ["Leather Armor"], weapons: ["10mm SMG", "Assault Rifle", "Tommy Gun"], clips: [1, 2],
+    extras: [["Combat Knife", 0.7, 1, 1], ["10mm Pistol", 0.3, 1, 1], ["Grenade (Frag)", 0.15, 1, 1], ["Stimpak", 0.4, 1, 2], ["Money", 0.7, 10, 80]] }
 };
 
 /** What a person of some kind is made of: options for a new Character. */
 export function person(kind, random = Math.random) {
-  const k = KINDS[kind], extra = {};
+  const k = KINDS[kind], extra = {}, bag = new Bag();
+  const pick = list => list[Math.floor(random() * list.length)], int = (a, b) => a + Math.floor(random() * (b - a + 1));
   for (const s of ["Small Guns", "Unarmed", "Melee Weapons", "Throwing"]) extra[SKILL[s]] = k.extra;
-  return {
-    colors: TARGET, side: k.side, weapon: weapon(k.weapons[Math.floor(random() * k.weapons.length)]),
-    sheet: new Sheet({ name: k.name, base: k.base, points: 0, extra, armor: k.armor, dt: k.dt, dr: k.dr, hpBonus: k.hp ?? 0 })
-  };
+  const name = pick(k.weapons), wear = pick(k.wear);
+  if (name) {
+    const w = weapon(name);
+    bag.hold(bag.add(w));
+    if (w.ammo) { const n = Math.max(w.capacity, 6) * int(...k.clips); if (n) bag.add(item(w.ammo), n); }
+  }
+  if (wear) bag.worn = bag.add(item(wear));
+  for (const [what, chance, from, to] of k.extras) if (random() < chance) bag.add(item(what), int(from, to));
+  return { colors: TARGET, side: k.side, bag, sheet: new Sheet({ name: k.name, base: k.base, points: 0, extra, hpBonus: k.hp ?? 0 }) };
+}
+
+/** What a new player starts with. */
+export function startingBag() {
+  const bag = new Bag(), rounds = bag.add(item("10mm JHP"), 100), pistol = bag.add(weapon("10mm Pistol"), 1, { loaded: 0, ammo: null });
+  bag.add(item("Stimpak"), 5);
+  bag.load(pistol, rounds);
+  bag.hold(pistol);
+  return bag;
 }

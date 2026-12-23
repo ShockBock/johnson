@@ -1,19 +1,22 @@
 import { el } from "./dom.js";
 import { browseFolder, linkFallout2 } from "./fallout2.js";
+import { CHANGES, KINDS } from "./changes.js";
 
 /** The title page. Without Fallout 2 the way in is to link it. */
-export function titleScreen({ status, newGame, link, settings, exit }) {
+export function titleScreen({ status, newGame, link, settings, changes, exit }) {
   return {
     root: el(".screen.title", {},
       el("h1", {}, "Project Johnson"),
       el("nav", {},
         status.linked ? el("button", { onclick: newGame }, "New game") : el("button", { onclick: link }, "Link to Fallout 2 folder"),
         el("button", { onclick: settings }, "Settings"),
+        el("button", { onclick: changes }, "Change log"),
         el("button", { onclick: exit }, "Exit game")),
       ...(status.linked ? [] : [el("p.note", {}, status.problem ?? "You need your own copy of Fallout 2.")])),
     key(code) {
       if (code === "KeyN" || code === "KeyL") (status.linked ? newGame : link)();
       else if (code === "KeyS") settings();
+      else if (code === "KeyC") changes();
       else if (code === "KeyE") exit();
     }
   };
@@ -31,6 +34,24 @@ export function settingsScreen({ status, sounds, link, back }) {
         el("label.volume", {}, "Sound", slider, value),
         el("button", { onclick: back }, "Back"))),
     key(code) { if (code === "Escape") back(); }
+  };
+}
+
+/** What changed in each commit, newest first. */
+export function changesScreen({ back }) {
+  const day = d => new Date(d + "T00:00:00Z").toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+  const line = change => { const [text, cite] = [].concat(change); return el("li", {}, text, ...(cite ? [" ", el("cite", {}, `(${cite})`)] : [])); };
+  const list = el(".changes.glass", { tabIndex: 0 }, ...CHANGES.flatMap((c, i) => [
+    ...(c.date === CHANGES[i - 1]?.date ? [] : [el("h2", {}, day(c.date))]),   // once for all the commits of a day
+    el("section", {}, el("p", {}, c.title, el("code", {}, c.commit ?? "next commit")),
+      ...KINDS.filter(k => c[k]).flatMap(k => [el("h3", {}, k), el("ul", {}, ...c[k].map(line))]))]),
+    el("p.sources", {}, "Full references are in ATTRIBUTIONS.md."));
+  return {
+    root: el(".screen.dim", {}, el(".panel.log.metal", {}, el("h2", {}, "CHANGE LOG"), list, el("button.word", { onclick: back }, "BACK"))),
+    key(code) {
+      const by = { ArrowDown: 40, ArrowUp: -40, PageDown: list.clientHeight * 0.9, PageUp: -list.clientHeight * 0.9, Home: -1e6, End: 1e6 }[code];
+      if (code === "Escape") back(); else if (by && document.activeElement !== list) list.scrollBy(0, by);
+    }
   };
 }
 

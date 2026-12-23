@@ -33,6 +33,8 @@ export class Sheet {
   traits = new Set();    // trait names
   extra = {};            // skill number -> points on top (used for townsfolk)
   dt = 0; dr = 0; armor = 0; hpBonus = 0;
+  level = 1;
+  bonus = 0;             // points on every skill (Dev override)
 
   constructor(from = {}) {
     Object.assign(this, from);
@@ -52,14 +54,14 @@ export class Sheet {
 
   skill(i) {
     const s = SKILLS[i];
-    let v = s.base + s.mult * s.stats.reduce((sum, k) => sum + clamp(this.stat(k), 1, 10), 0) + (this.extra[i] ?? 0);
+    let v = s.base + s.mult * s.stats.reduce((sum, k) => sum + clamp(this.stat(k), 1, 10), 0) + (this.extra[i] ?? 0) + this.bonus;
     if (this.tags.has(i)) v += 20;
     if (this.has("Gifted")) v -= 10;
     if (this.has("Good Natured")) v += COMBAT_SKILLS.has(i) ? -10 : KIND_SKILLS.has(i) ? 15 : 0;
     return Math.min(300, v);
   }
 
-  get maxHp() { return 15 + this.stat(ST) + 2 * this.stat(EN) + this.hpBonus; }
+  get maxHp() { return 15 + this.stat(ST) + 2 * this.stat(EN) + this.hpBonus + (this.level - 1) * (2 + Math.floor(this.stat(EN) / 2)); }
   get maxAp() { return 5 + Math.floor(this.stat(AG) / 2) - (this.has("Bruiser") ? 2 : 0); }
   get ac() { return (this.has("Kamikaze") ? 0 : this.stat(AG)) + this.armor; }
   get carry() { return 25 + (this.has("Small Frame") ? 15 : 25) * this.stat(ST); }
@@ -176,8 +178,8 @@ export function rollCritical(random, sheet) {
   return { multiplier: [3, 3, 4, 4, 5, 6][k], bypass: k >= 2, effect: k >= 3 };
 }
 
-/** Damage done by one hit. critical is what rollCritical returned, or null. */
-export function rollDamage(random, sheet, weapon, mode, target, critical = null) {
+/** Damage done by one hit on a target's {dt, dr}. critical is what rollCritical returned, or null; ammo is the ammo item, or null. */
+export function rollDamage(random, sheet, weapon, mode, target, critical = null, ammo = null) {
   if (weapon.type === "emp") return 0;    // only bothers robots
   const top = weapon.max + (isMelee(mode) ? sheet.melee : 0);
   let v = weapon.min + Math.floor(random() * (top - weapon.min + 1));
@@ -187,8 +189,9 @@ export function rollDamage(random, sheet, weapon, mode, target, critical = null)
     if (weapon.perk === "penetrate") dt *= 0.2;
     if (sheet.has("Finesse")) dr += 30;
   }
-  v = Math.floor(v * (critical?.multiplier ?? 2) / 2) - Math.floor(dt);
-  return v > 0 ? Math.max(0, Math.round(v * (1 - Math.min(100, dr) / 100))) : 0;
+  dr += ammo?.dr ?? 0;
+  v = Math.floor(v * (critical?.multiplier ?? 2) * (ammo?.mult ?? 1) / (ammo?.div ?? 1) / 2) - Math.floor(dt);
+  return v > 0 ? Math.max(0, Math.round(v * (1 - clamp(dr, 0, 100) / 100))) : 0;
 }
 
 /** To-hit colours, from hopeless red to near-certain green, in the old palette's hues. */

@@ -8,7 +8,9 @@ const BUTTONS = { menu: ["nmselec0", "nmselec1"], small: ["ib1p1xx1", "ib1lu1x1"
 const EVENTS = { refuse: "iisxxxx1", calledShot: "icsxxxx1", fight: "iciboxx1", peace: "icibcxx1", yourTurn: "icombat2", turnOver: "icombat1", message: "monitor", pickUp: "ipickup1", putDown: "iputdown" };
 // Bare hands use the sounds of the character making the blow
 const BLOWS = { punch: ["hmxxxxaq", "hmxxxxzq"], kick: ["hmxxxxar", "hmxxxxzr"] };
-const HEARD = 34;   // metres at which a sound has faded out
+const HEARD = 34, NEAR = 24;   // metres at which a sound has faded out, and the small noises people make
+// The letter in a critter's idle sound for what it holds, by the weapon's model, as Fallout 2 names them
+const HOLDING = { knife: "d", club: "e", hammer: "f", bat: "f", spear: "g", pistol: "h", smg: "i", rifle: "j", heavy: "k", minigun: "l", launcher: "m" };
 
 /** The game's sound effects, all from the linked Fallout 2. Without it everything is silent. */
 export class Sounds {
@@ -30,7 +32,7 @@ export class Sounds {
   async refresh() {
     this.audio.forget();
     this.names = new Set(await soundNames());
-    for (const n of [...Object.values(BUTTONS).flat(), ...Object.values(EVENTS), ...Object.values(BLOWS).flat()]) if (this.names.has(n)) this.audio.prepare(n);
+    for (const n of [...Object.values(BUTTONS).flat(), ...Object.values(EVENTS), ...Object.values(BLOWS).flat(), ...["a", ...Object.values(HOLDING)].map(c => `hmxxxx${c}a`), "hfxxxxaa"]) if (this.names.has(n)) this.audio.prepare(n);
   }
 
   #play(name, options) { if (this.names.has(name)) this.audio.play(name, options); }
@@ -68,23 +70,31 @@ export class Sounds {
   /** Fetch what a weapon will need. */
   prepare(weapon) {
     if (!weapon.sound) return;
-    for (const m of weapon.modes) for (const [what, on] of [["a", "x"], ["h", "f"], ["h", "s"], ["h", "x"], ["f", "x"], ["r", "x"]])
+    for (const m of weapon.modes) for (const [what, on] of [["a", "x"], ["h", "f"], ["h", "s"], ["h", "x"], ["f", "x"], ["r", "x"], ["o", "x"]])
       for (const n of this.#names(what, weapon, weapon.modes.indexOf(m) > 0, on)) this.audio.prepare(n);
   }
 
   ready(weapon, pos) { this.prepare(weapon); if (weapon.sound) this.#weapon("r", weapon, weapon.modes[0], pos); }
+  empty(weapon, pos) { if (weapon.sound) this.#weapon("o", weapon, weapon.modes[0], pos); }
   attack(weapon, mode, pos) { if (weapon.sound) this.#weapon("a", weapon, mode, pos); else this.#play(BLOWS[mode.kind][0], this.#place(pos)); }
   fly(weapon, mode, pos) { if (weapon.sound) this.#weapon("f", weapon, mode, pos); }
+  /** Someone hit or dying. code: the last two letters of a critter's sound. All have the man's voice, the only one with every sound. */
+  voice(code, pos) { this.#play("hmxxxx" + code, this.#place(pos)); }
+  /** Someone at ease shifting about. Louder the nearer they are to the middle of the view. */
+  idle(c) {
+    const own = (c.sheet.sex === "Female" ? "hfxxxx" : "hmxxxx") + (HOLDING[c.weapon.model] ?? "a") + "a";
+    this.#play(this.names.has(own) ? own : own.slice(0, 6) + "aa", this.#place(c.pos, this.game.camera.focus, NEAR));
+  }
   /** material: "f" flesh, "s" stone, "w" wood, "m" metal. Blasts sound the same on everything. */
   hit(weapon, mode, pos, material = "f") {
     if (!weapon.sound) return this.#play(BLOWS[mode.kind][1], this.#place(pos));
     this.#weapon("h", weapon, mode, pos, ["explosion", "plasma", "emp"].includes(weapon.type) ? "x" : material);
   }
 
-  // Fainter with distance from the player, and to the side it is on
-  #place(pos) {
-    const { player, camera } = this.game, d = Math.hypot(pos[0] - player.pos[0], pos[1] - player.pos[1]);
+  // Fainter with distance from the player, or some other point, and to the side it is on
+  #place(pos, from = this.game.player.pos, heard = HEARD) {
+    const { camera } = this.game, d = Math.hypot(pos[0] - from[0], pos[1] - from[1]);
     const [x] = camera.project([pos[0], pos[1], 1]);
-    return { volume: clamp(1 - d / HEARD, 0, 1) ** 1.5, pan: clamp((x / camera.width - 0.5) * 1.4, -0.7, 0.7) };
+    return { volume: clamp(1 - d / heard, 0, 1) ** 1.5, pan: clamp((x / camera.width - 0.5) * 1.4, -0.7, 0.7) };
   }
 }

@@ -1,56 +1,80 @@
 import { angleTo, approach, clamp, lerp, dist2d } from "../engine/math.js";
 import { rayBox } from "../engine/world.js";
 import { findPath } from "../engine/nav.js";
-import { drawDummy, between, MUZZLE_Z, BODY_BOX } from "./rig.js";
+import { drawBody, between, MUZZLE_Z, BODY_BOX } from "./rig.js";
+import { Animator, moveWith, RISE } from "./animate.js";
 import { Sheet } from "./rules.js";
 import { UNARMED } from "./weapons.js";
+import { Bag } from "./bag.js";
 
 export const STAND = 0, CROUCH = 1, PRONE = 2;
 const SPEED = [1.8, 1.15, 0.6], RUN = 4.9;    // m/s for each stance, and running
-const STRIDE = [0.72, 0.5, 0.34], RUN_STRIDE = 1.5;
+const STRIDE = [0.72, 0.5, 0.34], RUN_STRIDE = 1.6;
+const LYING = [[-1.3, 0.65, 0.35, 0.36], [-0.65, 1.3, 0.35, 0.36]];   // hit boxes on the back and on the face
+const STEP = 1.2;                             // m/s up or down a curb
 const DOWN_TIME = 3;                          // seconds on the floor
 
 export class Character {
-  z = 0;
   stance = 0; stanceGoal = 0;
   path = []; running = false; speed = 0;
   gait = 0; moving = 0; runBlend = 0; moveDir = 0; stride = 0.7;
   aim = 0; aimTime = 0; aimPoint = null; aimPitch = 0;
-  weapon = UNARMED; modeIndex = 0; aimed = false;
-  kick = 0; throwing = null; empty = false; strike = null; strikeKind = "punch";
-  fall = 0; fallDir = 0; down = 0; push = [0, 0];
-  twitch = 0;
+  modeIndex = 0; aimed = false;
+  reloading = false;     // the player has the weapon set to reload
+  shotAge = 9; burstAge = 0; throwing = null; empty = false; strike = null; strikeKind = "punch";
+  fall = 0; fallBack = true; spin = 0; down = 0; push = [0, 0];
+  anim = new Animator();
+  death = null;          // how they are dying, if it is out of the ordinary (see Death)
   muzzle = [0, 0, 1.4]; hand = [0, 0, 1];
   action = null;         // the attack being made (see Combat)
   sneaking = false;
   hurts = new Set();     // "eyes", "arm", "leg"
   dead = false;
 
-  /** side: "player", "friendly", "neutral" or "hostile". */
-  constructor(x, y, yaw, colors, { stance = 0, sheet = new Sheet(), side = "hostile", weapon = UNARMED } = {}) {
+  /** side: "player", "friendly", "neutral" or "hostile". bag: what they carry, see Bag. */
+  constructor(x, y, yaw, colors, { stance = 0, sheet = new Sheet(), side = "hostile", bag = new Bag() } = {}) {
     this.pos = [x, y, 0];
     this.yaw = yaw;
     this.colors = colors;
     this.stance = this.stanceGoal = stance;
     this.side = side;
-    this.weapon = weapon;
+    this.bag = bag;
     this.setSheet(sheet);
   }
 
   setSheet(sheet) { this.sheet = sheet; this.hp = sheet.maxHp; this.ap = sheet.maxAp; }
 
+  /** The weapon in the hand in use. */
+  get weapon() { return this.bag.held?.item ?? UNARMED; }
   get name() { return this.sheet.name; }
   get mode() { return this.weapon.modes[Math.min(this.modeIndex, this.weapon.modes.length - 1)]; }
   get up() { return this.down <= 0 && !this.dead; }
   get settled() { return this.up && this.fall < 0.05 && Math.abs(this.stance - this.stanceGoal) < 0.15; }
   get busy() { return !!this.action || this.path.length > 0 || (this.up && (this.fall > 0.05 || Math.abs(this.stance - this.stanceGoal) > 0.15)); }
-  get eye() { return [this.pos[0], this.pos[1], between(MUZZLE_Z, this.stance)]; }
+  get eye() { return [this.pos[0], this.pos[1], this.pos[2] + between(MUZZLE_Z, this.stance)]; }
+  /** Standing about with nothing to do? */
+  get idle() { return this.up && !this.busy && this.moving < 0.02 && this.aim < 0.02 && !this.stance && !this.fall && !this.anim.gesture; }
   /** Armour class now: action points left over from the last turn count. */
-  get ac() { return this.sheet.ac + (this.spareAp ?? 0); }
+  get ac() { return this.sheet.ac + (this.bag.worn?.item.ac ?? 0) + (this.spareAp ?? 0); }
+  /** What stops a kind of damage: {dt, dr}, from the armor worn and the body itself. */
+  guard(type) {
+    const worn = this.bag.worn?.item, { dt, dr } = this.sheet;
+    return { dt: dt + (worn?.dt[type] ?? 0), dr: dr + (worn?.dr[type] ?? 0) };
+  }
   /** Action points to walk a metre. */
   get stepCost() { return this.hurts.has("leg") ? 2 : 1; }
 
-  equip(weapon) { this.weapon = weapon; this.modeIndex = 0; this.aimed = false; this.aim = Math.min(this.aim, 0.2); this.aimTime = 0; }
+  /** Give a weapon, loaded, and put it in the hand in use. */
+  arm(weapon) { this.wield(weapon === UNARMED ? null : this.bag.add(weapon)); }
+
+  /** Hold something from the bag, or null for nothing, and use that hand. */
+  wield(entry, hand = this.bag.active) {
+    this.bag.hold(entry, hand);
+    this.bag.active = hand;
+    this.modeIndex = 0; this.aimed = this.reloading = false;
+    this.aim = Math.min(this.aim, 0.2); this.aimTime = 0;
+    this.anim.play(moveWith(this.weapon, "put_out"), { fps: 14 });
+  }
 
   setStance(s) {
     this.stanceGoal = s;
@@ -78,9 +102,9 @@ export class Character {
 
   /** turns: in turn-based combat, where getting up waits for the character's turn and walking uses action points. */
   update(dt, world, turns = false) {
-    this.kick = approach(this.kick, 0, dt * 0.55);
-    this.twitch = approach(this.twitch, 0, dt * 3.5);
+    this.shotAge += dt; this.burstAge += dt;
     this.aimTime -= dt;
+    if (this.death?.frozen) return;
 
     if (this.push[0] || this.push[1]) {   // sliding after a blast
       this.pos[0] += this.push[0] * dt; this.pos[1] += this.push[1] * dt;
@@ -90,7 +114,8 @@ export class Character {
     }
     const lying = this.dead || this.down > 0;
     if (this.down > 0 && !turns) this.down -= dt;
-    this.fall = approach(this.fall, lying ? 1 : 0, dt * (lying ? 3.2 : 1.6));
+    this.fall = approach(this.fall, lying ? 1 : 0, dt * (lying ? 1.7 : RISE));
+    if (this.spin) { const a = clamp(this.spin, -9 * dt, 9 * dt); this.yaw += a; this.spin -= a; }   // to fall along the push
     const rate = this.stance > 1 || this.stanceGoal > 1 ? 2.1 : 3.6;
     this.stance = approach(this.stance, this.stanceGoal, dt * rate);
 
@@ -99,6 +124,7 @@ export class Character {
     if (aiming) this.running = false;
 
     this.#walk(dt, aiming, turns);
+    this.pos[2] = approach(this.pos[2], world.floor(this.pos[0], this.pos[1]), dt * STEP);
 
     if (aiming) {
       const dx = this.aimPoint[0] - this.pos[0], dy = this.aimPoint[1] - this.pos[1], d = Math.hypot(dx, dy);
@@ -107,7 +133,14 @@ export class Character {
         this.aimPitch = clamp(Math.atan2(this.aimPoint[2] - this.eye[2], Math.max(d, 0.4)), -0.7, 0.7);
       }
     }
+    this.anim.update(this, dt);
   }
+
+  /** A shot leaves the weapon. */
+  fired() { if (this.shotAge > 0.3) this.burstAge = 0; this.shotAge = 0; }
+
+  /** Jump aside from something that missed. */
+  dodge() { if (this.up && !this.busy && this.stance < 0.5 && this.throwing == null) this.anim.play(moveWith(this.weapon, "dodge"), { hurt: true }); }
 
   #turn(to, dt) {
     const rate = this.stance > 1.3 ? 4.5 : 12, a = angleTo(this.yaw, to);
@@ -145,20 +178,26 @@ export class Character {
 
   /** Take damage from a direction. force shoves the character back, down knocks them over. Returns true if it killed them. */
   hurt(damage, from, { force = 0, down = false } = {}) {
-    if (this.dead) { if (force) this.#shove(from, force); return false; }
+    if (this.dead) { if (force && !this.death?.frozen) this.#shove(from, force); return false; }
     this.hp -= damage;
-    this.twitch = Math.min(1, this.twitch + 0.3 + damage / 40);
     this.dead = this.hp <= 0;
     if (force) this.#shove(from, force);
     if (this.dead || (down && this.up)) {
       if (this.dead) this.hp = 0;
       this.down = Math.max(this.down, DOWN_TIME);
       this.path = []; this.throwing = this.strike = null; this.aimTime = 0; this.action = null;
-      this.fallDir = Math.atan2(this.pos[1] - from[1], this.pos[0] - from[0]) - this.yaw;
+      if (this.fall < 0.1) {   // forwards or backwards, whichever is nearer to the way they were pushed
+        const push = this.#pushedTo(from);
+        this.fallBack = Math.abs(push) > Math.PI / 2;
+        this.spin = angleTo(this.fallBack ? Math.PI : 0, push);
+      }
       if (!force) this.#shove(from, 1.5);
-    }
+    } else if (this.up && damage > 0 && !this.action) this.anim.play(Math.abs(this.#pushedTo(from)) > Math.PI / 2 ? "hurt_front" : "hurt_back", { hurt: true });
     return this.dead;
   }
+
+  // Which way something from there pushes, from the way they face
+  #pushedTo(from) { return angleTo(this.yaw, Math.atan2(this.pos[1] - from[1], this.pos[0] - from[0])); }
 
   #shove(from, force) {
     const a = Math.atan2(this.pos[1] - from[1], this.pos[0] - from[0]);
@@ -167,16 +206,15 @@ export class Character {
 
   // The hit box: its turn, and {x0, x1, y, z} in that direction
   #box() {
-    const lying = this.fall > 0.5, flat = lying && this.stance < 1.5;
-    const [x0, x1, y, z] = lying ? (flat ? [-1.75, 0.15, 0.28, 0.36] : BODY_BOX[2]) : between(BODY_BOX, this.stance);
-    return { a: this.yaw + (flat ? this.fallDir + Math.PI : 0), x0, x1, y, z };
+    const lying = this.fall > 0.5, [x0, x1, y, z] = this.death?.gone ? [-0.45, 0.45, 0.45, 0.3] : lying ? (this.fallBack ? LYING[0] : LYING[1]) : between(BODY_BOX, this.stance);
+    return { a: this.yaw, x0, x1, y, z };
   }
 
   /** Nearest hit of a ray on this body: {t, point} or null. */
   raycast(o, d, tMax = 1) {
     const { a, x0, x1, y, z } = this.#box(), c = Math.cos(a), s = Math.sin(a);
     const dx = o[0] - this.pos[0], dy = o[1] - this.pos[1];
-    const hit = rayBox([dx * c + dy * s, -dx * s + dy * c, o[2]], [d[0] * c + d[1] * s, -d[0] * s + d[1] * c, d[2]], { x0, x1, y0: -y, y1: y, z0: 0, z1: z }, tMax);
+    const hit = rayBox([dx * c + dy * s, -dx * s + dy * c, o[2] - this.pos[2]], [d[0] * c + d[1] * s, -d[0] * s + d[1] * c, d[2]], { x0, x1, y0: -y, y1: y, z0: 0, z1: z }, tMax);
     return hit && { t: hit.t, point: [o[0] + d[0] * hit.t, o[1] + d[1] * hit.t, o[2] + d[2] * hit.t] };
   }
 
@@ -186,12 +224,17 @@ export class Character {
     const xs = x1 - x0 > 1.2 ? [0.1, 0.35, 0.6, 0.85] : [0.5];
     for (const fz of x1 - x0 > 1.2 ? [0.6] : [0.12, 0.37, 0.62, 0.86]) for (const fx of xs) for (const fy of [-0.6, 0, 0.6]) {
       const px = lerp(x0, x1, fx), py = y * fy;
-      out.push([this.pos[0] + px * c - py * s, this.pos[1] + px * s + py * c, z * fz]);
+      out.push([this.pos[0] + px * c - py * s, this.pos[1] + px * s + py * c, this.pos[2] + z * fz]);
     }
     return out;
   }
 
-  draw(batch) { Object.assign(this, drawDummy(batch, this)); }
+  draw(batch) {
+    if (!this.anim.pose) this.anim.update(this, 0);
+    const { muzzle, hand } = drawBody(batch, this.anim.pose, this, this.death?.look);
+    this.muzzle = muzzle; this.hand = hand;
+    this.death?.draw(batch);
+  }
 }
 
 export const pathLength = points => points.reduce((sum, p, i) => i ? sum + dist2d(points[i - 1], p) : 0, 0);

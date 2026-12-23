@@ -30,3 +30,14 @@ export function rng(seed) {
   next.chance = p => next() < p;
   return next;
 }
+
+// Turns are quaternions, [x, y, z, w]
+export const qmul = (a, b) => [
+  a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+  a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+export const qinv = q => [-q[0], -q[1], -q[2], q[3]];
+export const qrot = (q, v) => { const t = mul(cross(q, v), 2); return add(mad(v, t, q[3]), cross(q, t)); };
+export const qaxis = (axis, a) => { const s = Math.sin(a / 2); return [axis[0] * s, axis[1] * s, axis[2] * s, Math.cos(a / 2)]; };
+export const qnorm = q => { const l = Math.hypot(...q) || 1; return q.map(v => v / l); };
+/** The smallest turn that brings direction a to direction b. */
+export const qbetween = (a, b) => { const w = 1 + dot(a, b); return w < 1e-5 ? [0, 0, 1, 0] : qnorm([...cross(a, b), w]); };

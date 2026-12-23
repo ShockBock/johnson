@@ -1,13 +1,21 @@
 import { MESHES } from "./meshes.js";
-import { norm, cross, dot } from "./math.js";
+import { cross, dot, norm } from "./math.js";
 
-const STRIDE = 16;   // floats per instance: 3x4 matrix by columns, colour, kind
-export const KIND = { solid: 0, boxed: 1, wall: 2, wallX: 2.25, wallY: 2.5, post: 2.75, cross: 2.875, glow: 3 };   // all but solid and glow get drawn edges; only walls fade and cut
+const STRIDE = 17;   // floats per instance: 3x4 matrix by columns, colour, kind, object number
+// Only walls open up around the player. A decal lies on the ground, and shows only where the ground is at its height.
+export const KIND = { solid: 0, decal: 1, wall: 2, wallX: 2.25, wallY: 2.5, post: 2.75, cross: 2.875, glow: 3 };
+/** The kind for a box of the world, by the line it runs along. */
+export const wallKind = box => ({ x: KIND.wallX, y: KIND.wallY, corner: KIND.post, cross: KIND.cross })[box.run] ?? KIND.wall;
 
-/** A growable list of instances for each mesh. */
+/**
+ * A growable list of instances for each mesh. Each belongs to a numbered object: lines are drawn where objects meet, and
+ * cavity within them. box() starts a new object, add() goes on with the last; next() starts one by hand.
+ */
 export class Batch {
   lists = {};
-  clear() { for (const l of Object.values(this.lists)) l.n = 0; }
+  constructor(first = 2) { this.first = this.object = first; }
+  clear() { for (const l of Object.values(this.lists)) l.n = 0; this.object = this.first; }
+  next() { this.object++; }
   #slot(mesh) {
     const l = this.lists[mesh] ??= { data: new Float32Array(STRIDE * 64), n: 0 };
     if ((l.n + 1) * STRIDE > l.data.length) { const d = new Float32Array(l.data.length * 2); d.set(l.data); l.data = d; }
@@ -20,56 +28,60 @@ export class Batch {
     d[i + 3] = y[0]; d[i + 4] = y[1]; d[i + 5] = y[2];
     d[i + 6] = z[0]; d[i + 7] = z[1]; d[i + 8] = z[2];
     d[i + 9] = o[0]; d[i + 10] = o[1]; d[i + 11] = o[2];
-    d[i + 12] = color[0]; d[i + 13] = color[1]; d[i + 14] = color[2]; d[i + 15] = kind;
+    d[i + 12] = color[0]; d[i + 13] = color[1]; d[i + 14] = color[2]; d[i + 15] = kind; d[i + 16] = this.object;
   }
   /** Axis-aligned box from corner to corner. */
-  box(x0, y0, z0, x1, y1, z1, color, kind = KIND.boxed) {
+  box(x0, y0, z0, x1, y1, z1, color, kind = KIND.solid) {
+    this.next();
     this.add("cube", [x1 - x0, 0, 0], [0, y1 - y0, 0], [0, 0, z1 - z0], [(x0 + x1) / 2, (y0 + y1) / 2, z0], color, kind);
   }
 }
 
-const LIGHTING = `
-uniform vec3 uSun; uniform highp sampler2DShadow uShadow; uniform mat4 uLightVP; uniform float uTexel; uniform vec4 uFlash[4];
-vec3 light(vec3 base, vec3 n, vec3 w) {
-  float sun = max(dot(n, uSun), 0.0);
-  if (sun > 0.0) {
-    vec3 s = (uLightVP * vec4(w + n * 0.03, 1.0)).xyz * 0.5 + 0.5;
-    float lit = 0.0;
-    for (int x = 0; x < 2; x++) for (int y = 0; y < 2; y++) lit += texture(uShadow, vec3(s.xy + (vec2(x, y) - 0.5) * uTexel, s.z - 0.0006));
-    sun *= all(lessThan(abs(s.xy - 0.5), vec2(0.5))) ? lit * 0.25 : 1.0;
-  }
-  float sky = 0.46 + 0.10 * n.z + 0.03 * n.x - 0.05 * n.y;
-  vec3 c = base * (vec3(0.93, 0.97, 1.05) * sky + vec3(1.02, 1.0, 0.96) * 0.62 * sun);
+// Shading is that of Blender's viewport in Matcap mode, with its default matcap, Cavity and object outline. A matcap is a picture of
+// a lit ball: a surface takes the colour of the point on the ball that faces the same way. Written from how Blender behaves.
+const SHADE = `
+uniform sampler2D uMatcap; uniform vec3 uRight, uUp; uniform vec4 uFlash[4];
+uniform highp sampler2DShadow uShadow; uniform mat4 uLight; uniform vec4 uSun; uniform vec3 uTint;   // uSun: the way to the sun, and how dark shadows are
+layout(location=0) out vec4 oColor; layout(location=1) out vec4 oSurface;
+vec3 linear(vec3 c) { return pow(c, vec3(2.2)); }
+// How much of the sun is kept from a point: by what stands in the way, or by facing away from it
+float shadow(vec3 n, vec3 w) {
+  if (uSun.w <= 0.0) return 0.0;
+  float facing = smoothstep(0.02, 0.16, dot(n, uSun.xyz));
+  vec3 p = (uLight * vec4(w + n * 0.03, 1.0)).xyz * 0.5 + 0.5;
+  vec2 px = 1.0 / vec2(textureSize(uShadow, 0));
+  float lit = 0.0;
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) lit += texture(uShadow, vec3(p.xy + vec2(x, y) * px, p.z));
+  return uSun.w * (1.0 - facing * lit / 9.0);
+}
+vec4 surface(vec2 n, float object) {   // for the cavity pass: which way it faces on the screen, and which object it is
+  return vec4(n * 0.5 + 0.5, floor(object / 256.0) / 255.0, mod(object, 256.0) / 255.0);
+}
+void shade(vec3 base, vec3 n, vec3 w, float object, float a) {
+  vec2 v = vec2(dot(n, uRight), dot(n, uUp)), uv = v * 0.496 + 0.5;
+  vec3 diffuse = texture(uMatcap, vec2(uv.x * 0.5, uv.y)).rgb, gloss = texture(uMatcap, vec2(uv.x * 0.5 + 0.5, uv.y)).rgb;
+  vec3 b = linear(base), c = (b * diffuse + gloss) * uTint * (1.0 - shadow(n, w));
   for (int i = 0; i < 4; i++) {
     vec3 d = uFlash[i].xyz - w; float r = length(d);
-    c += base * uFlash[i].w * (0.35 + 0.65 * max(dot(n, d / max(r, 0.01)), 0.0)) / (1.0 + r * r * 0.35);
+    c += b * uFlash[i].w * 0.6 * (0.35 + 0.65 * max(dot(n, d / max(r, 0.01)), 0.0)) / (1.0 + r * r * 0.35);
   }
-  return c;
+  oColor = vec4(pow(c, vec3(1.0 / 2.2)), a);
+  oSurface = surface(v, object);
 }`;
 
 const VS = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNormal;
 layout(location=2) in vec3 iX; layout(location=3) in vec3 iY; layout(location=4) in vec3 iZ; layout(location=5) in vec3 iO;
-layout(location=6) in vec4 iColor;
-uniform mat4 uVP; uniform float uCutHeight; uniform vec4 uEgg; uniform highp int uGhost; uniform vec3 uFwd;
-out vec3 vNormal, vWorld, vLocal, vScale, vColor; flat out float vKind, vFront;
+layout(location=6) in vec4 iColor; layout(location=7) in float iObject;
+uniform mat4 uVP; uniform vec4 uEgg; uniform highp int uGhost; uniform vec3 uFwd;
+out vec3 vNormal, vWorld, vColor; flat out float vKind, vFront, vObject;
 void main() {
-  vec3 p = aPos;
-  vWorld = iO + iX * p.x + iY * p.y + iZ * p.z;
-  gl_Position = vec4(0.0);
-  vec3 s2 = vec3(dot(iX, iX), dot(iY, iY), dot(iZ, iZ));
-  vScale = sqrt(s2);
-  bool wall = iColor.a >= 2.0 && iColor.a < 3.0;
-  if (wall && uCutHeight < 50.0) {
-    if (iO.z >= uCutHeight) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }   // sits wholly above the cut
-    vScale.z = min(vScale.z, uCutHeight - iO.z);
-    vWorld.z = min(vWorld.z, uCutHeight);
-  }
-  vNormal = iX * (aNormal.x / s2.x) + iY * (aNormal.y / s2.y) + iZ * (aNormal.z / s2.z);
-  vLocal = p + vec3(0.5, 0.5, 0.0); vColor = iColor.rgb; vKind = iColor.a;
+  vWorld = iO + iX * aPos.x + iY * aPos.y + iZ * aPos.z;
+  vNormal = iX * (aNormal.x / dot(iX, iX)) + iY * (aNormal.y / dot(iY, iY)) + iZ * (aNormal.z / dot(iZ, iZ));
+  vColor = iColor.rgb; vKind = iColor.a; vObject = iObject;
   // Does this piece of wall stand between the camera and the player? Whole pieces count, by the line they run along, as in Fallout.
   vFront = 0.0;
-  if (wall && uEgg.w > 0.0) {
+  if (iColor.a >= 2.0 && iColor.a < 3.0 && uEgg.w > 0.0) {
     vec2 far = iO.xy + 0.5 * vec2(iX.x, iY.y), in_ = smoothstep(-0.3, -0.05, uEgg.xy - far);
     vFront = iColor.a == 2.25 ? in_.y : iColor.a == 2.5 ? in_.x : iColor.a == 2.75 ? min(in_.x, in_.y) : iColor.a == 2.875 ? max(in_.x, in_.y)
       : smoothstep(0.0, 0.3, dot(uEgg.xy - iO.xy, normalize(uFwd.xy)));
@@ -79,9 +91,9 @@ void main() {
 
 const FS = `#version 300 es
 precision highp float;
-in vec3 vNormal, vWorld, vLocal, vScale, vColor; flat in float vKind; out vec4 o;
-flat in float vFront; uniform highp int uGhost; uniform vec3 uRight, uUp; uniform vec4 uEgg; uniform float uZoom;
-${LIGHTING}
+in vec3 vNormal, vWorld, vColor; flat in float vKind, vFront, vObject;
+uniform highp int uGhost; uniform vec4 uEgg; uniform sampler2D uCells; uniform float uDrop;
+${SHADE}
 // How solid the wall is here: a flat window on the screen around the player, clear in the middle and fading evenly to its rim.
 // The proportions are those of Fallout's own mask, 129 x 98 pixels. uEgg.w is half its width in metres.
 float solid() {
@@ -92,31 +104,44 @@ float solid() {
   return clear <= 1.0 ? 0.0 : (1.0 - 1.0 / clear) / (1.0 / rim - 1.0 / clear);
 }
 void main() {
-  float a = uGhost == 1 ? mix(1.0, solid(), vFront) : 1.0;
-  if (vKind == 3.0) { o = vec4(vColor, 1.0); return; }
-  vec3 n = normalize(vNormal), c = vColor;
-  if (vKind > 0.5) {   // edge lines, one pixel or 1.2 cm, whichever is wider
-    vec3 e = min(vLocal, 1.0 - vLocal) * vScale + step(0.5, abs(n)) * 9.0;
-    if (vWorld.z < 0.02) e.z = 9.0;
-    float d = min(e.x, min(e.y, e.z)), w = max(0.012, 1.1 / uZoom);
-    c *= 1.0 - 0.38 * (1.0 - smoothstep(w * 0.5, w, d)) * smoothstep(8.0, 26.0, uZoom);
-  }
-  o = vec4(light(c, n, vWorld), a);
+  if (vKind == 1.0 && abs(vWorld.z + uDrop * texelFetch(uCells, ivec2(max(vWorld.xy, 0.0)), 0).g) > 0.05) discard;
+  if (vKind == 3.0) { oColor = vec4(vColor, 1.0); oSurface = vec4(0.0); return; }
+  shade(vColor, normalize(vNormal), vWorld, vObject, uGhost == 1 ? mix(1.0, solid(), vFront) : 1.0);
 }`;
 
+// Seen from the sun, for its shadows. What glows casts none.
+const SUN_VS = `#version 300 es
+layout(location=0) in vec3 aPos;
+layout(location=2) in vec3 iX; layout(location=3) in vec3 iY; layout(location=4) in vec3 iZ; layout(location=5) in vec3 iO; layout(location=6) in vec4 iColor;
+uniform mat4 uLight;
+void main() { gl_Position = iColor.a == 3.0 ? vec4(2.0, 2.0, 2.0, 1.0) : uLight * vec4(iO + iX * aPos.x + iY * aPos.y + iZ * aPos.z, 1.0); }`;
+const SUN_FS = `#version 300 es
+void main() {}`;
+
+// Mist: soft balls, thickest in the middle. Here the kind is how thick.
+const MIST_VS = `#version 300 es
+layout(location=0) in vec3 aPos;
+layout(location=2) in vec3 iX; layout(location=3) in vec3 iY; layout(location=4) in vec3 iZ; layout(location=5) in vec3 iO; layout(location=6) in vec4 iColor;
+uniform mat4 uVP; out vec3 vNormal; out vec4 vColor;
+void main() { vNormal = aPos; vColor = iColor; gl_Position = uVP * vec4(iO + iX * aPos.x + iY * aPos.y + iZ * aPos.z, 1.0); }`;
+const MIST_FS = `#version 300 es
+precision highp float;
+in vec3 vNormal; in vec4 vColor; uniform vec3 uFwd, uTint; layout(location=0) out vec4 oColor;
+void main() { float f = max(-dot(normalize(vNormal), uFwd), 0.0); oColor = vec4(vColor.rgb * pow(uTint, vec3(1.0 / 2.2)), vColor.a * f * f); }`;
+
 const GROUND_VS = `#version 300 es
-uniform mat4 uVP; uniform vec2 uCentre; uniform float uReach; out vec3 vWorld;
+uniform float uZ; uniform mat4 uVP; uniform vec2 uCentre; uniform float uReach; out vec3 vWorld;
 void main() {
   vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
-  vWorld = vec3(uCentre + q * uReach, 0.0);
+  vWorld = vec3(uCentre + q * uReach, uZ);
   gl_Position = uVP * vec4(vWorld, 1.0);
 }`;
 
 const GROUND_FS = `#version 300 es
 precision highp float;
-in vec3 vWorld; out vec4 o;
-uniform sampler2D uCells; uniform vec2 uSize; uniform float uGrid, uZoom;
-${LIGHTING}
+in vec3 vWorld;
+uniform sampler2D uCells; uniform vec2 uSize; uniform float uGrid, uZoom, uZ;
+${SHADE}
 float lines(vec2 p, float step_, float w) {
   vec2 d = abs(fract(p / step_ + 0.5) - 0.5) * step_;
   vec2 l = 1.0 - smoothstep(w * 0.5, w * 0.5 + 0.8 / uZoom, d);
@@ -124,13 +149,49 @@ float lines(vec2 p, float step_, float w) {
 }
 void main() {
   bool inside = all(greaterThanEqual(vWorld.xy, vec2(0.0))) && all(lessThan(vWorld.xy, uSize));
-  float s = inside ? texelFetch(uCells, ivec2(vWorld.xy), 0).r : 0.30;
+  vec2 cell = inside ? texelFetch(uCells, ivec2(vWorld.xy), 0).rg : vec2(0.42, 0.0);
+  if ((cell.g > 0.5) != (uZ < 0.0)) discard;   // the roads are drawn by themselves, lower down
+  float s = cell.r;
   vec3 c = vec3(s);
   if (inside) {
     c *= 1.0 - 0.17 * uGrid * lines(vWorld.xy, 1.0, 0.012) * smoothstep(9.0, 30.0, uZoom);
     c *= 1.0 - 0.13 * uGrid * lines(vWorld.xy, 10.0, 0.05);
   }
-  o = vec4(light(c, vec3(0.0, 0.0, 1.0), vWorld), 1.0);
+  shade(c, vec3(0.0, 0.0, 1.0), vWorld, 1.0, 1.0);
+}`;
+
+const FULL_VS = `#version 300 es
+void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }`;
+
+// Puts the picture together: cavity and outlines for the scene, the same for the walls in front of the player, and those over it.
+// The scene is drawn at uScale times the size of the screen, and averaged here.
+const FINISH_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uColor, uSurface, uFrontColor, uFrontSurface; uniform highp int uScale, uFront; out vec4 o;
+float soften(float c, float limit) { return c < 0.5 / limit ? c * (1.0 - c * limit) : 0.25 / limit; }
+vec4 finish(sampler2D color, sampler2D surface, ivec2 p) {
+  vec4 c = texelFetch(color, p, 0), me = texelFetch(surface, p, 0);
+  vec3 light = pow(c.rgb, vec3(2.2));
+  if (me.zw == vec2(0.0)) return vec4(light, c.a);
+  ivec2 top = textureSize(surface, 0) - 1;
+  vec4 e = texelFetch(surface, min(p + ivec2(uScale, 0), top), 0), w = texelFetch(surface, max(p - ivec2(uScale, 0), ivec2(0)), 0);
+  vec4 n = texelFetch(surface, min(p + ivec2(0, uScale), top), 0), s = texelFetch(surface, max(p - ivec2(0, uScale), ivec2(0)), 0);
+  if (e.zw == w.zw && n.zw == s.zw) {   // edges that stick out are lit and those that go in are darkened
+    float bend = 2.0 * ((n.y - s.y) + (e.x - w.x));
+    if (abs(bend) > 0.012) light *= 1.0 + (bend < 0.0 ? -2.0 * soften(-bend, 0.7) : 2.0 * soften(bend, 0.5));
+  }
+  vec4 other = vec4(e.zw != me.zw && e.zw != vec2(0.0), w.zw != me.zw && w.zw != vec2(0.0), n.zw != me.zw && n.zw != vec2(0.0), s.zw != me.zw && s.zw != vec2(0.0));
+  return vec4(light * (1.0 - 0.25 * dot(other, vec4(1.0))), c.a);
+}
+void main() {
+  vec3 sum = vec3(0.0);
+  for (int x = 0; x < uScale; x++) for (int y = 0; y < uScale; y++) {
+    ivec2 p = ivec2(gl_FragCoord.xy) * uScale + ivec2(x, y);
+    vec3 c = finish(uColor, uSurface, p).rgb;
+    if (uFront == 1) { vec4 f = finish(uFrontColor, uFrontSurface, p); c = mix(c, f.rgb, f.a); }
+    sum += min(c, 1.0);
+  }
+  o = vec4(pow(sum / float(uScale * uScale), vec3(1.0 / 2.2)), 1.0);
 }`;
 
 // Outlines: the marked bodies are drawn flat into a mask, then every pixel just outside the mask takes its colour, with slow
@@ -139,9 +200,6 @@ const MASK_FS = `#version 300 es
 precision highp float;
 in vec3 vColor; out vec4 o;
 void main() { o = vec4(vColor, 1.0); }`;
-
-const FULL_VS = `#version 300 es
-void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }`;
 
 const OUTLINE_FS = `#version 300 es
 precision highp float;
@@ -162,54 +220,99 @@ void main() {
   o = vec4(mix(n.rgb * 0.5, mix(n.rgb, vec3(1.0), 0.28), wave * wave) * beat, 1.0);
 }`;
 
-const DEPTH_FS = `#version 300 es
+const LINE_FS = `#version 300 es
 precision highp float;
-void main() {}`;
+uniform vec3 uLine; out vec4 o;
+void main() { o = vec4(uLine, 1.0); }`;
 
 export class Renderer {
-  sun = norm([0.42, -0.62, 1.0]);
-  dynamic = new Batch();
+  dynamic = new Batch(40000);
+  mist = new Batch();     // spheres to draw as mist
   marked = new Batch();   // bodies to outline, each in its outline colour
   #static = null;
   #buffers = new Map();
+  #layers = null;
 
   constructor(canvas) {
-    const gl = this.gl = canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" });
+    const gl = this.gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
     if (!gl) throw new Error("WebGL2 is not available in this browser.");
     this.canvas = canvas;
     this.main = this.#program(VS, FS);
     this.ground = this.#program(GROUND_VS, GROUND_FS);
-    this.depth = this.#program(VS, DEPTH_FS);
+    this.finish = this.#program(FULL_VS, FINISH_FS);
     this.mask = this.#program(VS, MASK_FS);
     this.outline = this.#program(FULL_VS, OUTLINE_FS);
+    this.line = this.#program(VS, LINE_FS);
+    this.sun = this.#program(SUN_VS, SUN_FS);
+    this.haze = this.#program(MIST_VS, MIST_FS);
+    this.#makeShadow();
     this.maskMap = gl.createTexture();
     this.maskFbo = gl.createFramebuffer();
     this.maskSize = [0, 0];
     this.meshes = {};
-    for (const [name, data] of Object.entries(MESHES)) {
-      const buffer = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-      this.meshes[name] = { buffer, count: data.length / 6 };
+    for (const [name, { faces, edges }] of Object.entries(MESHES)) {
+      const upload = data => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return { buffer: b, count: data.length / 6 }; };
+      this.meshes[name] = { faces: upload(faces), edges: upload(edges) };
     }
     this.emptyVao = gl.createVertexArray();
-    this.shadowSize = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE));
-    this.shadowMap = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, this.shadowMap);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, this.shadowSize, this.shadowSize);
-    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
-      [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]])
-      gl.texParameteri(gl.TEXTURE_2D, k, v);
-    this.shadowFbo = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.shadowMap, 0);
-    gl.drawBuffers([gl.NONE]);
-    gl.readBuffer(gl.NONE);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     this.cells = gl.createTexture();
+    this.#loadMatcap();
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.enable(gl.CULL_FACE);
+  }
+
+  #makeShadow() {
+    const gl = this.gl, size = this.shadowSize = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE)), t = this.shadow = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, size, size);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+    this.shadowFbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t, 0);
+    gl.drawBuffers([gl.NONE]);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  // Draw what the sun sees of the ground in view. Returns the matrix that goes with it.
+  #castShadows(camera, s) {
+    const gl = this.gl, size = this.shadowSize, r = norm(cross([0, 0, 1], s)), u = cross(s, r), far = camera.reach();
+    const wide = far + 3, high = far * s[2] + 3, deep = far + 60;
+    // Moves by whole points of the picture, so that edges don't crawl as the camera goes
+    const snap = (axis, half) => { const px = 2 * half / size; return Math.round(dot(camera.focus, axis) / px) * px; };
+    const at = [snap(r, wide), snap(u, high), dot(camera.focus, s)], [a, b, c] = [1 / wide, 1 / high, -1 / deep];
+    const m = new Float32Array([r[0] * a, u[0] * b, s[0] * c, 0, r[1] * a, u[1] * b, s[1] * c, 0, r[2] * a, u[2] * b, s[2] * c, 0, -at[0] * a, -at[1] * b, -at[2] * c, 1]);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
+    gl.viewport(0, 0, size, size);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(this.sun.p);
+    gl.uniformMatrix4fv(this.sun.u.uLight, false, m);
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(1.5, 3);
+    this.#draw(this.#static, "static");
+    this.#draw(this.dynamic, "dynamic");
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    return m;
+  }
+
+  // The matcap's matt half on the left and its shine on the right. Plain grey until it has loaded.
+  #loadMatcap() {
+    const gl = this.gl, tex = this.matcap = gl.createTexture(), image = new Image();
+    const set = (...source) => {
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, ...source);
+      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+      for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+    };
+    set(2, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([190, 190, 190, 255, 0, 0, 0, 255]));
+    image.onload = () => {
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      set(gl.RGBA, gl.UNSIGNED_BYTE, image);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    };
+    image.src = new URL("matcap.png", import.meta.url).href;
   }
 
   #program(vs, fs) {
@@ -231,20 +334,24 @@ export class Renderer {
     return { p, u };
   }
 
-  /** The unchanging part of the world, and a grey shade (0-255) for each ground cell. */
-  setWorld(batch, shades, w, h) {
+  /** The unchanging part of the world, and for each ground cell a grey shade (0-255) and whether it lies lower, by `drop`. */
+  setWorld(batch, { shade, road, w, h }, drop) {
     const gl = this.gl;
     this.#static = batch;
     this.#upload(batch, "static", gl.STATIC_DRAW);
     this.size = [w, h];
     gl.bindTexture(gl.TEXTURE_2D, this.cells);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, shades);
+    const cells = new Uint8Array(w * h * 2);
+    for (let c = 0; c < w * h; c++) { cells[c * 2] = shade[c]; cells[c * 2 + 1] = road[c] * 255; }
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, w, h, 0, gl.RG, gl.UNSIGNED_BYTE, cells);
+    this.drop = drop;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   }
 
-  #upload(batch, group, usage) {
+  // part: "faces", or "edges" to draw the meshes as wire
+  #upload(batch, group, usage, part = "faces") {
     const gl = this.gl;
     for (const [mesh, l] of Object.entries(batch.lists)) {
       const key = group + mesh;
@@ -253,12 +360,12 @@ export class Renderer {
         b = { vao: gl.createVertexArray(), buffer: gl.createBuffer(), size: 0 };
         this.#buffers.set(key, b);
         gl.bindVertexArray(b.vao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.meshes[mesh].buffer);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.meshes[mesh][part].buffer);
         for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 24, i * 12); }
         gl.bindBuffer(gl.ARRAY_BUFFER, b.buffer);
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 6; i++) {
           gl.enableVertexAttribArray(2 + i);
-          gl.vertexAttribPointer(2 + i, i < 4 ? 3 : 4, gl.FLOAT, false, STRIDE * 4, i * 12);
+          gl.vertexAttribPointer(2 + i, [3, 3, 3, 3, 4, 1][i], gl.FLOAT, false, STRIDE * 4, i < 5 ? i * 12 : 64);
           gl.vertexAttribDivisor(2 + i, 1);
         }
         gl.bindVertexArray(null);
@@ -269,21 +376,13 @@ export class Renderer {
     }
   }
 
-  #draw(batch, group) {
+  #draw(batch, group, part = "faces") {
     const gl = this.gl;
     for (const [mesh, l] of Object.entries(batch.lists)) {
       if (!l.n) continue;
       gl.bindVertexArray(this.#buffers.get(group + mesh).vao);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, this.meshes[mesh].count, l.n);
+      gl.drawArraysInstanced(part === "edges" ? gl.LINES : gl.TRIANGLES, 0, this.meshes[mesh][part].count, l.n);
     }
-  }
-
-  #lightMatrix(camera) {
-    const z = this.sun, x = norm(cross([0, 0, 1], z)), y = cross(z, x);
-    const r = Math.min(camera.reach() + 3, 110), texel = 2 * r / this.shadowSize;
-    const snap = a => Math.round(dot(camera.focus, a) / texel) * texel;   // whole texels, so shadows don't crawl
-    const cx = snap(x), cy = snap(y), cz = dot(camera.focus, z), s = 1 / r, d = -1 / 200;
-    return new Float32Array([x[0] * s, y[0] * s, z[0] * d, 0, x[1] * s, y[1] * s, z[1] * d, 0, x[2] * s, y[2] * s, z[2] * d, 0, -cx * s, -cy * s, -cz * d, 1]);
   }
 
   resize() {
@@ -292,78 +391,171 @@ export class Renderer {
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   }
 
-  /** @param view {egg: [x,y,z,half width] of the window in walls around the player, or null, cutHeight, grid, flashes: [x,y,z,power][], time} */
+  // Two pictures to draw into, each a colour and a surface texture: the scene, and the walls in front of the player. They share their depth.
+  #targets(w, h) {
+    const gl = this.gl, old = this.#layers;
+    if (old?.w === w && old.h === h) return old;
+    const texture = () => {
+      const t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+      return t;
+    };
+    if (old) { for (const l of old.list) { gl.deleteFramebuffer(l.fbo); l.textures.forEach(t => gl.deleteTexture(t)); } gl.deleteRenderbuffer(old.depth); }
+    const depth = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+    const list = [0, 1].map(() => {
+      const fbo = gl.createFramebuffer(), textures = [texture(), texture()];
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      textures.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0));
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      return { fbo, textures };
+    });
+    return this.#layers = { w, h, depth, list };
+  }
+
+  /** @param view {egg: [x,y,z,half width] of the window in walls around the player, or null, grid, flashes: [x,y,z,power][], time,
+   *  sun: {dir: towards it, strength: how dark shadows are, 0 for none, tint: color of the light}} */
   render(camera, view) {
-    const gl = this.gl, vp = camera.matrix(), lightVP = this.#lightMatrix(camera), cut = view.cutHeight ?? 99;
+    const gl = this.gl, vp = camera.matrix(), { width: w, height: h } = this.canvas;
+    const most = gl.getParameter(gl.MAX_TEXTURE_SIZE), scale = w * h <= 4e6 && 2 * Math.max(w, h) <= most ? 2 : 1;
+    const { list: [scene, front] } = this.#targets(w * scale, h * scale);
     this.#upload(this.dynamic, "dynamic", gl.DYNAMIC_DRAW);
+    const { sun } = view, light = sun.strength > 0 ? this.#castShadows(camera, sun.dir) : new Float32Array(16);
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
-    gl.viewport(0, 0, this.shadowSize, this.shadowSize);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(this.depth.p);
-    gl.uniformMatrix4fv(this.depth.u.uVP, false, lightVP);
-    gl.uniform1f(this.depth.u.uCutHeight, cut);
-    this.#draw(this.#static, "static");
-    this.#draw(this.dynamic, "dynamic");
-
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    gl.clearColor(0.2, 0.2, 0.21, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.shadowMap);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, this.cells);
-    gl.activeTexture(gl.TEXTURE0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, scene.fbo);
+    gl.viewport(0, 0, w * scale, h * scale);
+    gl.clearBufferfv(gl.COLOR, 0, [0.2, 0.2, 0.21, 1]);
+    gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]);
+    gl.clearBufferfv(gl.DEPTH, 0, [1]);
+    [this.matcap, this.cells, this.shadow].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
     const flashes = new Float32Array(16);
     view.flashes.slice(-4).forEach((f, i) => flashes.set(f, i * 4));
     const common = ({ p, u }) => {
       gl.useProgram(p);
       gl.uniformMatrix4fv(u.uVP, false, vp);
-      gl.uniformMatrix4fv(u.uLightVP, false, lightVP);
-      gl.uniform3fv(u.uSun, this.sun);
-      gl.uniform1i(u.uShadow, 0);
-      gl.uniform1f(u.uTexel, 1 / this.shadowSize);
+      gl.uniform1i(u.uMatcap, 0);
+      gl.uniform3fv(u.uRight, camera.right);
+      gl.uniform3fv(u.uUp, camera.up);
       gl.uniform4fv(u.uFlash, flashes);
-      gl.uniform1f(u.uZoom, camera.zoom);
+      gl.uniform1i(u.uShadow, 2);
+      gl.uniformMatrix4fv(u.uLight, false, light);
+      gl.uniform4f(u.uSun, ...sun.dir, sun.strength);
+      gl.uniform3fv(u.uTint, sun.tint);
       return u;
     };
-    const u = common(this.main);
-    gl.uniform1f(u.uCutHeight, cut);
-    gl.uniform3fv(u.uRight, camera.right);
-    gl.uniform3fv(u.uUp, camera.up);
-    gl.uniform3fv(u.uFwd, camera.fwd);
-    gl.uniform4fv(u.uEgg, view.egg ?? [0, 0, 0, 0]);
-    gl.uniform1i(u.uGhost, 0);
-    this.#draw(this.#static, "static");
-    this.#draw(this.dynamic, "dynamic");
-
     const g = common(this.ground);
+    gl.uniform1f(g.uZoom, camera.zoom);
     gl.uniform1i(g.uCells, 1);
     gl.uniform2fv(g.uSize, this.size);
     gl.uniform1f(g.uGrid, view.grid ? 1 : 0);
     gl.uniform2f(g.uCentre, camera.focus[0], camera.focus[1]);
     gl.uniform1f(g.uReach, camera.reach() + 2);
     gl.bindVertexArray(this.emptyVao);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    for (const z of [0, -this.drop]) { gl.uniform1f(g.uZ, z); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
 
+    const u = common(this.main);
+    gl.uniform3fv(u.uFwd, camera.fwd);
+    gl.uniform4fv(u.uEgg, view.egg ?? [0, 0, 0, 0]);
+    gl.uniform1i(u.uGhost, 0);
+    gl.uniform1i(u.uCells, 1);
+    gl.uniform1f(u.uDrop, this.drop);
+    this.#draw(this.#static, "static");
+    this.#draw(this.dynamic, "dynamic");
+    if (Object.values(this.mist.lists).some(l => l.n)) this.#drawMist(camera, vp, sun.tint);
     if (view.egg) {   // walls in front of the player: nearest surfaces only, so the window has no layers in it
+      gl.bindFramebuffer(gl.FRAMEBUFFER, front.fbo);
+      gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
+      gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]);
       gl.useProgram(this.main.p);
       gl.uniform1i(u.uGhost, 1);
-      gl.colorMask(false, false, false, false);
       this.#draw(this.#static, "static");
-      gl.colorMask(true, true, true, true);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      this.#draw(this.#static, "static");
-      gl.disable(gl.BLEND);
+      this.#draw(this.dynamic, "dynamic");   // for what is on those walls
     }
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, w, h);
+    gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(this.finish.p);
+    [...scene.textures, ...front.textures].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
+    ["uColor", "uSurface", "uFrontColor", "uFrontSurface"].forEach((n, i) => gl.uniform1i(this.finish.u[n], i));
+    gl.uniform1i(this.finish.u.uScale, scale);
+    gl.uniform1i(this.finish.u.uFront, view.egg ? 1 : 0);
+    gl.bindVertexArray(this.emptyVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    for (let i = 3; i >= 0; i--) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, null); }   // they are drawn into next time
     if (Object.values(this.marked.lists).some(l => l.n)) this.#outlines(vp, view.time ?? 0);
+    gl.enable(gl.DEPTH_TEST);
     gl.bindVertexArray(null);
+  }
+
+  // Over the colors only: it has no edges to draw lines round
+  #drawMist(camera, vp, tint) {
+    const gl = this.gl, { p, u } = this.haze;
+    this.#upload(this.mist, "mist", gl.DYNAMIC_DRAW);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    gl.depthMask(false);
+    gl.useProgram(p);
+    gl.uniformMatrix4fv(u.uVP, false, vp);
+    gl.uniform3fv(u.uFwd, camera.fwd);
+    gl.uniform3fv(u.uTint, tint);
+    this.#draw(this.mist, "mist");
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+  }
+
+  /** Draw a batch as wire with black faces, so only the edges in view show. Returns ImageData of the camera's size in pixels. */
+  wire(batch, camera, color) {
+    const gl = this.gl, { width: w, height: h } = camera, fbo = [gl.createFramebuffer(), gl.createFramebuffer()], store = [];
+    const buffer = (samples, format, point) => {
+      const b = gl.createRenderbuffer();
+      store.push(b);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, b);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, point, gl.RENDERBUFFER, b);
+    };
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo[1]);
+    buffer(0, gl.RGBA8, gl.COLOR_ATTACHMENT0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo[0]);
+    const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES));
+    buffer(samples, gl.RGBA8, gl.COLOR_ATTACHMENT0);
+    buffer(samples, gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT);
+    gl.viewport(0, 0, w, h);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const { p, u } = this.line;
+    gl.useProgram(p);
+    gl.uniformMatrix4fv(u.uVP, false, camera.matrix());
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(1, 2);
+    for (const [part, rgb] of [["faces", [0, 0, 0]], ["edges", color]]) {
+      this.#upload(batch, "wire " + part, gl.DYNAMIC_DRAW, part);
+      gl.uniform3fv(u.uLine, rgb);
+      this.#draw(batch, "wire " + part, part);
+    }
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fbo[1]);
+    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo[1]);
+    const rows = new Uint8Array(w * h * 4), image = new ImageData(w, h);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, rows);
+    for (let y = 0; y < h; y++) image.data.set(rows.subarray(y * w * 4, (y + 1) * w * 4), (h - 1 - y) * w * 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    fbo.forEach(f => gl.deleteFramebuffer(f));
+    store.forEach(b => gl.deleteRenderbuffer(b));
+    return image;
   }
 
   #outlines(vp, time) {
     const gl = this.gl, { width: w, height: h } = this.canvas;
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.maskMap);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.maskFbo);
     if (this.maskSize[0] !== w || this.maskSize[1] !== h) {
@@ -374,12 +566,10 @@ export class Renderer {
       this.maskSize = [w, h];
     }
     this.#upload(this.marked, "marked", gl.DYNAMIC_DRAW);
-    gl.disable(gl.DEPTH_TEST);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(this.mask.p);
     gl.uniformMatrix4fv(this.mask.u.uVP, false, vp);
-    gl.uniform1f(this.mask.u.uCutHeight, 99);
     this.#draw(this.marked, "marked");
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.useProgram(this.outline.p);
@@ -388,6 +578,5 @@ export class Renderer {
     gl.uniform1f(this.outline.u.uTime, time);
     gl.bindVertexArray(this.emptyVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.enable(gl.DEPTH_TEST);
   }
 }

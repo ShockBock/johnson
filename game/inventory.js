@@ -1,49 +1,114 @@
-import { BY_SKILL } from "./weapons.js";
-import { SKILL, apCost } from "./rules.js";
+import { CATEGORIES } from "./items.js";
+import { describe } from "./bag.js";
+import { SKILLS, weaponSkill, apCost } from "./rules.js";
+import { amountBox } from "./panels.js";
 import { el } from "./dom.js";
 
-const MODE_WORDS = { punch: "punch", kick: "kick", swing: "swing", thrust: "thrust", throw: "throw", single: "single", burst: "burst", flame: "flame" };
+const note = (bag, e) => bag.hands[0] === e ? "hand 1" : bag.hands[1] === e ? "hand 2" : bag.worn === e ? "worn" : "";
 
-/** The inventory: every weapon as a line of text. Click one to hold it, or press a number to put it on that key. */
+/** What is in a bag, under the headings of CATEGORIES. pick(entry) is called for a click. */
+function contents(bag, pick, at = null) {
+  const out = [];
+  for (const [title, kind] of CATEGORIES) {
+    const list = bag.entries.filter(e => e.item.kind === kind).sort((a, b) => a.item.name.localeCompare(b.item.name));
+    if (!list.length) continue;
+    out.push(el("h3", {}, title), ...list.map(e => el("button.row" + (e === at ? ".at" : ""), { onclick: () => pick(e) }, el("span", {}, describe(e)), el("span.note", {}, note(bag, e)))));
+  }
+  return out.length ? out : [el("p.none", {}, "Nothing.")];
+}
+
+/** The player's inventory: everything carried on the left, hands and armor on the right, and what can be done with the item picked. */
 export class Inventory {
   constructor(game, close) {
-    this.game = game;
-    this.close = close;
-    this.rows = new Map();
-    const p = game.player, list = el(".list", { tabIndex: -1 });
-    for (const [skill, weapons] of BY_SKILL) {
-      list.append(el(".group", {}, el("span", {}, skill), el("span", {}, p.sheet.skill(SKILL[skill]) + "%")));
-      for (const w of weapons) {
-        const row = el("button.row", { onclick: () => { game.equip(w); this.mark(); } },
-          el("span.key"), el("span.name", {}, w.name), el("span", {}, `${w.min}-${w.max} ${w.type}`),
-          el("span", {}, w.modes.map(m => MODE_WORDS[m.kind]).join("/")), el("span", {}, w.modes.map(m => m.range).join("/")),
-          el("span", {}, w.modes.map(m => apCost(p.sheet, m)).join("/")), el("span" + (w.st > p.sheet.stat(0) ? ".bad" : ""), {}, w.st));
-        row.onmouseenter = row.onfocus = () => { this.at = w; this.mark(); };
-        this.rows.set(w, row);
-        list.append(row);
-      }
-    }
-    this.at = p.weapon;
-    this.root = el(".screen.dim", {}, el(".page.inventory.metal", {},
-      el(".top", {}, el("h2", {}, "INVENTORY"), el("span", {}, "Click: hold / 1-9, 0: put on key"), el("button.word", { onclick: close }, "DONE")),
-      el(".row.head", {}, ...["Key", "Weapon", "Damage", "Attack", "Range", "AP", "ST"].map(t => el("span", {}, t))), list));
-    this.mark();
-    setTimeout(() => this.rows.get(p.weapon)?.scrollIntoView({ block: "center" }));
+    Object.assign(this, { game, close, bag: game.player.bag });
+    this.at = this.bag.held ?? this.bag.entries[0] ?? null;
+    this.list = el(".list.glass", { tabIndex: -1 });
+    this.side = el(".side", {});
+    this.root = el(".screen.dim", {}, el(".page.inventory.metal", {}, el(".top", {}, el("h2", {}, "INVENTORY"), el("button.word", { onclick: close }, "DONE")), el(".split", {}, this.list, this.side)));
+    this.draw();
   }
 
-  mark() {
-    const { slots, player } = this.game;
-    for (const [w, row] of this.rows) {
-      const i = slots.indexOf(w);
-      row.firstChild.textContent = i < 0 ? "" : (i + 1) % 10;
-      row.classList.toggle("held", w === player.weapon);
-      row.classList.toggle("at", w === this.at);
+  draw() {
+    const { bag, game } = this, p = game.player;
+    if (this.at && !bag.entries.includes(this.at)) this.at = bag.held ?? bag.entries[0] ?? null;
+    const top = this.list.scrollTop;
+    this.list.replaceChildren(...contents(bag, e => { this.at = e; this.draw(); }, this.at));
+    this.list.scrollTop = top;
+    const slot = (label, e, empty, on) => el("button.slot.glass" + (on ? ".on" : ""), { disabled: !e, onclick: () => { this.at = e; this.draw(); } }, el("span.label", {}, label), el("span", {}, e ? describe(e) : empty));
+    this.side.replaceChildren(
+      slot("Hand 1", bag.hands[0], "Empty", bag.active === 0), slot("Hand 2", bag.hands[1], "Empty", bag.active === 1), slot("Armor", bag.worn, "None", false),
+      el(".stats.glass", {}, el("p", {}, el("span", {}, "Hit Points"), el("span", {}, p.hp + "/" + p.sheet.maxHp)), el("p", {}, el("span", {}, "Armor Class"), el("span", {}, p.ac)), ...(this.at ? this.about(this.at) : [])),
+      el(".acts", {}, ...(this.at ? this.acts(this.at) : []).map(([label, act]) => el("button.word", { onclick: () => { act(); this.draw(); } }, label))));
+  }
+
+  about({ item: i, loaded, ammo }) {
+    const s = this.game.player.sheet, line = (k, v, bad) => el("p" + (bad ? ".bad" : ""), {}, el("span", {}, k), el("span", {}, v));
+    const signed = n => (n > 0 ? "+" : "") + n;
+    const out = [el("h3", {}, i.name)];
+    if (i.kind === "weapon") {
+      const skill = weaponSkill(i, i.modes[0]);
+      out.push(line("Damage", `${i.min}-${i.max} ${i.type}`), line(SKILLS[skill].name, s.skill(skill) + "%"), line("Strength", i.st, i.st > s.stat(0)));
+      for (const m of i.modes) out.push(line(m.kind[0].toUpperCase() + m.kind.slice(1), `range ${m.range}, AP ${apCost(s, m)}`));
+      if (i.capacity) out.push(line("Loaded", `${loaded}/${i.capacity}${loaded && ammo ? " " + ammo.name : ""}`));
+    } else if (i.kind === "ammo") out.push(line("Caliber", i.caliber), line("Target's AC", signed(i.ac)), line("Target's DR", signed(i.dr) + "%"), line("Damage", `x${i.mult}/${i.div}`));
+    else if (i.kind === "apparel") out.push(line("Armor Class", i.ac), ...Object.entries(i.dt).filter(([k]) => k !== "emp").map(([k, dt]) => line(k[0].toUpperCase() + k.slice(1), `${dt} / ${i.dr[k]}%`)));
+    else if (i.heal) out.push(line("Heals", i.heal[0] === i.heal[1] ? i.heal[0] : i.heal.join("-")));
+    else out.push(el("p", {}, "No use yet."));
+    return out;
+  }
+
+  acts(e) {
+    const { bag, game } = this, i = e.item;
+    if (i.kind === "weapon") return [
+      ...[0, 1].map(h => bag.hands[h] === e ? ["EMPTY HAND " + (h + 1), () => game.hold(null, h)] : ["HAND " + (h + 1), () => game.hold(e, h)]),
+      ...(bag.canLoad(e) ? [["RELOAD", () => { bag.load(e); game.sounds.ready(i, game.player.pos); }]] : []),
+      ...(e.loaded && e.ammo ? [["UNLOAD", () => bag.unload(e)]] : [])];
+    if (i.kind === "ammo") return bag.hands.map((h, n) => [h, n]).filter(([h]) => h && h.item.ammo && bag.fits(i, h) && (h.loaded < h.item.capacity || h.ammo !== i))
+      .map(([h, n]) => ["LOAD HAND " + (n + 1), () => { bag.load(h, e); game.sounds.ready(h.item, game.player.pos); }]);
+    if (i.kind === "apparel") return [bag.worn === e ? ["TAKE OFF", () => { bag.worn = null; }] : ["WEAR", () => { bag.worn = e; }]];
+    return i.heal ? [["USE", () => game.useItem(e)]] : [];
+  }
+
+  key(code) { if (code === "Escape" || code === "KeyI") this.close(); }
+}
+
+/** Going through someone's things: yours on the left, theirs on the right. A click hands an item over. */
+export class Loot {
+  constructor(game, source, close) {
+    Object.assign(this, { game, source, close });
+    this.mine = el(".list.glass", { tabIndex: -1 });
+    this.theirs = el(".list.glass", { tabIndex: -1 });
+    this.all = el("button.word", { onclick: () => { for (const e of [...source.bag.entries]) source.bag.give(e, game.player.bag); game.sounds.ui("pickUp"); this.draw(); } }, "TAKE ALL");
+    this.root = el(".screen.dim", {}, el(".page.loot.metal", {},
+      el(".two", {}, el("h2", {}, "You"), el("h2", {}, source.name), this.mine, this.theirs),
+      el(".ends", {}, this.all, el("button.word", { onclick: close }, "DONE"))));
+    this.draw();
+  }
+
+  draw() {
+    const me = this.game.player.bag, them = this.source.bag;
+    for (const [list, from, to] of [[this.mine, me, them], [this.theirs, them, me]]) {
+      const top = list.scrollTop;
+      list.replaceChildren(...contents(from, e => this.move(e, from, to)));
+      list.scrollTop = top;
     }
+    this.all.disabled = !them.entries.length;
+  }
+
+  move(e, from, to) {
+    const go = n => { this.ask(null); from.give(e, to, n); this.game.sounds.ui(to === this.source.bag ? "putDown" : "pickUp"); this.draw(); };
+    if (e.count === 1) go(1);
+    else this.ask(amountBox(e.item.name, e.count, e.count, "OK", go, () => this.ask(null)));
+  }
+
+  ask(box) {
+    this.box?.root.remove();
+    this.box = box;
+    if (box) { this.root.append(box.root); box.focus(); }
   }
 
   key(code) {
-    const digit = /^(?:Digit|Numpad)(\d)$/.exec(code);
-    if (digit) { this.game.assign((Number(digit[1]) + 9) % 10, this.at); this.mark(); }
-    else if (code === "Escape" || code === "KeyI") this.close();
+    if (this.box) this.box.key(code);
+    else if (code === "Escape") this.close();
   }
 }

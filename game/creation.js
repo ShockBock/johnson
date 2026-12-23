@@ -62,7 +62,7 @@ export class CharacterScreen {
       button("up" + i, "step", 151, y, 15, 11, "+", s.canRaise(i) ? change(() => s.raise(i)) : null, false, "Raise " + name);
       button("down" + i, "step", 151, y + 12, 15, 11, "-", s.canLower(i) ? change(() => s.lower(i)) : null, false, "Lower " + name);
     });
-    info(block("metal.plate", 11, 270, 159, 48, el("span", {}, locked ? "LEVEL" : "CHAR POINTS"), el("span.num", {}, two(locked ? 1 : s.points))), "Character Points", TOPIC_TEXT["Character Points"]);
+    info(block("metal.plate", 11, 270, 159, 48, el("span", {}, locked ? "LEVEL" : "CHAR POINTS"), el("span.num", {}, two(locked ? s.level : s.points))), locked ? "Level" : "Character Points", TOPIC_TEXT[locked ? "Level" : "Character Points"]);
 
     // Condition and derived stats
     const line = (label, value, title, text, on = true) => info(el("p" + (on ? "" : ".off"), {}, el("span", {}, label), value == null ? "" : el("span", {}, String(value))), title, text);
@@ -74,7 +74,7 @@ export class CharacterScreen {
       line("Crippled Arm", null, "Crippled Arm", CONDITION_TEXT["Crippled Arm"], hurts.has("arm")),
       line("Crippled Leg", null, "Crippled Leg", CONDITION_TEXT["Crippled Leg"], hurts.has("leg"))));
     block("metal.framed", 175, 166, 156, 153, el(".glass", {}, ...[
-      ["Armor Class", s.ac], ["Action Points", s.maxAp], ["Carry Weight", s.carry], ["Melee Damage", s.melee], ["Damage Res.", s.dr + "%"],
+      ["Armor Class", this.character?.ac ?? s.ac], ["Action Points", s.maxAp], ["Carry Weight", s.carry], ["Melee Damage", s.melee], ["Damage Res.", (this.character?.guard("normal").dr ?? s.dr) + "%"],
       ["Poison Res.", s.poison + "%"], ["Radiation Res.", s.radiation + "%"], ["Sequence", s.sequence], ["Healing Rate", s.healing], ["Critical Chance", s.crit + "%"]
     ].map(([k, v]) => line(k, v, k, DERIVED_TEXT[k]))));
 

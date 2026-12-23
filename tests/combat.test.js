@@ -19,7 +19,8 @@ function range(wall, stance, targetStance, x = 11.5) {
   if (wall) for (let j = 0; j < 11; j++) world.setEdge("v", 11, j, wall);
   world.build();
   const sure = { extra: Object.fromEntries([0, 1, 2, 3, 4, 5].map(i => [i, 250])) };
-  const who = new Character(3, 5.5, 0, C, { stance, side: "player", sheet: new Sheet({ ...sure, base: [10, 10, 5, 5, 5, 5, 1] }), weapon: weapon("Hunting Rifle") });
+  const who = new Character(3, 5.5, 0, C, { stance, side: "player", sheet: new Sheet({ ...sure, base: [10, 10, 5, 5, 5, 5, 1] }) });
+  who.arm(weapon("Hunting Rifle"));
   const foe = new Character(x, 5.5, Math.PI / 2, C, { stance: targetStance, sheet: new Sheet({ name: "Dummy", hpBonus: 500 }) });
   return stage(world, [who, foe]);
 }
@@ -39,7 +40,7 @@ function stage(world, everyone, seed = 1) {
 }
 /** Make one attack and let it play out. The other side holds still. */
 function attack(r, name, target = { body: r.foe }, mode = 0) {
-  r.who.equip(weapon(name)); r.who.modeIndex = mode; r.who.ap = 20;
+  r.who.arm(weapon(name)); r.who.modeIndex = mode; r.who.ap = 20;
   const info = r.combat.judge(r.who, target);
   assert.ok(info.ok, name + ": " + info.reason);
   r.combat.attack(r.who, target, info);
@@ -102,9 +103,9 @@ test("no shooting through walls, out of range, or without the action points", ()
   const r = range(FULL, 0, 0), judge = () => r.combat.judge(r.who, { body: r.foe }).reason;
   assert.equal(judge(), "blocked");
   const o = range(null, 0, 0);
-  o.who.equip(weapon("Knife"));
+  o.who.arm(weapon("Knife"));
   assert.equal(o.combat.judge(o.who, { body: o.foe }).reason, "range");
-  o.who.equip(weapon("Hunting Rifle")); o.game.battle.active = true; o.who.ap = 3;
+  o.who.arm(weapon("Hunting Rifle")); o.game.battle.active = true; o.who.ap = 3;
   assert.equal(o.combat.judge(o.who, { body: o.foe }).reason, "ap");
 });
 
@@ -112,7 +113,7 @@ test("grenades clear a full wall, land by the target and go off", () => {
   for (const goal of [13, 15, 20]) {
     const r = range(FULL, 0, 0, 22.5);
     r.who.pos[0] = 8;
-    r.who.equip(weapon("Grenade (Frag)"));
+    r.who.arm(weapon("Grenade (Frag)"));
     const { end } = r.combat.preview(r.who, [goal, 5.5, 0]);
     assert.ok(end[0] > 11 && Math.abs(end[0] - goal) < 1.6, `aimed ${goal}, ended ${end[0]}`);
     attack(r, "Grenade (Frag)", { point: [goal, 5.5, 0] });
@@ -159,4 +160,38 @@ for (const turns of [true, false]) test((turns ? "turn-based" : "real-time") + "
       assert.ok(!game.battle.active, `seed ${seed}: still fighting after ${t / 60 | 0} s, ${left.length} hostile, round ${game.battle.round}`);
     } finally { Math.random = old; }
   }
+});
+
+test("everyone in a fight uses up their ammo, reloads, and falls back on what else they carry", () => {
+  const seen = { reload: 0, swap: 0 };
+  for (let seed = 1; seed <= 4; seed++) for (const turns of [true, false]) {
+    const R = rng(seed + 20), world = new World(30, 30);
+    world.build();
+    const everyone = [new Character(4, 15, 0, C, { side: "player", sheet: new Sheet({ hpBonus: 100000 }) })];
+    for (let i = 0; i < 4; i++) everyone.push(new Character(16, 8 + i * 4, Math.PI, C, person(i % 2 ? "raider" : "gunner", R)));
+    for (const c of everyone) { c.sheet.hpBonus = 100000; c.hp = c.sheet.maxHp; }   // stray shots kill no one
+    const { game } = stage(world, everyone, seed), old = Math.random;
+    const rounds = c => c.bag.entries.reduce((n, e) => n + (e.item.kind === "ammo" ? e.count : e.item.ammo ? e.loaded : 0), 0);
+    const before = everyone.map(rounds), last = everyone.map(rounds), gun = everyone.map(c => c.weapon);
+    game.battle.turns = turns;
+    Math.random = R;
+    try {
+      game.battle.wounded(everyone[0], everyone[1]);
+      let loaded = everyone.map(c => c.bag.held?.loaded ?? 0);
+      for (let t = 0; t < 60 * 400 && last.some((n, i) => i && n > 0); t++) {
+        game.battle.endPlayerTurn();
+        game.step();
+        everyone.forEach((c, i) => {
+          const now = rounds(c), h = c.bag.held;
+          assert.ok(now <= last[i] && (h?.loaded ?? 0) >= 0, "ammo only goes down");
+          if (c.weapon !== gun[i]) { seen.swap++; gun[i] = c.weapon; } else if ((h?.loaded ?? 0) > loaded[i]) seen.reload++;
+          loaded[i] = h?.loaded ?? 0; last[i] = now;
+        });
+      }
+      assert.ok(before.slice(1).every(n => n > 0) && last.every(n => n === 0), `seed ${seed}: ${last} rounds left`);
+      for (let t = 0; t < 60 * 30; t++) { game.battle.endPlayerTurn(); game.step(); }
+      for (const c of everyone.slice(1)) assert.ok(isMelee(c.weapon.modes[0]), c.name + " still holds " + c.weapon.name);
+    } finally { Math.random = old; }
+  }
+  assert.ok(seen.reload > 5 && seen.swap > 5, JSON.stringify(seen));
 });

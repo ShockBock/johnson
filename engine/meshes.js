@@ -1,13 +1,17 @@
 import { sub, cross, norm } from "./math.js";
-// Flat-shaded primitives as [x,y,z, nx,ny,nz] triangles. All but the sphere stand on z = 0 and reach z = 1.
+// Flat-shaded primitives: {faces, edges}, triangles and lines as [x,y,z, nx,ny,nz] vertices. All but the sphere stand on z = 0 and reach z = 1.
 
 function build(faces) {
-  const out = [];
+  const out = [], edges = [], seen = new Set(), key = p => p.map(v => Math.round(v * 1e4)).join();
   for (const f of faces) {
     const n = norm(cross(sub(f[1], f[0]), sub(f[2], f[0])));
     for (let i = 1; i + 1 < f.length; i++) for (const p of [f[0], f[i], f[i + 1]]) out.push(...p, ...n);
+    f.forEach((a, i) => {
+      const b = f[(i + 1) % f.length], k = [key(a), key(b)].sort().join(" ");
+      if (!seen.has(k)) { seen.add(k); edges.push(...a, 0, 0, 0, ...b, 0, 0, 0); }
+    });
   }
-  return new Float32Array(out);
+  return { faces: new Float32Array(out), edges: new Float32Array(edges) };
 }
 
 function prism(sides, top) {

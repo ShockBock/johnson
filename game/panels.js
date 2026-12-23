@@ -1,4 +1,12 @@
 import { PLACES, chanceColor, SKILL } from "./rules.js";
+import { ITEMS, CATEGORIES } from "./items.js";
+import { Batch } from "../engine/renderer.js";
+import { Camera } from "../engine/camera.js";
+import { drawBody, STANDING } from "./rig.js";
+import { joints } from "./poses.js";
+import { clockText, hourOf, atHour, onDay, dayOf, weekday } from "./sun.js";
+import { BUFFS, applyBuff } from "./buffs.js";
+import { clamp } from "../engine/math.js";
 import { el } from "./dom.js";
 
 /** A small window with a heading. key(code) handles keys while it is open. */
@@ -9,14 +17,58 @@ function panel(title, close, keys, ...inner) {
   };
 }
 
-/** Pick where to hit: every place with its chance. */
+/* ---- aimed shots ---- */
+
+// The classic layout: four places down each side of the figure, facing us. Next to each, the joints it is tied to the middle of.
+const SIDES = [
+  [["Head", ["head", "head"], 0.08], ["Eyes", ["head", "head"], 0], ["Right Arm", ["elbowR", "shoulderR"], 0], ["Right Leg", ["kneeR", "hipR"], 0]],
+  [["Torso", ["waist", "shoulders"], 0.05], ["Groin", ["pelvis", "pelvis"], -0.03], ["Left Arm", ["elbowL", "shoulderL"], 0], ["Left Leg", ["kneeL", "hipL"], 0]]
+];
+const FIGURE = { width: 190, height: 270, turn: 0.3 };
+
+/** Pick where to hit: a green wire figure with every place and its chance. */
 export function calledShot(game, body, close, pick) {
-  const button = ([place]) => {
-    const info = game.combat.judge(game.player, { body }, { place, aimed: true }), chance = info.chance;
-    return el("button", { onclick: () => pick(place, info) }, el("span", {}, place), el("span", { style: { color: chanceColor(chance) } }, chance + "%"));
-  };
-  return panel(body.name, close, {}, el(".places.glass", {}, ...PLACES.map(button)), el("button.word", { onclick: close }, "CANCEL"));
+  const { width, height, turn } = FIGURE, sharp = Math.ceil((window.devicePixelRatio || 1) * 1.6);
+  const camera = Object.assign(new Camera(), { fwd: [-1, 0, 0], right: [0, 1, 0], up: [0, 0, 1], focus: [0, 0, 0.88], zoom: 142, width, height });
+  const batch = new Batch(), canvas = el("canvas", { width: width * sharp, height: height * sharp });
+  drawBody(batch, STANDING, { pos: [0, 0, 0], yaw: turn, colors: body.colors });
+  const big = Object.assign(new Camera(), camera, { zoom: camera.zoom * sharp, width: canvas.width, height: canvas.height });
+  canvas.getContext("2d").putImageData(game.renderer.wire(batch, big, [0, 0.9, 0]), 0, 0);
+
+  const at = joints(STANDING);
+  const NS = "http://www.w3.org/2000/svg", lines = document.createElementNS(NS, "svg");
+  lines.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  const columns = SIDES.map((places, right) => el(".column" + (right ? ".right" : ""), {}, ...places.map(([place, [a, b], up], row) => {
+    const { chance } = game.combat.judge(game.player, { body }, { place, aimed: true });
+    const [x, y, z] = [0, 1, 2].map(i => (at[a][i] + at[b][i]) / 2 + (i === 2 ? up : 0));
+    const [px, py] = camera.project([x * Math.cos(turn) - y * Math.sin(turn), x * Math.sin(turn) + y * Math.cos(turn), z]);
+    const line = document.createElementNS(NS, "polyline"), from = right ? width : 0, high = height * (row + 0.5) / 4;
+    line.setAttribute("points", `${from},${high} ${from + (right ? -22 : 22)},${high} ${px},${py}`);
+    lines.append(line);
+    const lit = on => () => line.classList.toggle("on", on);
+    return el("button", { onclick: () => pick(place), onmouseenter: lit(true), onmouseleave: lit(false), onfocus: lit(true), onblur: lit(false) }, el("span", {}, place), el("span.chance", { style: { color: chanceColor(chance) } }, chance + "%"));
+  })));
+  return panel(body.name, close, {}, el(".target.glass", {}, columns[0], el(".figure", {}, canvas, lines), columns[1]), el("button.word", { onclick: close }, "CANCEL"));
 }
+
+/* ---- amounts ---- */
+
+/** Ask how many: a box over the screen that is open. ok(number) or cancel(). */
+export function amountBox(name, max, start, label, ok, cancel) {
+  const input = el("input.glass", { type: "number", min: 1, max, value: start, "aria-label": "Amount" }), value = () => clamp(Math.round(Number(input.value)) || 1, 1, max);
+  const step = d => () => { input.value = clamp(value() + d, 1, max); };
+  const done = () => ok(value());
+  input.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") done(); if (e.key === "Escape") cancel(); };
+  return {
+    root: el(".screen.dim", {}, el(".panel.metal", {}, el("h2", {}, name),
+      el(".amount", {}, el("button.word", { onclick: step(-1), "aria-label": "Fewer" }, "-"), input, el("button.word", { onclick: step(1), "aria-label": "More" }, "+"), el("button.word", { onclick: () => { input.value = max; } }, "MAX")),
+      el(".ends", {}, el("button.word", { onclick: done }, label), el("button.word", { onclick: cancel }, "CANCEL")))),
+    focus() { input.focus(); input.select(); },
+    key(code) { if (code === "Escape") cancel(); else if (code === "Enter") done(); }
+  };
+}
+
+/* ---- skilldex and options ---- */
 
 export function skilldex(game, close) {
   const p = game.player, use = name => () => { close(); game.useSkill(name); };
@@ -27,23 +79,87 @@ export function skilldex(game, close) {
 }
 
 const KEYS = [
-  ["Left click", "act: walk, look or attack"], ["Double-click", "run"], ["Right click", "change cursor"], ["Wheel", "zoom"],
-  ["1-9, 0", "weapons"], ["B", "last weapon"], ["N", "attack mode"], ["I", "inventory"], ["C", "character"], ["S", "skilldex"],
+  ["Left click", "act: walk, look, loot or attack"], ["Double-click", "run"], ["Right click", "change cursor"], ["Wheel", "zoom"],
+  ["B", "other hand"], ["N", "attack mode"], ["R", "reload"], ["I", "inventory"], ["C", "character"], ["S", "skilldex"],
   ["Q, E", "crouch, prone"], ["Z", "rest"], ["A", "start combat"], ["Space", "end turn / pause"], ["Enter", "end combat"], ["T", "turns / real time"],
-  ["Arrows, edges", "scroll"], ["Home", "back to you"], ["V, G", "walls, grid"]
+  ["Arrows, edges", "scroll"], ["Home", "back to you"], ["G", "grid"]
 ];
 
 export function optionsMenu(game, close) {
   const act = f => () => { f(); game.open(() => optionsMenu(game, game.closePanel)); };
-  const WALLS = { fade: "see-through", cut: "low", solid: "solid" };
-  return panel("OPTIONS", close, { KeyO: close, KeyV: act(() => game.cycleWalls()), KeyG: act(() => game.toggleGrid()), KeyT: act(() => game.toggleTurns()) },
+  return panel("OPTIONS", close, { KeyO: close, KeyG: act(() => game.toggleGrid()), KeyT: act(() => game.toggleTurns()) },
     el(".columns", {},
       el(".buttons", {},
         el("button.word", { onclick: close }, "CONTINUE"),
         el("button.word", { onclick: act(() => game.toggleTurns()) }, "Combat: " + (game.battle.turns ? "turns" : "real time")),
-        el("button.word", { onclick: act(() => game.cycleWalls()) }, "Walls: " + WALLS[game.wallView]),
         el("button.word", { onclick: act(() => game.toggleGrid()) }, "Grid: " + (game.grid ? "on" : "off")),
         el("button.word", { onclick: () => { close(); game.travel(); } }, "New town"),
+        el("button.word", { onclick: () => game.open(() => devMenu(game, close)) }, "Dev override"),
         el("button.word", { onclick: () => game.toTitle() }, "Quit to title")),
       el(".keys.glass", {}, ...KEYS.flatMap(([k, v]) => [el("b", {}, k), el("span", {}, v)]))));
+}
+
+/* ---- dev override ---- */
+
+const MOST = 9999;
+
+export function devMenu(game, close) {
+  const p = game.player, back = () => game.open(() => optionsMenu(game, close)), again = () => game.open(() => devMenu(game, close));
+  const said = el("p.said", { role: "status" }), say = text => { said.textContent = text; };
+  const typing = done => e => { e.stopPropagation(); if (e.key === "Enter") done(); if (e.key === "Escape") back(); };
+
+  const date = el("input.glass", { type: "date", min: "1970-01-01", max: "9999-12-31", required: true, value: dayOf(game.clock), "aria-label": "Date" }), day = el("span.day", {}, weekday(game.clock));
+  date.onchange = () => { if (date.validity.valid) game.clock = onDay(game.clock, date.value); date.value = dayOf(game.clock); day.textContent = weekday(game.clock); };
+  date.onkeydown = typing(() => date.onchange());
+  const time = el("input", { type: "range", min: 0, max: 23.75, step: 0.25, value: hourOf(game.clock), "aria-label": "Time of day" }), shown = el("span.clock", {}, clockText(hourOf(game.clock)));
+  time.oninput = () => { game.clock = atHour(game.clock, Number(time.value)); shown.textContent = clockText(hourOf(game.clock)); };
+  time.onkeydown = e => { if (e.key !== "Escape") e.stopPropagation(); };
+
+  const become = buff => () => {
+    if (p.dead || p.action) return say("Not now.");
+    applyBuff(p, buff);
+    game.order = null; game.swapNext = false;
+    game.sounds.ready(p.weapon, p.pos);
+    say(`You are ${buff.name}.`);
+  };
+
+  return panel("DEV OVERRIDE", back, {},
+    el("h3", {}, "Date and time"),
+    el(".amount", {}, date, day),
+    el(".amount", {}, time, shown),
+    el("h3", {}, "Chadificator"),
+    el(".places.one.glass", {}, ...BUFFS.map(b => el("button", { onclick: become(b) }, el("span", {}, b.name), el("span", {}, `level ${b.level}, skills +${b.skills}%`)))),
+    el("button.word", { onclick: () => game.open(() => itemKinds(game, again)) }, "ADD ITEM"),
+    said, el("button.word", { onclick: back }, "BACK"));
+}
+
+function itemKinds(game, back) {
+  return panel("ADD ITEM", back, {},
+    el(".buttons", {}, ...CATEGORIES.map(([title, kind]) => el("button.word", { onclick: () => game.open(() => itemPicker(game, title, kind, () => game.open(() => itemKinds(game, back)))) }, title))),
+    el("button.word", { onclick: back }, "BACK"));
+}
+
+function itemPicker(game, title, kind, back) {
+  const all = ITEMS.filter(i => i.kind === kind).sort((a, b) => a.name.localeCompare(b.name)), list = el(".finds.glass", { tabIndex: -1 }), said = el("p.said", { role: "status" });
+  const search = el("input.glass", { type: "search", placeholder: "Search", "aria-label": "Search", spellcheck: false });
+  let box = null;
+  const ask = b => { box?.root.remove(); box = b; if (b) { screen.root.append(b.root); b.focus(); } else search.focus(); };
+  const pick = i => ask(amountBox(i.name, i.capacity ? 99 : MOST, 1, "ADD", n => {
+    ask(null);
+    game.player.bag.add(i, n);
+    game.sounds.ui("pickUp");
+    said.textContent = `Added ${n} x ${i.name}.`;
+  }, () => ask(null)));
+  const draw = () => {
+    const words = search.value.toLowerCase().split(/\s+/).filter(Boolean), found = all.filter(i => words.every(w => i.name.toLowerCase().includes(w)));
+    list.replaceChildren(...found.map(i => el("button", { onclick: () => pick(i) }, i.name)), ...(found.length ? [] : [el("p", {}, "Nothing by that name.")]));
+    list.scrollTop = 0;
+  };
+  search.oninput = draw;
+  search.onkeydown = e => { e.stopPropagation(); if (e.key === "Escape") back(); if (e.key === "Enter") list.querySelector("button")?.click(); };
+  draw();
+  const screen = panel("ADD ITEM: " + title.toUpperCase(), back, {}, search, list, said, el("button.word", { onclick: back }, "BACK")), { key } = screen;
+  screen.key = code => box ? box.key(code) : key(code);
+  setTimeout(() => search.focus());
+  return screen;
 }

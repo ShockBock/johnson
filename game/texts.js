@@ -47,7 +47,7 @@ export const TRAIT_TEXT = {
 export const DERIVED_TEXT = {
   "Hit Points": "How much damage you can take.",
   "Armor Class": "Comes off every attacker's chance to hit you. Unspent action points add to it.",
-  "Action Points": "What you can do in one turn. A metre walked costs 1. In real time they flow back, a full set every three seconds.",
+  "Action Points": "What you can do in one turn. A meter walked costs 1. In real time they flow back, a full set every three seconds.",
   "Carry Weight": "Pounds you can carry. Not in use yet.",
   "Melee Damage": "Added to the most a blow can do.",
   "Damage Res.": "Share of each hit that armor soaks up.",
@@ -66,6 +66,7 @@ export const CONDITION_TEXT = {
 };
 
 export const TOPIC_TEXT = {
+  "Level": "Each level adds hit points. There is no experience to earn yet.",
   "Character Points": "Points left to raise your stats with. All must be spent.",
   "Optional Traits": "Up to two, or none. Each helps in one way and hurts in another.",
   "Skills": "What you know how to do, as a percentage.",

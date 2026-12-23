@@ -1,9 +1,22 @@
 import { dist2d } from "../engine/math.js";
 import { cutPath, pathLength } from "./character.js";
-import { isMelee, reach } from "./rules.js";
+import { isMelee, reach, weaponSkill } from "./rules.js";
+import { UNARMED } from "./weapons.js";
+
+export const RELOAD_AP = 2;
 
 const REFILL = 3;          // in real time, seconds to win back a full set of action points
 const FORGET = 12;         // seconds out of sight before a hostile gives up
+/** The best weapon someone has: the best to shoot or throw with that isn't out of ammo, else the best for a brawl. null for bare hands. */
+export function bestWeapon(c) {
+  const worth = w => {
+    const skill = c.sheet.skill(weaponSkill(w, w.modes[0])) - 20 * Math.max(0, w.st - c.sheet.stat(0));
+    return (w.min + w.max) * Math.max(5, Math.min(95, skill));
+  };
+  const usable = c.bag.entries.filter(e => e.item.kind === "weapon" && (c.bag.ready(e) || c.bag.canLoad(e))).sort((a, b) => worth(b.item) - worth(a.item));
+  const melee = usable.find(e => isMelee(e.item.modes[0]));
+  return usable.find(e => !isMelee(e.item.modes[0])) ?? (melee && worth(melee.item) > worth(UNARMED) ? melee : null);
+}
 const enemies = (a, b) => (a.side === "hostile") !== (b.side === "hostile") && a.side !== "neutral" && b.side !== "neutral";
 
 /** Who is fighting whom, whose turn it is, and what everyone but the player does about it. */
@@ -172,10 +185,26 @@ export class Battle {
     const foes = everyone.filter(o => !o.dead && enemies(c, o)).sort((a, b) => dist2d(a.pos, c.pos) - dist2d(b.pos, c.pos));
     const foe = foes[0];
     if (!foe || dist2d(foe.pos, c.pos) > 45) return false;
+    if (!c.bag.held || !c.bag.ready(c.bag.held)) {
+      if (c.bag.held && c.bag.canLoad(c.bag.held)) {
+        if (c.ap < RELOAD_AP) return !this.turns;
+        c.ap -= RELOAD_AP;
+        c.bag.load(c.bag.held);
+        this.game.sounds?.ready(c.weapon, c.pos);
+        return true;
+      }
+      const other = bestWeapon(c);
+      if (other !== c.bag.held) {
+        c.wield(other);
+        if (other) this.game.sounds?.ready(c.weapon, c.pos);
+        this.game.log(c.name + (other ? " switches to " + c.weapon.name : " has nothing left to fight with") + ".");
+        return true;
+      }
+    }
     let best = null;
     for (const body of foes.slice(0, 3)) c.weapon.modes.forEach((mode, i) => {
       const info = combat.judge(c, { body }, { mode, aimed: false });
-      if (!info.ok || info.chance < 10) return;
+      if (!info.ok || info.chance < (info.distance < 3 ? 1 : 10)) return;
       const worth = info.chance * (mode.kind === "burst" ? (info.distance < 7 ? 2 : 0.7) : 1);
       if (!best || worth > best.worth) best = { info, body, worth, i };
     });
@@ -186,7 +215,9 @@ export class Battle {
 
     // Walk until there is a shot, or an arm's length away
     const route = c.route(world, foe.pos, everyone.filter(o => o !== c && o !== foe && o.up).map(o => o.pos.slice(0, 2)));
-    const total = pathLength(route), close = isMelee(c.weapon.modes[0]), want = close ? reach(c.sheet, c.weapon.modes[0]) - 0.25 : Math.min(reach(c.sheet, c.weapon.modes[0]) - 1, 12);
+    const total = pathLength(route), close = isMelee(c.weapon.modes[0]);
+    let want = close ? reach(c.sheet, c.weapon.modes[0]) - 0.25 : Math.min(reach(c.sheet, c.weapon.modes[0]) - 1, 12);
+    if (!best && !waiting && !close) want = Math.min(want, Math.max(1.5, dist2d(foe.pos, c.pos) - 3));   // no shot worth taking from here
     let go = total;
     for (let d = 0; d < total; d += 0.4) {
       const at = cutPath(route, d).at(-1);

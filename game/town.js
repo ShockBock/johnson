@@ -1,24 +1,44 @@
 import { World, WALL } from "../engine/world.js";
 import { rng } from "../engine/math.js";
 
-const GROUND = 150, STREET = 128, FLOOR = 178, YARD = 142;
+const NARROWEST = 6;   // the least a room may measure, in cells
+const ARTERIAL = 7, LOCAL = 4, SIDEWALK = 3;   // widths of roads, and of the sidewalk on either side, in cells
+const GROUND = 172, ROAD = 128, WALK = 186, ALLEY = 160, FLOOR = 200, YARD = 166;
+const MARGIN = 2, SHORTEST = 20, SPREAD = 11;   // cells round the edge of the map, in the shortest side of a block, and the most added to it
 const LOWER = [WALL.low, WALL.waist, WALL.waist, WALL.chest];
 
-/** Build a town of roofless single-storey buildings. Returns {world, spawn: [x, y], people: [{x, y, kind, yaw}], buildings}. */
-export function makeTown(seed, size = 120) {
+/** Build a town of roofless single-storey buildings. Returns {world, spawn: [x, y], people: [{x, y, kind, yaw}], buildings, roads: {x, y}, each [from, to][]}. */
+export function makeTown(seed, size = 140) {
   const R = rng(seed), world = new World(size, size);
   const room = new Int32Array(size * size);   // 0 outdoors, otherwise a room number unique in the town
   const buildings = [];
   let rooms = 0;
 
   // Streets cut the map into blocks, blocks into lots, and each lot gets one building.
-  const bands = () => { const out = []; for (let a = 4; a < size - 18;) { const b = Math.min(a + R.int(20, 31), size - 4); out.push([a, size - 4 - b < 18 ? size - 4 : b]); a = out.at(-1)[1] + R.int(5, 7); } return out; };
-  const cols = bands(), rows = bands(), lots = [];
-  world.shade.fill(STREET);
+  // Each way there are an arterial road, most often in the middle, and two local ones.
+  const plan = () => {
+    const wide = R.pick([0, 1, 1, 1, 2]), widths = [0, 1, 2].map(k => k === wide ? ARTERIAL : LOCAL), blocks = [], roads = [];
+    let spare = size - 2 * MARGIN - widths.reduce((a, w) => a + w + 2 * SIDEWALK, 0) - 4 * SHORTEST, at = MARGIN;
+    widths.concat(0).forEach((w, k) => {
+      const more = k === 3 ? spare : R.int(Math.max(0, spare - (3 - k) * SPREAD), Math.min(SPREAD, spare)), end = at + SHORTEST + more;
+      spare -= more;
+      blocks.push([at, end]);
+      if (w) roads.push([end + SIDEWALK, end + SIDEWALK + w]);
+      at = end + w + 2 * SIDEWALK;
+    });
+    return { blocks, roads };
+  };
+  const { blocks: cols, roads: roadsX } = plan(), { blocks: rows, roads: roadsY } = plan(), lots = [];
+  const on = (list, a, more = 0) => list.some(([from, to]) => a >= from - more && a < to + more);
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const c = world.cell(i, j), road = on(roadsX, i) || on(roadsY, j);
+    world.road[c] = road ? 1 : 0;
+    world.shade[c] = road ? ROAD : on(roadsX, i, SIDEWALK) || on(roadsY, j, SIDEWALK) ? WALK : ALLEY;
+  }
   const split = (x0, y0, x1, y1) => {
     const w = x1 - x0, h = y1 - y0, wide = w >= h;
-    if (Math.max(w, h) < 24 || (Math.max(w, h) < 28 && R.chance(0.35))) { lots.push([x0, y0, x1, y1]); return; }
-    const cut = R.int(11, (wide ? w : h) - 13);   // leaves a 2 m alley
+    if (Math.max(w, h) < 26 || (Math.max(w, h) < 30 && R.chance(0.35))) { lots.push([x0, y0, x1, y1]); return; }
+    const cut = R.int(12, (wide ? w : h) - 14);   // leaves a 2 m alley
     if (wide) { split(x0, y0, x0 + cut, y1); split(x0 + cut + 2, y0, x1, y1); }
     else { split(x0, y0, x1, y0 + cut); split(x0, y0 + cut + 2, x1, y1); }
   };
@@ -34,15 +54,14 @@ export function makeTown(seed, size = 120) {
     // Rooms by repeated halving
     const divide = (a, b, c, d) => {
       const w = c - a, h = d - b, wide = w > h || (w === h && R.chance(0.5)), n = wide ? w : h;
-      if (n < 7 || (w * h < 50 && R.chance(0.5))) { rooms++; fill(a, b, c, d, (i, j) => { room[world.cell(i, j)] = rooms; }); return; }
-      const cut = R.int(3, n - 3);
+      if (n < 2 * NARROWEST || (w * h < 120 && R.chance(0.5))) { rooms++; fill(a, b, c, d, (i, j) => { room[world.cell(i, j)] = rooms; }); return; }
+      const cut = R.int(NARROWEST, n - NARROWEST);
       if (wide) { divide(a, b, a + cut, d); divide(a + cut, b, c, d); } else { divide(a, b, c, b + cut); divide(a, b + cut, c, d); }
     };
     divide(x0, y0, x1, y1);
-    if (R.chance(0.45) && x1 - x0 > 8 && y1 - y0 > 8) {   // bite a corner off for an L-shaped plan
-      const w = R.int(3, (x1 - x0) >> 1), h = R.int(3, (y1 - y0) >> 1);
-      const a = R.chance(0.5) ? x0 : x1 - w, b = R.chance(0.5) ? y0 : y1 - h;
-      fill(a, b, a + w, b + h, (i, j) => { room[world.cell(i, j)] = 0; });
+    if (R.chance(0.55) && rooms - first >= 2) {   // leave a corner room out for an L-shaped plan
+      const gone = roomAt(R.pick([x0, x1 - 1]), R.pick([y0, y1 - 1]));
+      fill(x0, y0, x1, y1, (i, j) => { if (roomAt(i, j) === gone) room[world.cell(i, j)] = 0; });
     }
     fill(x0, y0, x1, y1, (i, j) => { if (roomAt(i, j)) world.shade[world.cell(i, j)] = FLOOR; });
     buildings.push({ x0, y0, x1, y1, first, last: rooms });
@@ -125,8 +144,8 @@ export function makeTown(seed, size = 120) {
   }
 
   // Start in the street crossing nearest the middle
-  const nearest = list => list.slice(0, -1).map((b, k) => (b[1] + list[k + 1][0]) / 2).reduce((a, b) => Math.abs(b - size / 2) < Math.abs(a - size / 2) ? b : a);
-  const spawn = [nearest(cols), nearest(rows)], si = Math.floor(spawn[0]), sj = Math.floor(spawn[1]);
+  const nearest = list => list.map(([from, to]) => (from + to) / 2).reduce((a, b) => Math.abs(b - size / 2) < Math.abs(a - size / 2) ? b : a);
+  const spawn = [nearest(roadsX), nearest(roadsY)], si = Math.floor(spawn[0]), sj = Math.floor(spawn[1]);
   const farFromSpawn = (i, j, d) => Math.hypot(i - si, j - sj) > d;
 
   // Loose cover: straight bits of wall in the open, and crates. Anything that shuts off a cell is taken back.
@@ -136,17 +155,19 @@ export function makeTown(seed, size = 120) {
     const n = count(world.flood(si, sj));
     if (n < reach - cells) undo(); else reach = n;
   };
-  for (let n = 0; n < 46; n++) {
+  for (let n = 0; n < 70; n++) {
     const dir = R.pick(["v", "h"]), i = R.int(3, size - 8), j = R.int(3, size - 8), run = R.int(2, 4), height = R.pick([WALL.low, WALL.waist, WALL.waist, WALL.chest]);
     const spots = Array.from({ length: run }, (_, k) => dir === "v" ? [i, j + k] : [i + k, j]);
-    const outdoors = ([a, b]) => [[0, 0], [-1, 0], [0, -1], [-1, -1], [1, 0], [0, 1], [1, 1], [1, -1], [-1, 1]].every(([p, q]) => world.shade[world.cell(a + p, b + q)] === STREET && !world.edge("v", a + p, b + q) && !world.edge("h", a + p, b + q));
+    const under = world.shade[world.cell(i, j)];   // never across a curb
+    if (under !== ROAD && under !== WALK) continue;
+    const outdoors = ([a, b]) => [[0, 0], [-1, 0], [0, -1], [-1, -1], [1, 0], [0, 1], [1, 1], [1, -1], [-1, 1]].every(([p, q]) => world.shade[world.cell(a + p, b + q)] === under && !world.edge("v", a + p, b + q) && !world.edge("h", a + p, b + q));
     if (!spots.every(outdoors) || !farFromSpawn(i, j, 4)) continue;
     attempt(() => spots.forEach(([a, b]) => world.setEdge(dir, a, b, { height })), () => spots.forEach(([a, b]) => world.setEdge(dir, a, b, null)), 0);
   }
-  for (let n = 0; n < 230; n++) {
+  for (let n = 0; n < 300; n++) {
     const i = R.int(1, size - 2), j = R.int(1, size - 2), c = world.cell(i, j);
     const byDoor = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => world.between(i, j, a, b)?.kind === "door");
-    if (world.crate[c] || byDoor || !farFromSpawn(i, j, 4) || (world.shade[c] === STREET && R.chance(0.6))) continue;
+    if (world.crate[c] || byDoor || !farFromSpawn(i, j, 4) || ([ROAD, WALK].includes(world.shade[c]) && R.chance(0.6))) continue;
     attempt(() => { world.crate[c] = R.pick([WALL.low, WALL.waist, WALL.waist, WALL.chest]); }, () => { world.crate[c] = 0; }, 1);
   }
   world.build();
@@ -174,7 +195,7 @@ export function makeTown(seed, size = 120) {
     bands++;
     for (const p of people.slice(from)) p.band = bands;
   }
-  return { world, spawn: [si + 0.5, sj + 0.5], people, buildings, room };
+  return { world, spawn: [si + 0.5, sj + 0.5], people, buildings, room, roads: { x: roadsX, y: roadsY } };
 }
 
 const count = seen => seen.reduce((a, b) => a + b, 0);
