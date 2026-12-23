@@ -11,7 +11,9 @@ import { apCost, canAim, chanceColor, isMelee, Sheet, SKILL } from "./rules.js";
 import { person, PLAYER_COLORS } from "./people.js";
 import { makeTown } from "./town.js";
 import { Hud } from "./hud.js";
-import { titleScreen, exitGame } from "./title.js";
+import { titleScreen, settingsScreen, folderScreen, exitGame } from "./title.js";
+import { fallout2Status } from "./fallout2.js";
+import { Sounds } from "./sounds.js";
 import { CharacterScreen } from "./creation.js";
 import { Inventory } from "./inventory.js";
 import { calledShot, skilldex, optionsMenu } from "./panels.js";
@@ -35,6 +37,7 @@ class Game {
   screen = null;           // the open screen: {root, key(code)}
   uses = {};               // healing skills used since the last rest
   time = 0;
+  fallout2 = { linked: false, path: null, problem: null };
   slots = SLOTS.map(weapon);
   #plan = null;            // the walk under the cursor
   #seen = new Set(); #look = 0;
@@ -44,6 +47,7 @@ class Game {
     this.camera = new Camera();
     this.input = new Input(canvas);
     this.battle = new Battle(this);
+    this.sounds = new Sounds(this);
     this.player = new Character(0, 0, -Math.PI / 3, PLAYER_COLORS, { side: "player" });
     this.newTown(Number(new URLSearchParams(location.search).get("seed")) || undefined);
     this.hud = new Hud(this);
@@ -51,7 +55,9 @@ class Game {
     this.#controls();
     this.#fit();
     window.addEventListener("resize", () => this.#fit());
-    this.toTitle(true);
+    this.sounds.buttons(this.ui);
+    this.state = "title";
+    this.checkFallout2().then(() => this.toTitle(true));
     let last = performance.now();
     const frame = now => {
       const dt = Math.min(0.05, (now - last) / 1000);
@@ -75,16 +81,40 @@ class Game {
   toTitle(first = false) {
     if (!first && this.state === "play") this.newTown();
     this.state = "title";
-    this.#show({ root: titleScreen({ newGame: () => this.create(), exit: exitGame }), key: code => { if (code === "KeyN") this.create(); else if (code === "KeyE") exitGame(); } });
+    this.beyondTitle = false;
+    const show = () => this.#show(titleScreen({ status: this.fallout2, newGame: () => this.create(), link: () => this.linkFolder(() => this.toTitle()), settings: () => this.settings(), exit: exitGame }));
+    show();
+    if (!first) this.checkFallout2().then(changed => { if (changed && this.state === "title" && !this.beyondTitle) show(); });
+  }
+
+  settings() {
+    this.beyondTitle = true;
+    this.#show(settingsScreen({ status: this.fallout2, sounds: this.sounds, link: () => this.linkFolder(() => this.settings()), back: () => this.toTitle() }));
+  }
+
+  /** Look for the Fallout 2 folder, then go on to back(). */
+  linkFolder(back) {
+    this.beyondTitle = true;
+    this.#show(folderScreen({ start: this.fallout2.path, cancel: back, done: async status => { this.fallout2 = status; await this.sounds.refresh(); back(); } }));
+  }
+
+  /** Is the linked folder still there? Resolves to whether that has changed. */
+  async checkFallout2() {
+    const was = this.fallout2;
+    this.fallout2 = await fallout2Status();
+    if (this.fallout2.linked && !this.sounds.names.size) await this.sounds.refresh();
+    return was.linked !== this.fallout2.linked || was.problem !== this.fallout2.problem;
   }
 
   create() {
+    if (!this.fallout2.linked) return;
     this.state = "create";
-    this.#show(new CharacterScreen({ done: sheet => this.begin(sheet), cancel: () => this.toTitle() }));
+    this.#show(new CharacterScreen({ done: sheet => this.begin(sheet), cancel: () => this.toTitle(), refuse: () => this.sounds.ui("refuse") }));
   }
 
   /** Start playing with a character. */
   begin(sheet) {
+    for (const w of this.slots) if (w) this.sounds.prepare(w);
     const p = this.player = new Character(...this.town.spawn, -Math.PI / 3, PLAYER_COLORS, { side: "player", sheet, weapon: this.slots[0] ?? UNARMED });
     this.state = "play";
     this.uses = {};
@@ -108,7 +138,7 @@ class Game {
     Object.assign(this.player, { pos: [...this.town.spawn, 0], path: [], push: [0, 0], action: null, throwing: null, strike: null, sneaking: false });
     this.camera.focus = [...this.player.pos];
     this.offset = [0, 0, 0];
-    this.order = this.marker = null;
+    this.order = this.marker = this.nextWeapon = null;
   }
 
   open(make) { this.#show(make()); }
@@ -130,7 +160,7 @@ class Game {
     })[what]());
   }
 
-  log(text) { this.hud?.log(text); }
+  log(text) { this.hud?.log(text); if (this.state === "play") this.sounds.ui("message"); }
 
   /* ---- the world ---- */
 
@@ -141,7 +171,7 @@ class Game {
     const batch = new Batch();
     for (const b of this.world.boxes) {
       const v = b.crate ? 0.6 : 0.66 + 0.05 * (b.z1 >= 2);
-      batch.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, [v, v, v * 1.01], KIND.wall);
+      batch.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, [v, v, v * 1.01], { x: KIND.wallX, y: KIND.wallY, corner: KIND.post, cross: KIND.cross }[b.run] ?? KIND.wall);
     }
     this.renderer.setWorld(batch, this.world.shade, this.world.w, this.world.h);
     this.particles = new Particles();
@@ -165,15 +195,20 @@ class Game {
 
   equip(w) {
     const p = this.player;
-    if (!w || w === p.weapon || p.action || p.dead) return;
+    if (!w || p.dead) return;
+    if (p.action) { this.nextWeapon = w; this.order = null; return; }   // finish this blow or burst first
+    this.nextWeapon = null;
+    if (w === p.weapon) return;
     this.lastWeapon = p.weapon;
     p.equip(w);
+    this.sounds.ready(w, p.pos);
     this.order = null;
   }
   useSlot(i) { if (this.battle.playerMay) this.equip(this.slots[i]); }
   /** Put a weapon on a number key; it leaves the key it was on. */
   assign(i, w) {
     const old = this.slots.indexOf(w);
+    this.sounds.ui(old === i ? "pickUp" : "putDown");
     if (old >= 0) this.slots[old] = null;
     if (old !== i) this.slots[i] = w;
   }
@@ -323,7 +358,7 @@ class Game {
       if (!(info.reason === "range" && isMelee(p.mode) && !battle.current)) return this.log(WHY[info.reason]);
     }
     if (t.body && p.aimed && canAim(p.sheet, p.mode)) {
-      this.open(() => calledShot(this, t.body, this.closePanel, place => { this.closePanel(); this.order = { target, place }; this.#carryOut(); }));
+      this.open(() => calledShot(this, t.body, this.closePanel, place => { this.sounds.ui("calledShot"); this.closePanel(); this.order = { target, place }; this.#carryOut(); }));
       return;
     }
     this.order = { target, place: null };
@@ -374,6 +409,7 @@ class Game {
       this.target = this.screen ? null : this.#pick();
       if (sim) {
         if (player.running && player.sneaking) this.useSkill("Sneak");
+        if (this.nextWeapon && !player.action) this.equip(this.nextWeapon);
         this.#carryOut();
         battle.update(sim);
         for (const c of this.everyone) c.update(sim, this.world, !!battle.current);
@@ -450,7 +486,7 @@ class Game {
   }
 
   draw() {
-    const { renderer: r, camera, player, combat, target } = this, batch = r.dynamic, playing = this.state === "play";
+    const { renderer: r, camera, player, combat } = this, batch = r.dynamic, playing = this.state === "play";
     r.resize();
     camera.width = r.canvas.clientWidth; camera.height = r.canvas.clientHeight;
     batch.clear();
@@ -470,13 +506,8 @@ class Game {
     // Shake moves the camera for this frame only
     const focus = camera.focus, s = combat.shake ** 2 * 0.22;
     camera.focus = [focus[0] + Math.sin(this.time * 71) * s, focus[1] + Math.sin(this.time * 93) * s, 0];
-    const holes = [];
-    if (this.wallView === "fade" && playing) {
-      holes.push([player.pos[0], player.pos[1], 0.1, 2.3]);
-      if (target) holes.push([target.point[0], target.point[1], target.body ? 0.1 : 0, 1.5]);
-    }
     r.render(camera, {
-      holes, grid: this.grid && playing, cutHeight: this.wallView === "cut" ? 0.5 : 99, time: this.time,
+      egg: this.wallView === "fade" && playing ? [player.pos[0], player.pos[1], 0, 1.75] : null, grid: this.grid && playing, cutHeight: this.wallView === "cut" ? 0.5 : 99, time: this.time,
       flashes: combat.flashes.map(f => [...f.pos, f.power * (1 - f.age / f.life)])
     });
     camera.focus = focus;

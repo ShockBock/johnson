@@ -36,7 +36,7 @@ export class Input {
     }, { passive: false });
     window.addEventListener("keydown", e => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input")) return;
-      if (["Space", "Home", "Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
+      if (["Space", "Home", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
       if (!e.repeat) this.on.key?.(e.code, e);
       this.held.add(e.code);
     });

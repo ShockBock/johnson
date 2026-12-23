@@ -89,15 +89,18 @@ export class Combat {
     a.t += dt;
     if (a.type === "shoot") {
       const every = Math.min(0.085, 1.6 / a.shots);
+      if (!a.fired) this.game.sounds?.attack(a.weapon, a.mode, who.pos);
       while (a.fired < a.shots && a.t >= a.next) { this.#shoot(who, a); a.fired++; a.next += every; }
       if (a.fired >= a.shots && a.t > a.next + 0.25) this.#finish(who, a);
     } else if (a.type === "throw") {
       who.throwing = Math.min(1, a.t * 1.9);
-      if (who.throwing > 0.72 && !a.fired) { a.fired = 1; who.empty = true; this.#hurl(who, a); }
+      if (!a.heard) { a.heard = true; this.game.sounds?.attack(a.weapon, a.mode, who.pos); }
+      if (who.throwing > 0.72 && !a.fired) { a.fired = 1; this.game.sounds?.fly(a.weapon, a.mode, who.pos); who.empty = true; this.#hurl(who, a); }
       if (who.throwing >= 1) { who.throwing = null; who.empty = false; this.#finish(who, a); }
     } else {
       who.strikeKind = strikeFor(MODELS[a.weapon.model].hold, a.mode.kind);
       who.strike = Math.min(1, a.t / (who.strikeKind === "heave" ? 0.85 : 0.65));
+      if (!a.heard && who.strike > 0.3) { a.heard = true; this.game.sounds?.attack(a.weapon, a.mode, who.pos); }
       if (who.strike >= STRIKE_AT && !a.fired) { a.fired = 1; this.#blow(who, a); }
       if (who.strike >= 1) { who.strike = null; this.#finish(who, a); }
     }
@@ -139,11 +142,19 @@ export class Combat {
     }
     const end = hit ? hit.point : mad(eye, d, far);
     this.#shotEffects(who, weapon, mode, d, side, end, hit);
+    if (hit) this.#heard(a, end, hit.body ? "f" : hit.box?.crate ? "w" : "s");
     if (hit?.body) {
       const crit = hit.body === body && result === "critical" ? rollCritical(this.random, who.sheet) : null;
       this.#wound(who, hit.body, weapon, mode, crit, hit.body === body ? info.place : null, a);
     }
     if (result === "fumble") this.#fumble(who);
+  }
+
+  // A burst is heard hitting each kind of thing once
+  #heard(a, pos, material) {
+    if ((a.struck ??= new Set()).has(material)) return;
+    a.struck.add(material);
+    this.game.sounds?.hit(a.weapon, a.mode, pos, material);
   }
 
   #shotEffects(who, weapon, mode, d, side, end, hit) {
@@ -169,6 +180,7 @@ export class Combat {
       if (result === "fumble") this.#fumble(who);
       if (result === "miss" || result === "fumble") { this.game.log(this.#says(who, "miss", "misses", body)); goal = add(goal, [rand(-1.5, 1.5), rand(-1.5, 1.5), 0.4]); }
     } else if (this.game.world.raycast(eye, sub(goal, eye), 0.98)) goal[2] = eye[2];   // level, over low walls, to burst above the point
+    this.game.sounds?.fly(a.weapon, a.mode, who.pos);
     const d = norm(sub(goal, eye));
     if (!body) fuse = len(sub(goal, eye));
     this.rockets.push({ pos: eye, dir: d, left: fuse, speed: 9, who, weapon: a.weapon, mode: a.mode, trail: 0 });
@@ -197,6 +209,7 @@ export class Combat {
     if (result === "hit" || result === "critical") {
       const from = who.eye, p = info.seen[0] ?? [...body.pos.slice(0, 2), 1];
       this.#chips(p, norm(sub(from, p)), 9, body.colors.skin);
+      this.#heard(a, p, "f");
       this.shake = Math.min(1, this.shake + 0.12);
       this.#wound(who, body, weapon, mode, result === "critical" ? rollCritical(this.random, who.sheet) : null, info.place, a);
     } else if (result === "fumble") this.#fumble(who);
@@ -299,6 +312,7 @@ export class Combat {
 
   /** A blast: {who, weapon, mode} say whose it is and how much it hurts. */
   explode(p, radius, power, { who, weapon, mode }) {
+    this.game.sounds?.hit(weapon, mode, p);
     const P = this.game.particles;
     p = [p[0], p[1], Math.max(p[2], 0.15)];
     this.flashes.push({ pos: [p[0], p[1], p[2] + 0.6], power: 2.6 * power, age: 0, life: 0.35 });
@@ -356,6 +370,7 @@ export class Combat {
       const { action: a, result, who } = t, body = a.target.body;
       if (result === "hit" || result === "critical") {
         this.#chips(t.b, norm(sub(t.a, t.b)), 7, body.colors.skin);
+        this.#heard(a, t.b, "f");
         this.#wound(who, body, a.weapon, a.mode, result === "critical" ? rollCritical(this.random, who.sheet) : null, a.info.place, a);
       }
       this.#tell(who, a);

@@ -9,11 +9,12 @@ const round = b => [b.x0, b.y0, b.z0, b.x1, b.y1, b.z1].map(v => Math.round(v * 
 
 test("walls match johnson_wall_demo.blend box for box", () => {
   // The demo's coordinates, moved by +5 so that its 10 x 10 floor starts at the origin
-  const demo = [[-4, -1.2, -3, -1], [-3, -1.2, -2, -1], [-2, -1.2, -1, -1], [-1, -1.2, -0.8, -1], [-1, -1, -0.8, 0], [-1, 0, -0.8, 1], [-1, 1, -0.8, 2], [-1, 2, -0.8, 3]]
+  const demo = [[-1.1, -1.1, -0.9, -0.9], [-0.9, -1.1, 0, -0.9], [0, -1.1, 1, -0.9], [1, -1.1, 2, -0.9], [2, -1.1, 3, -0.9],
+    [-1.1, -0.9, -0.9, 0], [-1.1, 0, -0.9, 1], [-1.1, 1, -0.9, 2], [-1.1, 2, -0.9, 3]]
     .map(([a, b, c, d]) => round({ x0: a + 5, y0: b + 5, z0: 0, x1: c + 5, y1: d + 5, z1: 2 }));
   const w = new World(10, 10);
-  for (const i of [1, 2, 3]) w.setEdge("h", i, 4, { side: -1 });
-  for (const j of [4, 5, 6, 7]) w.setEdge("v", 4, j, { side: 1 });
+  for (const i of [4, 5, 6, 7]) w.setEdge("h", i, 4, {});
+  for (const j of [4, 5, 6, 7]) w.setEdge("v", 4, j, {});
   assert.deepEqual(w.build().boxes.map(round).sort(), demo.sort());
 });
 

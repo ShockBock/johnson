@@ -3,16 +3,15 @@ import { clamp, dist2d } from "./math.js";
 export const THICK = 0.2;                                  // wall thickness
 export const WALL = { low: 0.5, waist: 1.0, chest: 1.5, full: 2.0 };
 export const SILL = 1.0, WINDOW_TOP = 1.75, LINTEL = 1.85, JAMB = 0.1;
+const HALF = THICK / 2;
 const HEADROOM = 1.8;                                      // boxes starting above this don't block walking
 export const BODY = 0.24;                                  // half-width kept clear around a character
 
 /**
- * A grid of 1 m cells with walls on the cell edges, as in johnson_wall_demo.blend: a wall is a 1 m segment whose
- * inner face lies on the grid line and whose 0.2 m thickness goes to one side (outwards, for a building), and an
- * outer corner is closed by a 0.2 x 0.2 post. Cells inside a building therefore keep their full floor.
+ * A grid of 1 m cells with walls on the cell edges, as in johnson_wall_demo.blend: a wall is a 1 m segment 0.2 m
+ * thick, centred on the grid line. Where walls meet at an angle a 0.2 x 0.2 post fills the crossing, and they stop at it.
  *
  * Edge "v" (i, j) runs north from vertex (i, j); edge "h" (i, j) runs east from it.
- * side is +1 or -1: the side of the grid line (east/west for v, north/south for h) the thickness is on.
  */
 export class World {
   boxes = [];
@@ -30,7 +29,7 @@ export class World {
   inside(i, j) { return i >= 0 && j >= 0 && i < this.w && j < this.h; }
   edge(dir, i, j) { return i < 0 || j < 0 || i > this.w || j > this.h ? null : (dir === "v" ? this.v : this.hz)[this.at(i, j)]; }
   /** kind: "wall", "window" or "door". Pass null to clear. */
-  setEdge(dir, i, j, wall) { (dir === "v" ? this.v : this.hz)[this.at(i, j)] = wall && { height: WALL.full, kind: "wall", side: 1, ...wall }; }
+  setEdge(dir, i, j, wall) { (dir === "v" ? this.v : this.hz)[this.at(i, j)] = wall && { height: WALL.full, kind: "wall", ...wall }; }
 
   /** The wall between two neighbouring cells, if any. */
   between(i, j, di, dj) {
@@ -56,30 +55,32 @@ export class World {
       for (const dir of ["v", "h"]) {
         const e = this.edge(dir, i, j);
         if (!e) continue;
-        const [t0, t1, j0, j1] = this.#trim(dir, i, j, e);
+        // Stop short of a post at either end
+        const t0 = this.#crossing(i, j) ? HALF : 0, t1 = (dir === "v" ? this.#crossing(i, j + 1) : this.#crossing(i + 1, j)) ? 1 - HALF : 1;
         const along = dir === "v" ? j : i, line = dir === "v" ? i : j;
-        const n0 = e.side > 0 ? line : line - THICK, n1 = n0 + THICK;
+        const n0 = line - HALF, n1 = line + HALF;
         const put = (a, b, z0, z1) => out.push(dir === "v"
-          ? { x0: n0, x1: n1, y0: along + a, y1: along + b, z0, z1, wall: true }
-          : { x0: along + a, x1: along + b, y0: n0, y1: n1, z0, z1, wall: true });
+          ? { x0: n0, x1: n1, y0: along + a, y1: along + b, z0, z1, wall: true, run: "y" }
+          : { x0: along + a, x1: along + b, y0: n0, y1: n1, z0, z1, wall: true, run: "x" });
         if (e.kind === "window") {
           put(t0, t1, 0, SILL);
           put(t0, 0.2, SILL, WINDOW_TOP);
           put(0.8, t1, SILL, WINDOW_TOP);
           put(t0, t1, WINDOW_TOP, e.height);
         } else if (e.kind === "door") {
-          put(t0, j0, 0, LINTEL);
-          put(1 - j1, t1, 0, LINTEL);
+          put(t0, JAMB, 0, LINTEL);   // a post makes the jamb by itself
+          put(1 - JAMB, t1, 0, LINTEL);
           put(t0, t1, LINTEL, e.height);
         } else put(t0, t1, 0, e.height);
       }
-      this.#posts(i, j, out);
+      const post = this.#crossing(i, j);
+      if (post) out.push({ x0: i - HALF, x1: i + HALF, y0: j - HALF, y1: j + HALF, z0: 0, z1: post.height, wall: true, post: true, run: post.run });
     }
     for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) {
       const z1 = this.crate[this.cell(i, j)];
-      if (z1) out.push({ x0: i + 0.04, y0: j + 0.04, z0: 0, x1: i + 0.96, y1: j + 0.96, z1, wall: true, crate: true });
+      if (z1) out.push({ x0: i + HALF, y0: j + HALF, z0: 0, x1: i + 1 - HALF, y1: j + 1 - HALF, z1, wall: true, crate: true });
     }
-    for (let k = out.length - 1; k >= 0; k--) {   // a window or door trimmed at a crossing can leave an empty jamb
+    for (let k = out.length - 1; k >= 0; k--) {   // a doorway by a post has no jamb of its own
       const b = out[k];
       if (b.x1 - b.x0 < 1e-6 || b.y1 - b.y0 < 1e-6 || b.z1 - b.z0 < 1e-6) out.splice(k, 1);
     }
@@ -94,35 +95,15 @@ export class World {
     return this;
   }
 
-  // Where two walls cross and both would fill the same 0.2 x 0.2 corner square, one stops short of it.
-  #trim(dir, i, j, e) {
-    const ends = [0, 1], jambs = [JAMB, JAMB];   // a doorway's jamb widens to fill the corner square
-    for (const end of [0, 1]) {
-      const vi = dir === "v" ? i : i + end, vj = dir === "v" ? j + end : j;
-      const inward = end ? -1 : 1;
-      // the other wall must run along our thickness, and have its own thickness on our part of the line
-      const o = dir === "v" ? this.edge("h", e.side > 0 ? vi : vi - 1, vj) : this.edge("v", vi, e.side > 0 ? vj : vj - 1);
-      if (!o || o.side !== inward) continue;
-      jambs[end] = THICK;
-      const doors = (e.kind === "door") - (o.kind === "door");   // at equal height a doorway gives way to a wall
-      if (o.height < e.height || (o.height === e.height && (doors < 0 || (!doors && dir === "v")))) continue;
-      ends[end] = end ? 1 - THICK : THICK;
-    }
-    return [...ends, ...jambs];
-  }
-
-  // Close outer corners: any corner square that belongs to two walls' thickness but is covered by neither.
-  #posts(i, j, out) {
-    const vs = [[this.edge("v", i, j), 1], [this.edge("v", i, j - 1), -1]].filter(a => a[0]);
-    const hs = [[this.edge("h", i, j), 1], [this.edge("h", i - 1, j), -1]].filter(a => a[0]);
-    const done = new Map();
-    for (const [v] of vs) for (const [h] of hs) {
-      const sx = v.side, sy = h.side;
-      if (vs.some(([e, d]) => d === sy && e.side === sx) || hs.some(([e, d]) => d === sx && e.side === sy)) continue;
-      const key = sx + "," + sy, z1 = Math.max(v.height, h.height, done.get(key)?.z1 ?? 0);
-      done.set(key, { x0: sx > 0 ? i : i - THICK, x1: sx > 0 ? i + THICK : i, y0: sy > 0 ? j : j - THICK, y1: sy > 0 ? j + THICK : j, z0: 0, z1, wall: true, post: true });
-    }
-    out.push(...done.values());
+  /**
+   * The post at a vertex where walls meet at an angle, or null: as tall as the tallest of them.
+   * run is the line it belongs to: "x" or "y" when a wall carries straight on through it, "cross" for both, "corner" for neither.
+   */
+  #crossing(i, j) {
+    const n = this.edge("v", i, j), s = this.edge("v", i, j - 1), e = this.edge("h", i, j), w = this.edge("h", i - 1, j);
+    if (!(n || s) || !(e || w)) return null;
+    const run = n && s && e && w ? "cross" : n && s ? "y" : e && w ? "x" : "corner";
+    return { run, height: Math.max(...[n, s, e, w].map(o => o?.height ?? 0)) };
   }
 
   /** First box hit by a ray. d need not be a unit vector: t is in units of d. Returns {t, box, axis} or null. */

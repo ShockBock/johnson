@@ -2,7 +2,7 @@ import { MESHES } from "./meshes.js";
 import { norm, cross, dot } from "./math.js";
 
 const STRIDE = 16;   // floats per instance: 3x4 matrix by columns, colour, kind
-export const KIND = { solid: 0, boxed: 1, wall: 2, glow: 3 };   // boxed and wall get drawn edges; only walls fade and cut
+export const KIND = { solid: 0, boxed: 1, wall: 2, wallX: 2.25, wallY: 2.5, post: 2.75, cross: 2.875, glow: 3 };   // all but solid and glow get drawn edges; only walls fade and cut
 
 /** A growable list of instances for each mesh. */
 export class Batch {
@@ -51,47 +51,48 @@ const VS = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNormal;
 layout(location=2) in vec3 iX; layout(location=3) in vec3 iY; layout(location=4) in vec3 iZ; layout(location=5) in vec3 iO;
 layout(location=6) in vec4 iColor;
-uniform mat4 uVP; uniform float uCutHeight;
-out vec3 vNormal, vWorld, vLocal, vScale, vColor; flat out float vKind;
+uniform mat4 uVP; uniform float uCutHeight; uniform vec4 uEgg; uniform highp int uGhost; uniform vec3 uFwd;
+out vec3 vNormal, vWorld, vLocal, vScale, vColor; flat out float vKind, vFront;
 void main() {
   vec3 p = aPos;
   vWorld = iO + iX * p.x + iY * p.y + iZ * p.z;
   gl_Position = vec4(0.0);
   vec3 s2 = vec3(dot(iX, iX), dot(iY, iY), dot(iZ, iZ));
   vScale = sqrt(s2);
-  if (iColor.a == 2.0 && uCutHeight < 50.0) {
+  bool wall = iColor.a >= 2.0 && iColor.a < 3.0;
+  if (wall && uCutHeight < 50.0) {
     if (iO.z >= uCutHeight) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }   // sits wholly above the cut
     vScale.z = min(vScale.z, uCutHeight - iO.z);
     vWorld.z = min(vWorld.z, uCutHeight);
   }
   vNormal = iX * (aNormal.x / s2.x) + iY * (aNormal.y / s2.y) + iZ * (aNormal.z / s2.z);
   vLocal = p + vec3(0.5, 0.5, 0.0); vColor = iColor.rgb; vKind = iColor.a;
-  gl_Position = uVP * vec4(vWorld, 1.0);
+  // Does this piece of wall stand between the camera and the player? Whole pieces count, by the line they run along, as in Fallout.
+  vFront = 0.0;
+  if (wall && uEgg.w > 0.0) {
+    vec2 far = iO.xy + 0.5 * vec2(iX.x, iY.y), in_ = smoothstep(-0.3, -0.05, uEgg.xy - far);
+    vFront = iColor.a == 2.25 ? in_.y : iColor.a == 2.5 ? in_.x : iColor.a == 2.75 ? min(in_.x, in_.y) : iColor.a == 2.875 ? max(in_.x, in_.y)
+      : smoothstep(0.0, 0.3, dot(uEgg.xy - iO.xy, normalize(uFwd.xy)));
+  }
+  gl_Position = (vFront > 0.0) == (uGhost == 1) ? uVP * vec4(vWorld, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 
 const FS = `#version 300 es
 precision highp float;
 in vec3 vNormal, vWorld, vLocal, vScale, vColor; flat in float vKind; out vec4 o;
-uniform int uGhost; uniform vec3 uRight, uUp, uFwd; uniform vec4 uHole[2]; uniform float uZoom;
+flat in float vFront; uniform highp int uGhost; uniform vec3 uRight, uUp; uniform vec4 uEgg; uniform float uZoom;
 ${LIGHTING}
-float hole() {   // 1 inside a see-through hole, for wall pixels standing in front of what the hole shows
-  float h = 0.0;
-  for (int i = 0; i < 2; i++) {
-    if (uHole[i].w <= 0.0) continue;
-    vec3 d = vWorld - uHole[i].xyz;
-    if (dot(d, uFwd) > -0.25) continue;
-    float r = length(vec2(dot(d, uRight), dot(d, uUp) - 0.7)) / uHole[i].w;
-    h = max(h, 1.0 - smoothstep(0.75, 1.0, r));
-  }
-  return h * smoothstep(0.08, 0.16, vWorld.z);
+// How solid the wall is here: a flat window on the screen around the player, clear in the middle and fading evenly to its rim.
+// The proportions are those of Fallout's own mask, 129 x 98 pixels. uEgg.w is half its width in metres.
+float solid() {
+  vec3 d = vWorld - uEgg.xyz;
+  vec2 p = vec2(dot(d, uRight), dot(d, uUp) - 0.75) / uEgg.w + 1e-5;
+  float clear = length(p / vec2(0.64, 0.65)), rim = length(p / vec2(1.0, 0.76));
+  if (rim >= 1.0) return 1.0;
+  return clear <= 1.0 ? 0.0 : (1.0 - 1.0 / clear) / (1.0 / rim - 1.0 / clear);
 }
 void main() {
-  float a = 1.0;
-  if (vKind == 2.0) {
-    float h = hole();
-    if (uGhost == 0 && h > 0.01) discard;
-    if (uGhost == 1) { if (h <= 0.01) discard; a = mix(1.0, 0.16, h); }
-  } else if (uGhost == 1) discard;
+  float a = uGhost == 1 ? mix(1.0, solid(), vFront) : 1.0;
   if (vKind == 3.0) { o = vec4(vColor, 1.0); return; }
   vec3 n = normalize(vNormal), c = vColor;
   if (vKind > 0.5) {   // edge lines, one pixel or 1.2 cm, whichever is wider
@@ -291,7 +292,7 @@ export class Renderer {
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   }
 
-  /** @param view {holes: [x,y,z,radius][], cutHeight, grid, flashes: [x,y,z,power][], time} */
+  /** @param view {egg: [x,y,z,half width] of the window in walls around the player, or null, cutHeight, grid, flashes: [x,y,z,power][], time} */
   render(camera, view) {
     const gl = this.gl, vp = camera.matrix(), lightVP = this.#lightMatrix(camera), cut = view.cutHeight ?? 99;
     this.#upload(this.dynamic, "dynamic", gl.DYNAMIC_DRAW);
@@ -314,9 +315,8 @@ export class Renderer {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.cells);
     gl.activeTexture(gl.TEXTURE0);
-    const flashes = new Float32Array(16), holes = new Float32Array(8);
+    const flashes = new Float32Array(16);
     view.flashes.slice(-4).forEach((f, i) => flashes.set(f, i * 4));
-    view.holes.slice(0, 2).forEach((h, i) => holes.set(h, i * 4));
     const common = ({ p, u }) => {
       gl.useProgram(p);
       gl.uniformMatrix4fv(u.uVP, false, vp);
@@ -333,7 +333,7 @@ export class Renderer {
     gl.uniform3fv(u.uRight, camera.right);
     gl.uniform3fv(u.uUp, camera.up);
     gl.uniform3fv(u.uFwd, camera.fwd);
-    gl.uniform4fv(u.uHole, holes);
+    gl.uniform4fv(u.uEgg, view.egg ?? [0, 0, 0, 0]);
     gl.uniform1i(u.uGhost, 0);
     this.#draw(this.#static, "static");
     this.#draw(this.dynamic, "dynamic");
@@ -347,14 +347,15 @@ export class Renderer {
     gl.bindVertexArray(this.emptyVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-    if (view.holes.length) {   // the see-through part of the walls, blended over everything behind it
+    if (view.egg) {   // walls in front of the player: nearest surfaces only, so the window has no layers in it
       gl.useProgram(this.main.p);
       gl.uniform1i(u.uGhost, 1);
+      gl.colorMask(false, false, false, false);
+      this.#draw(this.#static, "static");
+      gl.colorMask(true, true, true, true);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.depthMask(false);
       this.#draw(this.#static, "static");
-      gl.depthMask(true);
       gl.disable(gl.BLEND);
     }
     if (Object.values(this.marked.lists).some(l => l.n)) this.#outlines(vp, view.time ?? 0);

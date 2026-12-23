@@ -1,10 +1,77 @@
 import { el } from "./dom.js";
+import { browseFolder, linkFallout2 } from "./fallout2.js";
 
-/** The title page. */
-export function titleScreen({ newGame, exit }) {
-  return el(".screen.title", {},
-    el("h1", {}, "Project Johnson"),
-    el("nav", {}, el("button", { onclick: newGame }, "New game"), el("button", { onclick: exit }, "Exit game")));
+/** The title page. Without Fallout 2 the way in is to link it. */
+export function titleScreen({ status, newGame, link, settings, exit }) {
+  return {
+    root: el(".screen.title", {},
+      el("h1", {}, "Project Johnson"),
+      el("nav", {},
+        status.linked ? el("button", { onclick: newGame }, "New game") : el("button", { onclick: link }, "Link to Fallout 2 folder"),
+        el("button", { onclick: settings }, "Settings"),
+        el("button", { onclick: exit }, "Exit game")),
+      ...(status.linked ? [] : [el("p.note", {}, status.problem ?? "You need your own copy of Fallout 2.")])),
+    key(code) {
+      if (code === "KeyN" || code === "KeyL") (status.linked ? newGame : link)();
+      else if (code === "KeyS") settings();
+      else if (code === "KeyE") exit();
+    }
+  };
+}
+
+export function settingsScreen({ status, sounds, link, back }) {
+  const percent = () => Math.round(sounds.volume * 100) + "%", value = el("span", {}, percent());
+  const slider = el("input", { type: "range", min: 0, max: 100, value: sounds.volume * 100, "aria-label": "Sound volume", oninput: () => { sounds.volume = slider.value / 100; value.textContent = percent(); }, onchange: () => sounds.ui("message") });
+  return {
+    root: el(".screen.title", {},
+      el("h1.small", {}, "Settings"),
+      el("nav", {},
+        el("button", { onclick: link }, "Link to Fallout 2 folder"),
+        el("p.note", {}, status.problem ?? status.path ?? "Not linked"),
+        el("label.volume", {}, "Sound", slider, value),
+        el("button", { onclick: back }, "Back"))),
+    key(code) { if (code === "Escape") back(); }
+  };
+}
+
+/** Look through the folders on this computer for Fallout 2. done() is called once it is linked. */
+export function folderScreen({ start, done, cancel }) {
+  const where = el("input.glass", { type: "text", spellcheck: false, "aria-label": "Folder" });
+  const list = el(".folders.glass", {}), spots = el(".places", {}), note = el("p.warn", { role: "alert" });
+  const choose = el("button.word", { onclick: () => link() }, "LINK THIS FOLDER");
+  let here = null, asked = 0;
+
+  const go = async path => {
+    const turn = ++asked;
+    let f;
+    try { f = await browseFolder(path); } catch (e) { if (turn === asked) note.textContent = e.message; return; }
+    if (turn !== asked) return;   // a later click got there first
+    here = f;
+    where.value = f.path;
+    note.textContent = f.game ? "Fallout 2's files are here." : "";
+    choose.disabled = !f.game;
+    const row = (name, to, cls = "") => el("button" + cls, { onclick: () => go(to) }, name);
+    list.replaceChildren(...(f.up ? [row("..", f.up)] : []), ...f.folders.map(d => row(d.name, d.path, d.game ? ".game" : "")), ...(f.folders.length ? [] : [el("p", {}, "No folders in here.")]));
+    list.scrollTop = 0;
+    spots.replaceChildren(...f.places.map((p, i) => el("button" + (p === f.path ? ".on" : ""), { title: p, onclick: () => go(p) }, i === 0 ? "Home" : p === "/" ? "Computer" : p.split(/[\\/]/).filter(Boolean).at(-1))));
+  };
+  const link = async () => {
+    choose.disabled = true;
+    try { done(await linkFallout2(here.path)); } catch (e) { note.textContent = e.message; choose.disabled = false; }
+  };
+  where.onkeydown = e => {
+    e.stopPropagation();
+    if (e.key === "Enter") go(where.value.trim());
+    if (e.key === "Escape") cancel();
+  };
+  choose.disabled = true;
+  go(start).then(() => { if (!here) go(null); });   // the old folder may be gone
+  return {
+    root: el(".screen.dim", {}, el(".panel.finder.metal", {},
+      el("h2", {}, "Link to Fallout 2 folder"), el("p", {}, "Find the folder with master.dat in it. Nothing in it is changed."),
+      where, el(".split", {}, spots, list), note, el(".ends", {}, choose, el("button.word", { onclick: cancel }, "CANCEL")))),
+    key(code) { if (code === "Escape") cancel(); else if (code === "Backspace" && here?.up) go(here.up); }
+  };
 }
 
 /** Leave: stop the server that ./play.sh started, and close the tab if the browser lets us. */

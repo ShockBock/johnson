@@ -1,33 +1,97 @@
 #!/usr/bin/env python3
 """Serve the game on localhost and open it in the default browser. --no-open just serves."""
-import functools, http.server, os, sys, threading, webbrowser
+import functools, http.server, json, os, sys, threading, urllib.parse, webbrowser
+import fallout2
+
+link, lock = fallout2.Link(), threading.Lock()
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript"}
+
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")   # edits show up on reload
         super().end_headers()
-    def do_POST(self):   # Exit game: only from the game's own page
-        if self.path == "/quit" and self.headers.get("Origin") == f"http://127.0.0.1:{self.server.server_port}":
+
+    def ours(self):
+        """Is this the game's own page asking? Other sites must not reach the player's files, or stop the server."""
+        port = self.server.server_port
+        hosts = f"127.0.0.1:{port}", f"localhost:{port}"
+        origin = self.headers.get("Origin")
+        return (self.headers.get("Host") in hosts and (origin is None or origin in ["http://" + h for h in hosts])
+                and self.headers.get("Sec-Fetch-Site", "same-origin") == "same-origin")
+
+    def reply(self, body, code=200, kind="application/json"):
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        url = urllib.parse.urlsplit(self.path)
+        if not url.path.startswith("/api/"):
+            return super().do_GET()
+        if not self.ours():
+            return self.send_error(403)
+        name = urllib.parse.unquote(url.path[5:])
+        if name == "fallout2":
+            with lock:
+                return self.reply(link.status())
+        if name == "folders":
+            try:
+                return self.reply(fallout2.browse(urllib.parse.parse_qs(url.query).get("path", [""])[0]))
+            except ValueError as e:
+                return self.reply({"problem": str(e)}, 400)
+        with lock:
+            link.status()
+            game = link.game
+        if name == "sounds":
+            return self.reply(sorted(game.sounds) if game else [])
+        if name.startswith("sounds/") and game:
+            try:
+                data = game.sound(name[7:])
+            except (OSError, ValueError):
+                data = None
+            if data:
+                return self.reply(data, kind="application/octet-stream")
+        self.send_error(404)
+
+    def do_POST(self):
+        if not self.ours() or not self.headers.get("Origin"):
+            return self.send_error(403)
+        if self.path == "/quit":
             self.send_response(204)
             self.end_headers()
             threading.Thread(target=self.server.shutdown).start()
+        elif self.path == "/api/fallout2":
+            try:
+                path = json.loads(self.rfile.read(min(65536, int(self.headers.get("Content-Length", 0)))))["path"]
+                with lock:
+                    link.set(os.path.abspath(path))
+                    self.reply(link.status())
+            except (ValueError, KeyError, TypeError) as e:
+                self.reply({"problem": str(e)}, 400)
+            except OSError:
+                self.reply({"problem": "Can't read that folder, or can't save the setting."}, 400)
         else:
-            self.send_error(403)
+            self.send_error(404)
+
     def log_message(self, *args): pass
 
-root = os.path.dirname(os.path.abspath(__file__))
-port = int(os.environ.get("PORT", 8321))
-handler = functools.partial(Handler, directory=root)
-try:
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
-except OSError:
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)   # port taken: use any free one
-url = f"http://127.0.0.1:{server.server_port}/"
-print(f"Project Johnson: {url}  (Ctrl+C stops)", flush=True)
-if "--no-open" not in sys.argv:
-    threading.Timer(0.3, webbrowser.open, [url]).start()
-try:
-    server.serve_forever()
-except KeyboardInterrupt:
-    pass
+if __name__ == "__main__":
+    root = os.path.dirname(os.path.abspath(__file__))
+    port = int(os.environ.get("PORT", 8321))
+    handler = functools.partial(Handler, directory=root)
+    try:
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
+    except OSError:
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)   # port taken: use any free one
+    url = f"http://127.0.0.1:{server.server_port}/"
+    print(f"Project Johnson: {url}  (Ctrl+C stops)", flush=True)
+    if "--no-open" not in sys.argv:
+        threading.Timer(0.3, webbrowser.open, [url]).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass

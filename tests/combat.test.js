@@ -16,7 +16,7 @@ const C = { skin: [1, 1, 1], joint: [0, 0, 0], pad: [1, 1, 1] };
 /** Shooter at (3, 5) facing a target at x, with a line of wall just in front of the target. */
 function range(wall, stance, targetStance, x = 11.5) {
   const world = new World(24, 11);
-  if (wall) for (let j = 0; j < 11; j++) world.setEdge("v", 11, j, { side: -1, ...wall });
+  if (wall) for (let j = 0; j < 11; j++) world.setEdge("v", 11, j, wall);
   world.build();
   const sure = { extra: Object.fromEntries([0, 1, 2, 3, 4, 5].map(i => [i, 250])) };
   const who = new Character(3, 5.5, 0, C, { stance, side: "player", sheet: new Sheet({ ...sure, base: [10, 10, 5, 5, 5, 5, 1] }), weapon: weapon("Hunting Rifle") });

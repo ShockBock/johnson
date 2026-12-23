@@ -1,0 +1,100 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { deflateSync } from "node:zlib";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { decodeAcm } from "../engine/acm.js";
+import { WEAPONS, UNARMED } from "../game/weapons.js";
+
+/** An ACM file with one band: each value is a plain 4-bit number times 100. */
+function acm(values) {
+  const bits = [], push = (v, n) => { for (let i = 0; i < n; i++) bits.push(v >> i & 1); };
+  push(4, 4); push(100, 16); push(4, 5);
+  for (const v of values) push(v + 8, 4);
+  const b = Buffer.alloc(14 + Math.ceil(bits.length / 8));
+  b.writeUInt32LE(0x01032897, 0); b.writeUInt32LE(values.length, 4); b.writeUInt16LE(1, 8); b.writeUInt16LE(22050, 10); b.writeUInt16LE(values.length << 4, 12);
+  bits.forEach((v, i) => { b[14 + (i >> 3)] |= v << (i & 7); });
+  return b;
+}
+
+/** A .dat archive of {name: contents}. */
+function dat(files) {
+  const data = [], tree = [];
+  let at = 0;
+  Object.entries(files).forEach(([name, body], i) => {
+    const packed = i % 2 ? deflateSync(body) : body, e = Buffer.alloc(17 + name.length);
+    e.writeUInt32LE(name.length, 0); e.write(name, 4, "latin1"); e[4 + name.length] = i % 2;
+    e.writeUInt32LE(body.length, 5 + name.length); e.writeUInt32LE(packed.length, 9 + name.length); e.writeUInt32LE(at, 13 + name.length);
+    tree.push(e); data.push(packed); at += packed.length;
+  });
+  const count = Buffer.alloc(4), end = Buffer.alloc(8), dir = Buffer.concat([count, ...tree]);
+  count.writeUInt32LE(tree.length); dir.writeUInt32LE(tree.length, 0);
+  end.writeUInt32LE(dir.length, 0); end.writeUInt32LE(at + dir.length + 8, 4);
+  return Buffer.concat([...data, dir, end]);
+}
+
+test("ACM sounds decode", () => {
+  const values = [0, 1, -1, 7, -8, 3, 0, 2], { samples, rate } = decodeAcm(acm(values));
+  assert.equal(rate, 22050);
+  assert.deepEqual([...samples], values.map(v => v * 100));
+  assert.throws(() => decodeAcm(new Uint8Array(20)));
+  assert.equal(decodeAcm(acm(values).subarray(0, 15)).samples.length, 8, "a cut-off file still ends");
+});
+
+test("every weapon but bare hands has a sound letter", () => {
+  for (const w of WEAPONS) assert.ok(w === UNARMED ? !w.sound : /^[0-9A-Z#]$/.test(w.sound), w.name);
+});
+
+test("the server links a Fallout 2 folder, reads its sounds and minds who asks", async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "johnson-")), game = path.join(tmp, "Games", "Fallout 2"), other = path.join(tmp, "Games", "Other");
+  fs.mkdirSync(path.join(game, "DATA", "Sound", "SFX"), { recursive: true }); fs.mkdirSync(other);
+  const click = acm([1, 2, 3, 4]), beep = acm([4, 3, 2, 1]);
+  fs.writeFileSync(path.join(game, "MASTER.DAT"), dat({ "sound\\sfx\\IB1P1XX1.ACM": click, "maps\\artemple.map": Buffer.from("x"), "sound\\sfx\\wr#1xxx1.acm": beep, "sound\\sfx\\monitor.acm": click }));
+  fs.writeFileSync(path.join(game, "critter.dat"), "");
+  fs.writeFileSync(path.join(game, "DATA", "Sound", "SFX", "Monitor.acm"), beep);
+  fs.writeFileSync(path.join(other, "master.dat"), "not an archive"); fs.writeFileSync(path.join(other, "critter.dat"), "");
+
+  const start = async () => {
+    const p = spawn("python3", ["-B", new URL("../serve.py", import.meta.url).pathname.replace(/%20/g, " "), "--no-open"], { env: { ...process.env, PORT: "0", XDG_CONFIG_HOME: path.join(tmp, "config"), APPDATA: path.join(tmp, "config") } });
+    const line = await new Promise((ok, no) => { p.stdout.once("data", d => ok(String(d))); p.once("exit", () => no(new Error("server ended"))); });
+    return { p, base: /http:\S+\//.exec(line)[0] };
+  };
+  let { p, base } = await start();
+  t.after(() => { p.kill(); fs.rmSync(tmp, { recursive: true }); });
+  const get = async u => { const r = await fetch(base + "api/" + u); return { code: r.status, body: r.headers.get("content-type").includes("json") ? await r.json() : Buffer.from(await r.arrayBuffer()) }; };
+  const link = (to, origin = base.slice(0, -1)) => fetch(base + "api/fallout2", { method: "POST", headers: { Origin: origin }, body: JSON.stringify({ path: to }) });
+
+  assert.deepEqual((await get("fallout2")).body, { linked: false, path: null, problem: null });
+  assert.deepEqual((await get("sounds")).body, []);
+  const seen = (await get("folders?path=" + encodeURIComponent(path.join(tmp, "Games")))).body;
+  assert.deepEqual(seen.folders.map(f => [f.name, f.game]), [["Fallout 2", true], ["Other", true]]);
+  assert.equal(seen.up, tmp);
+  assert.equal((await get("folders?path=" + encodeURIComponent(tmp + "/nowhere"))).code, 400);
+
+  assert.equal((await link(other)).status, 400);
+  assert.equal((await link(tmp)).status, 400);
+  assert.equal((await link(game, "http://evil.example")).status, 403);
+  assert.equal((await (await link(game)).json()).linked, true);
+  assert.deepEqual((await get("sounds")).body, ["ib1p1xx1", "monitor", "wr#1xxx1"]);
+  assert.deepEqual((await get("sounds/ib1p1xx1")).body, click);
+  assert.deepEqual((await get("sounds/wr%231xxx1")).body, beep, "zlib-packed, with an odd name");
+  assert.deepEqual((await get("sounds/monitor")).body, beep, "loose files win over the archive");
+  assert.equal((await fetch(base + "api/sounds/..%2F..%2Fsettings")).status, 404);
+
+  const asked = headers => new Promise(ok => http.get(base + "api/folders", { headers }, r => { r.resume(); ok(r.statusCode); }));
+  assert.equal(await asked({}), 200);
+  assert.equal(await asked({ Host: "evil.example" }), 403, "a site whose name points here");
+  assert.equal(await asked({ "Sec-Fetch-Site": "cross-site" }), 403);
+
+  const gone = new Promise(ok => p.once("exit", ok));
+  await fetch(base + "quit", { method: "POST", headers: { Origin: base.slice(0, -1) } });
+  await gone;
+  ({ p, base } = await start());
+  assert.equal((await get("fallout2")).body.linked, true, "remembered");
+  fs.renameSync(game, game + " moved");
+  const lost = (await get("fallout2")).body;
+  assert.ok(!lost.linked && /gone/.test(lost.problem));
+});

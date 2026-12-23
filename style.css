@@ -29,6 +29,27 @@ button.word:disabled { color: #7a6a44; }
 .title button { font-size: max(24px, 5.6vh); line-height: 1.15; color: var(--gold); padding: 0 0.5em; }
 .title button:hover, .title button:focus-visible { color: #fff3c4; background: #00000066; }
 .title p { font-size: 32px; color: var(--gold); }
+.title h1.small { font-size: min(11vw, 16vh); }
+.title .note { font: max(11px, 1.7vh)/1.4 Fallouty, monospace; color: #e9dcb8; max-width: 80vw; overflow-wrap: anywhere; }
+.title > .note { margin-top: 3vh; }
+.title .volume { display: flex; align-items: center; gap: 0.6em; font-size: max(24px, 5.6vh); color: var(--gold); }
+.title .volume input { width: 7em; accent-color: var(--gold); }
+.title .volume span { min-width: 2.6em; text-align: left; }
+
+/* Folder finder */
+.finder { width: 560px; }
+.finder > p { color: #b9a67c; }
+.finder > .warn { min-height: 13px; color: #ffff80; }
+.finder input { padding: 6px 8px; width: 100%; user-select: text; }
+.finder .split { display: grid; grid-template-columns: 120px 1fr; gap: 10px; height: 236px; }
+.panel.finder .places { display: block; padding: 0; overflow: auto; }
+.panel.finder .places button { display: block; width: 100%; min-width: 0; padding: 6px; color: var(--gold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.finder .folders { overflow-y: auto; padding: 4px; scrollbar-color: var(--light) var(--glass); }
+.finder .folders button { display: block; width: 100%; padding: 4px 6px; text-align: left; overflow-wrap: anywhere; }
+.finder .folders button:hover, .finder .folders button:focus-visible, .panel.finder .places .on { background: #0c3a0c; }
+.finder .folders .game { color: #ffff80; }
+.finder .ends { display: flex; gap: 8px; justify-content: flex-end; }
+.finder .ends .word { padding: 7px 14px; border: 1px solid; border-color: var(--light) var(--dark) var(--dark) var(--light); }
 .dead { background: #300000b0; width: 100%; color: #e9dcb8; font: min(14vw, 20vh)/1 Gothic, sans-serif; }
 
 /* Character screen, on the original's 640 x 480 grid */

@@ -9,8 +9,8 @@ const two = n => String(Math.max(0, n)).padStart(2, "0");
  * With a character it is the read-only sheet, otherwise the editor. done(sheet) and cancel() close it.
  */
 export class CharacterScreen {
-  constructor({ sheet = new Sheet(), character = null, done, cancel }) {
-    Object.assign(this, { sheet, character, done, cancel });
+  constructor({ sheet = new Sheet(), character = null, done, cancel, refuse = () => {} }) {
+    Object.assign(this, { sheet, character, done, cancel, refuse });
     this.card = ["Strength", STAT_TEXT[0]];
     this.page = el(".page.creation", {});
     this.root = el(".screen.dim", {}, this.page);
@@ -35,7 +35,7 @@ export class CharacterScreen {
       if (this.card[0] === title) e.classList.add("lit");
       return e;
     };
-    const change = act => () => { this.message = ""; act(); this.draw(); };
+    const change = act => () => { this.message = ""; act(); if (this.message) this.refuse(); this.draw(); };
 
     // Name, age and sex
     if (this.naming && !locked) {
@@ -106,7 +106,7 @@ export class CharacterScreen {
     if (locked) button("done", "metal.word", 545, 449, 87, 24, "DONE", () => this.done(s));
     else {
       button("options", "metal.word", 334, 449, 109, 24, "RANDOM", change(() => this.random()));
-      button("done", "metal.word", 446, 449, 95, 24, "DONE", () => { if (s.problem) { this.message = s.problem; this.draw(); } else this.done(s); });
+      button("done", "metal.word", 446, 449, 95, 24, "DONE", () => { if (s.problem) { this.message = s.problem; this.refuse(); this.draw(); } else this.done(s); });
       button("cancel", "metal.word", 544, 449, 92, 24, "CANCEL", () => this.cancel());
     }
     this.page.replaceChildren(...parts);

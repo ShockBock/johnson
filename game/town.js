@@ -52,14 +52,13 @@ export function makeTown(seed, size = 120) {
   }
 
   function wallBuilding(x0, y0, x1, y1) {
-    // Collect the edges between each pair of rooms. Exterior walls put their thickness outdoors.
+    // Collect the edges between each pair of rooms.
     const pairs = new Map();
     const note = (dir, i, j, a, b) => {   // a is the west or south cell's room, b the east or north one's
       if (a === b) return;
       const key = Math.min(a, b) + ":" + Math.max(a, b);
       if (!pairs.has(key)) pairs.set(key, { a: Math.min(a, b), b: Math.max(a, b), edges: [] });
-      const edge = { dir, i, j, side: a === 0 ? -1 : 1 };
-      pairs.get(key).edges.push(edge);
+      pairs.get(key).edges.push({ dir, i, j });
     };
     for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
       if (j < y1) note("v", i, j, roomAt(i - 1, j), roomAt(i, j));
@@ -75,7 +74,7 @@ export function makeTown(seed, size = 120) {
     const outer = [], inner = [];
     for (const p of pairs.values()) {
       p.height = p.a && R.chance(0.15) ? WALL.waist : WALL.full;   // some partitions are counters
-      for (const e of p.edges) world.setEdge(e.dir, e.i, e.j, { side: e.side, height: p.height });
+      for (const e of p.edges) world.setEdge(e.dir, e.i, e.j, { height: p.height });
       (p.a ? inner : outer).push(p);
     }
     const door = e => {
@@ -107,10 +106,10 @@ export function makeTown(seed, size = 120) {
   // A low wall round the lot, with gates
   function fence(x0, y0, x1, y1) {
     const height = R.pick(LOWER), edges = [];
-    for (let i = x0; i < x1; i++) edges.push(["h", i, y0, -1], ["h", i, y1, 1]);
-    for (let j = y0; j < y1; j++) edges.push(["v", x0, j, -1], ["v", x1, j, 1]);
+    for (let i = x0; i < x1; i++) edges.push(["h", i, y0], ["h", i, y1]);
+    for (let j = y0; j < y1; j++) edges.push(["v", x0, j], ["v", x1, j]);
     fill(x0, y0, x1, y1, (i, j) => { if (!roomAt(i, j)) world.shade[world.cell(i, j)] = YARD; });
-    for (const [dir, i, j, side] of edges) world.setEdge(dir, i, j, { side, height });
+    for (const [dir, i, j] of edges) world.setEdge(dir, i, j, { height });
     for (let n = R.int(2, 4); n > 0; n--) {
       const [dir, i, j] = R.pick(edges);
       for (let k = 0; k < 2; k++) if (dir === "v" ? j + k < y1 : i + k < x1) world.setEdge(dir, dir === "h" ? i + k : i, dir === "v" ? j + k : j, null);
@@ -121,8 +120,8 @@ export function makeTown(seed, size = 120) {
 
   // Round the edge of the map
   for (let k = 0; k < size; k++) {
-    world.setEdge("h", k, 0, { side: 1, height: WALL.waist }); world.setEdge("h", k, size, { side: -1, height: WALL.waist });
-    world.setEdge("v", 0, k, { side: 1, height: WALL.waist }); world.setEdge("v", size, k, { side: -1, height: WALL.waist });
+    world.setEdge("h", k, 0, { height: WALL.waist }); world.setEdge("h", k, size, { height: WALL.waist });
+    world.setEdge("v", 0, k, { height: WALL.waist }); world.setEdge("v", size, k, { height: WALL.waist });
   }
 
   // Start in the street crossing nearest the middle
@@ -142,8 +141,7 @@ export function makeTown(seed, size = 120) {
     const spots = Array.from({ length: run }, (_, k) => dir === "v" ? [i, j + k] : [i + k, j]);
     const outdoors = ([a, b]) => [[0, 0], [-1, 0], [0, -1], [-1, -1], [1, 0], [0, 1], [1, 1], [1, -1], [-1, 1]].every(([p, q]) => world.shade[world.cell(a + p, b + q)] === STREET && !world.edge("v", a + p, b + q) && !world.edge("h", a + p, b + q));
     if (!spots.every(outdoors) || !farFromSpawn(i, j, 4)) continue;
-    const side = R.pick([1, -1]);
-    attempt(() => spots.forEach(([a, b]) => world.setEdge(dir, a, b, { side, height })), () => spots.forEach(([a, b]) => world.setEdge(dir, a, b, null)), 0);
+    attempt(() => spots.forEach(([a, b]) => world.setEdge(dir, a, b, { height })), () => spots.forEach(([a, b]) => world.setEdge(dir, a, b, null)), 0);
   }
   for (let n = 0; n < 230; n++) {
     const i = R.int(1, size - 2), j = R.int(1, size - 2), c = world.cell(i, j);

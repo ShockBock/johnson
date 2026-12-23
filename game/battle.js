@@ -33,6 +33,7 @@ export class Battle {
     this.round = 1; this.#quiet = 0;
     for (const c of this.game.everyone) { c.ap = c.sheet.maxAp; c.spareAp = 0; if (c !== first || !this.turns) c.stop(); }
     this.game.log("Combat begins.");
+    this.game.sounds?.ui("fight");
     this.#line(first);
     if (this.turns) this.#begin(true);
     this.game.fightChanged();
@@ -43,6 +44,7 @@ export class Battle {
     this.order = [];
     for (const c of this.game.everyone) { c.aware = false; c.ap = c.sheet.maxAp; c.spareAp = 0; if (c.side !== "player") c.stop(); if (!c.dead) c.down = Math.min(c.down, 1); }
     this.game.log("Combat ends.");
+    this.game.sounds?.ui("peace");
     this.game.fightChanged();
   }
 
@@ -68,13 +70,14 @@ export class Battle {
     if (!fresh) c.ap = c.sheet.maxAp;
     c.spareAp = 0;
     if (c.down > 0) { c.down = 0; c.ap = Math.max(0, c.ap - 3); }   // getting up
-    if (c === this.game.player) this.game.log("Your turn.");
+    if (c === this.game.player) { this.game.log("Your turn."); this.game.sounds?.ui("yourTurn"); }
   }
 
   /** Finish the current turn. Unspent action points help armour class until the next one. */
   next() {
     const c = this.current;
     if (!c) return;
+    if (c === this.game.player) this.game.sounds?.ui("turnOver");
     c.stop();
     c.spareAp = Math.floor(c.ap);
     do this.index++; while (this.order[this.index]?.dead);
