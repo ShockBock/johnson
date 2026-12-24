@@ -11,6 +11,9 @@ export function sunAt(hour) {
   return { dir, strength: 0.5 * smooth(high / 0.12), tint: high < 0.08 ? blend(NIGHT, LOW, (high + 0.2) / 0.28) : blend(LOW, DAY, (high - 0.08) / 0.3) };
 }
 
+/** The light underground, the same at any hour: lamps overhead. */
+export const LAMPS = { dir: [-0.22, -0.3, 0.928], strength: 0.35, tint: [1.35, 1.3, 1.2] };
+
 export const HOUR = 3600e3, DAY = 24 * HOUR;
 /** When a new game starts, in milliseconds of universal time: 9 AM on Saturday, June 28, 2132. */
 export const START = Date.UTC(2132, 5, 28, 9);

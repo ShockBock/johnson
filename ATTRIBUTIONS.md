@@ -21,6 +21,30 @@ Source of the camera angles in `engine/camera.js`.
 Kreen, M. (2004) *libacm: decoder for InterPlay ACM audio format*. Available at: https://github.com/markokr/libacm (Accessed: 23 December 2026).
 Reference for the sound format read by `engine/acm.js`. ISC licence, copyright (c) 2004-2010 Marko Kreen.
 
+HogLord69 (2026) *M.U.C.K.* [Computer program]. Available at: https://github.com/HogLord69/MUCK (Accessed: 24 December 2026).
+Used to view the maps listed under Level Design and 3D Models.
+
+## Level Design
+
+Black Isle Studios (1998) 'vault13.map', 'vault15.map' and 'vctyvlt.map', in *Fallout 2* [Video game]. Interplay Productions.
+Reference for the rules by which `game/vault.js` lays out vaults. No map or part of one was copied.
+
+## 3D Models
+
+All models and textures in `assets/vault/` and `assets/caves/` are made from scratch by the scripts in `tools/`. These were looked at; nothing was copied from them.
+
+Black Isle Studios (1998) 'depolvb.map', 'gecktunl.map' and 'klatoxcv.map', in *Fallout 2* [Video game]. Interplay Productions.
+Reference for the rock of the cave tiles.
+
+Black Isle Studios (1998) 'vault13.map', in *Fallout 2* [Video game]. Interplay Productions.
+Reference for the colors, slabs and fittings of the vault tiles.
+
+Project 2241 (2026) *Fallout 2 Remastered in HD — Klamath Walkthrough* [Video]. 23 December. Available at: https://youtu.be/duXBtuVJlhg?t=395 (Accessed: 24 December 2026).
+Reference for the painting style and weathering of the vault tiles, and the broken rock of the cave tiles.
+
+Abdurakhman (no date) *Restyling Van Buren* [3D models]. Available at: https://abdurakhman.itch.io/restyling-van-buren (Accessed: 24 December 2026).
+Used as reference only, for which vault tiles to make. Its page states no license, so none of its models or textures are included or adapted here.
+
 ## Game Data
 
 Black Isle Studios (1998) *Fallout 2* [Video game]. Interplay Productions.

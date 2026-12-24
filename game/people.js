@@ -4,15 +4,20 @@ import { Bag } from "./bag.js";
 import { item } from "./items.js";
 
 const TARGET = { skin: [0.66, 0.7, 0.74], joint: [0.24, 0.25, 0.27], pad: [0.93, 0.93, 0.92] };
+const JUMPSUIT = { ...TARGET, skin: [0.16, 0.3, 0.6], pad: [0.93, 0.76, 0.2] }, SECURITY = { ...JUMPSUIT, pad: [0.2, 0.22, 0.26] };   // blue and yellow
 export const PLAYER_COLORS = { skin: [0.86, 0.66, 0.25], joint: [0.17, 0.17, 0.18], pad: [0.93, 0.91, 0.86] };
 
-// Townsfolk and trouble: stats, combat skill points on top, armor and weapons to pick from ("" for none), clips of spare ammo (from, to),
+// Townsfolk, vault dwellers and trouble: stats, combat skill points on top, armor and weapons to pick from ("" for none), clips of spare ammo (from, to),
 // and other things they may have: [name, chance, from, to]
 const KINDS = {
   townsperson: { name: "Townsperson", side: "neutral", base: [5, 5, 5, 5, 5, 5, 5], extra: 0, wear: [""], weapons: ["", "", "Knife"], clips: [0, 0],
     extras: [["Money", 0.8, 2, 40], ["Fruit", 0.3, 1, 3], ["Cookie", 0.2, 1, 2], ["Lighter", 0.2, 1, 1], ["Deck of Cards", 0.1, 1, 1]] },
   guard: { name: "Town Guard", side: "friendly", base: [6, 6, 6, 5, 5, 6, 5], extra: 35, hp: 20, wear: ["Leather Armor"], weapons: ["Hunting Rifle", "10mm Pistol", "Shotgun"], clips: [2, 3],
     extras: [["Club", 0.6, 1, 1], ["Combat Knife", 0.5, 1, 1], ["Stimpak", 0.5, 1, 2], ["Money", 0.6, 5, 60]] },
+  dweller: { name: "Vault Dweller", side: "neutral", colors: JUMPSUIT, base: [5, 5, 5, 5, 6, 5, 5], extra: 0, wear: [""], weapons: [""], clips: [0, 0],
+    extras: [["Cookie", 0.3, 1, 2], ["Fruit", 0.3, 1, 2], ["Stimpak", 0.1, 1, 1], ["Deck of Cards", 0.15, 1, 1], ["Lighter", 0.1, 1, 1]] },
+  security: { name: "Vault Security", side: "friendly", colors: SECURITY, base: [6, 6, 6, 5, 5, 6, 5], extra: 30, hp: 15, wear: ["Leather Armor"], weapons: ["10mm Pistol", "10mm Pistol", "Club"], clips: [2, 3],
+    extras: [["Club", 0.5, 1, 1], ["Stimpak", 0.5, 1, 1]] },
   thug: { name: "Thug", side: "hostile", base: [6, 5, 5, 3, 3, 6, 4], extra: 10, hp: 2, wear: ["", "", "Leather Jacket"], weapons: ["Knife", "Club", "Spear", "Crowbar", "Sledgehammer", ""], clips: [0, 0],
     extras: [["Rock", 0.2, 1, 3], ["Shiv", 0.3, 1, 1], ["Beer", 0.3, 1, 2], ["Money", 0.5, 1, 25]] },
   raider: { name: "Raider", side: "hostile", base: [5, 5, 5, 3, 4, 5, 5], extra: 15, hp: 6, wear: ["Leather Jacket", "Leather Jacket", "Leather Armor"], weapons: ["10mm Pistol", "Pipe Rifle", "Hunting Rifle", "Zip Gun", "Shotgun"], clips: [1, 3],
@@ -34,7 +39,7 @@ export function person(kind, random = Math.random) {
   }
   if (wear) bag.worn = bag.add(item(wear));
   for (const [what, chance, from, to] of k.extras) if (random() < chance) bag.add(item(what), int(from, to));
-  return { colors: TARGET, side: k.side, bag, sheet: new Sheet({ name: k.name, base: k.base, points: 0, extra, hpBonus: k.hp ?? 0 }) };
+  return { colors: k.colors ?? TARGET, side: k.side, bag, sheet: new Sheet({ name: k.name, base: k.base, points: 0, extra, hpBonus: k.hp ?? 0 }) };
 }
 
 /** What a new player starts with. */

@@ -2,6 +2,7 @@ import { Audio } from "../engine/audio.js";
 import { decodeAcm } from "../engine/acm.js";
 import { soundNames, soundFile } from "./fallout2.js";
 import { clamp } from "../engine/math.js";
+import { DOOR_SOUNDS } from "./doors.js";
 
 // Interface sounds, by what they are for in Fallout 2. Buttons have one for the press and one for the release.
 const BUTTONS = { menu: ["nmselec0", "nmselec1"], small: ["ib1p1xx1", "ib1lu1x1"], medium: ["ib2p1xx1", "ib2lu1x1"], large: ["ib3p1xx1", "ib3lu1x1"] };
@@ -73,6 +74,10 @@ export class Sounds {
     for (const m of weapon.modes) for (const [what, on] of [["a", "x"], ["h", "f"], ["h", "s"], ["h", "x"], ["f", "x"], ["r", "x"], ["o", "x"]])
       for (const n of this.#names(what, weapon, weapon.modes.indexOf(m) > 0, on)) this.audio.prepare(n);
   }
+
+  prepareDoors() { for (const n of DOOR_SOUNDS) if (this.names.has(n)) this.audio.prepare(n); }
+  /** A door that starts to open or close. */
+  door(name, pos) { this.#play(name, this.#place(pos)); }
 
   ready(weapon, pos) { this.prepare(weapon); if (weapon.sound) this.#weapon("r", weapon, weapon.modes[0], pos); }
   empty(weapon, pos) { if (weapon.sound) this.#weapon("o", weapon, weapon.modes[0], pos); }

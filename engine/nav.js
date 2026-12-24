@@ -45,7 +45,11 @@ export function findPath(world, from, to, bodies = []) {
   }
 
   const points = [];
-  for (let c = end; c !== start; c = came[c]) points.push([c % w + 0.5, Math.floor(c / w) + 0.5]);
+  for (let c = end; c !== start; c = came[c]) {
+    const i = c % w, j = Math.floor(c / w), a = came[c] % w, b = Math.floor(came[c] / w), way = i !== a && j !== b ? null : world.between(a, b, i - a, j - b)?.mid;
+    points.push([i + 0.5, j + 0.5]);
+    if (way) for (const k of [0.4, -0.4]) points.push([way[0] + (i - a) * k, way[1] + (j - b) * k]);   // straight through the middle of a wide doorway
+  }
   points.push([si + 0.5, sj + 0.5], [from[0], from[1]]);
   points.reverse();
   if (end === target) {   // from the last cell's middle, go as near to the clicked point as walls and bodies allow

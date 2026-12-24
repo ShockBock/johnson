@@ -93,10 +93,18 @@ export function optionsMenu(game, close) {
         el("button.word", { onclick: close }, "CONTINUE"),
         el("button.word", { onclick: act(() => game.toggleTurns()) }, "Combat: " + (game.battle.turns ? "turns" : "real time")),
         el("button.word", { onclick: act(() => game.toggleGrid()) }, "Grid: " + (game.grid ? "on" : "off")),
-        el("button.word", { onclick: () => { close(); game.travel(); } }, "New town"),
+        el("button.word", { onclick: () => game.open(() => locationMenu(game, close)) }, "New location"),
         el("button.word", { onclick: () => game.open(() => devMenu(game, close)) }, "Dev override"),
         el("button.word", { onclick: () => game.toTitle() }, "Quit to title")),
       el(".keys.glass", {}, ...KEYS.flatMap(([k, v]) => [el("b", {}, k), el("span", {}, v)]))));
+}
+
+/** Where to go next. */
+export function locationMenu(game, close) {
+  const go = kind => () => { close(); game.travel(kind); };
+  return panel("NEW LOCATION", () => game.open(() => optionsMenu(game, close)), { Digit1: go("urban"), Digit2: go("vault") },
+    el(".places.one.glass", {}, el("button", { onclick: go("urban") }, el("span", {}, "1  Urban")), el("button", { onclick: go("vault") }, el("span", {}, "2  Vault"))),
+    el("button.word", { onclick: () => game.open(() => optionsMenu(game, close)) }, "CANCEL"));
 }
 
 /* ---- dev override ---- */

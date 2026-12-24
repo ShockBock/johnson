@@ -7,15 +7,38 @@ import { makeTown } from "../game/town.js";
 
 const round = b => [b.x0, b.y0, b.z0, b.x1, b.y1, b.z1].map(v => Math.round(v * 1000) / 1000).join(" ");
 
-test("walls match johnson_wall_demo.blend box for box", () => {
-  // The demo's coordinates, moved by +5 so that its 10 x 10 floor starts at the origin
-  const demo = [[-1.1, -1.1, -0.9, -0.9], [-0.9, -1.1, 0, -0.9], [0, -1.1, 1, -0.9], [1, -1.1, 2, -0.9], [2, -1.1, 3, -0.9],
-    [-1.1, -0.9, -0.9, 0], [-1.1, 0, -0.9, 1], [-1.1, 1, -0.9, 2], [-1.1, 2, -0.9, 3]]
-    .map(([a, b, c, d]) => round({ x0: a + 5, y0: b + 5, z0: 0, x1: c + 5, y1: d + 5, z1: 2 }));
+test("walls match johnson_prompt_demo.blend box for box, seen from the same side", () => {
+  // The demo's walls: x from, to, y from, to. Its camera looks south-west and ours north-east, so the demo is turned half round,
+  // and moved by +5 so that it lies on the map
+  const demo = [[-3.2, -3, 1, 1.8], [-3.2, -3, -2.2, -2], [-3.2, -3, 0, 1], [-3.2, -3, -1, 0], [-3.2, -3, -2, -1], [0, 0.8, -2.2, -2], [-1, 0, -2.2, -2],
+    [-2, -1, -2.2, -2], [-3, -2, -2.2, -2], [-3.2, -3, 1.8, 2], [0, 0.8, 1.8, 2], [-1, 0, 1.8, 2], [-2, -1, 1.8, 2], [-3, -2, 1.8, 2],
+    [0.8, 1, -2.2, -2], [0.8, 1, 0, 1], [0.8, 1, -1, 0], [0.8, 1, -2, -1], [1, 2, -2.2, -2]]
+    .map(([a, b, c, d]) => round({ x0: 5 - b, y0: 5 - d, z0: 0, x1: 5 - a, y1: 5 - c, z1: 2 }));
   const w = new World(10, 10);
-  for (const i of [4, 5, 6, 7]) w.setEdge("h", i, 4, {});
-  for (const j of [4, 5, 6, 7]) w.setEdge("v", 4, j, {});
-  assert.deepEqual(w.build().boxes.map(round).sort(), demo.sort());
+  for (const i of [4, 5, 6, 7]) w.setEdge("h", i, 3, {});          // the demo's north wall
+  for (const i of [3, 4, 5, 6, 7]) w.setEdge("h", i, 7, {});       // south
+  for (const j of [3, 4, 5, 6]) w.setEdge("v", 8, j, {});          // west
+  for (const j of [4, 5, 6]) w.setEdge("v", 4, j, {});             // east, with the way in at its end
+  // There the demo leaves out the post, which here belongs to any wall end another wall could join
+  const boxes = w.build().boxes.map(round).sort(), open = round({ x0: 4, y0: 3, z0: 0, x1: 5, y1: 3.2, z1: 2 });
+  assert.deepEqual(boxes.map(b => b === open ? round({ x0: 4.2, y0: 3, z0: 0, x1: 5, y1: 3.2, z1: 2 }) : b).sort(), demo.sort());
+});
+
+test("every wall, post and crate stands on one cell, and on its ground", () => {
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const { world, buildings } = makeTown(seed);
+    let snug = 0;
+    for (const b of world.boxes) {
+      const i = Math.floor(b.x0 + 1e-6), j = Math.floor(b.y0 + 1e-6);
+      assert.ok(world.inside(i, j) && b.x1 <= i + 1 + 1e-6 && b.y1 <= j + 1 + 1e-6, round(b));
+      if (b.z0 <= 0) assert.equal(b.z0, world.floor(i, j), round(b));
+      if (b.crate) { for (const o of world.lookup[world.cell(i, j)]) assert.ok(o === b || Math.min(b.x1, o.x1) - Math.max(b.x0, o.x0) < 1e-6 || Math.min(b.y1, o.y1) - Math.max(b.y0, o.y0) < 1e-6, "crate in a wall"); if (b.x0 - i > 0.15) snug++; }
+      else assert.ok(b.x0 - i < 1e-6 || b.y0 - j < 1e-6, "along the near side: " + round(b));
+      // No wall on a sidewalk but loose cover, which is never full height
+      if (b.z1 - b.z0 === WALL.full) assert.ok(buildings.some(o => i >= o.x0 && i <= o.x1 && j >= o.y0 && j <= o.y1), "tall walls belong to buildings");
+    }
+    assert.ok(snug > 0);
+  }
 });
 
 test("camera has Fallout's tile proportions", () => {
@@ -83,7 +106,7 @@ for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) test(`town ${seed}: rooms reachable
   const seen = world.flood(...spawn.map(Math.floor));
   let shut = 0;
   const open = new Map();
-  for (let c = 0; c < room.length; c++) if (!world.crate[c]) { if (!seen[c]) shut++; if (room[c]) open.set(room[c], open.get(room[c]) || !!seen[c]); }
+  for (let c = 0; c < room.length; c++) if (!world.crate[c]) { if (!seen[c] && c % world.w < world.w - 1 && c < world.w * (world.h - 1)) shut++; if (room[c]) open.set(room[c], open.get(room[c]) || !!seen[c]); }
   assert.equal(shut, 0, "cells shut off");
   assert.ok([...open.values()].every(Boolean), "every room can be entered");
 

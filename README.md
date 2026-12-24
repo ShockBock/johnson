@@ -5,7 +5,7 @@ Grey-box prototype with its own small engine: plain JavaScript and WebGL2, no li
 **You need your own copy of Fallout 2.** Its sound effects are played from your install; none are included here.
 
 Run `./play.sh`. It serves the folder on localhost and opens the default browser. Needs Python 3 and a browser with WebGL2.
-`?seed=7` in the address picks a town. Exit game also stops the server.
+`?seed=7` in the address picks a town, `?vault=7` a vault. Exit game also stops the server.
 
 The first time, choose Link to Fallout 2 folder and find the folder with `master.dat` in it. It can be changed under Settings.
 The folder is only read, never written to, and is remembered in `~/.config/project-johnson/settings.json`
@@ -68,12 +68,29 @@ What had to change without hexes, or is new:
 In combat, outlines are green for you and friends, yellow for neutral, red for hostile, and dim for people heard but not seen.
 Attacking a bystander or a guard turns them hostile.
 
+## Locations
+
+Options, New location: **Urban** is a town, **Vault** a vault. Both are made anew each time from a seed.
+
+`game/vault.js` makes vaults of one level by the rules Fallout 2's own vaults share, as seen in M.U.C.K. (Vault 13, Vault 15 and Vault City's):
+
+- One compact plan cut out of solid rock, held together by its corridors.
+- The way in is a long corridor behind an armored door, watched from a guard room with a window, with the clinic across from it.
+- Quarters are a block of two parallel corridors with equal apartments along both outer sides. Between them stand the elevator, a washroom and at times a
+  store, and gaps link the corridors.
+- A main corridor with columns has workrooms of all sizes on both sides, most with a window onto it. The largest is the dining hall.
+- It ends in a lounge, and off that, out of line, lies the reactor with its control room.
+
+The plan is then mirrored and turned at random. Corridors count as rooms, so they are 6 cells wide too. Vault dwellers and vault security live there, and nobody is hostile.
+Doors (`game/doors.js`) slide open for whoever goes through, with Fallout 2's sounds for its vault doors, elevators and Vault 13's outer door. While shut they stop shots and sight. The elevator has a door and a car but goes nowhere yet. Shots pass through window glass.
+Lamps light a vault the same at any hour. Furniture is grey-box until there are tiles for it.
+
 ## World rules
 
 - Units are meters, z up, as in Blender. One cell is 1 m.
 - **Camera:** orthographic, 25.66 degrees down, turned 30 degrees (`engine/camera.js`), the Fallout 1/2 trimetric view.
-- **Walls** follow `johnson_wall_demo.blend`: 1 m segments, 0.2 m thick, centred on the grid line, with a 0.2 x 0.2 post
-  wherever walls meet at an angle. A test compares the result with the demo's coordinates.
+- **Walls** follow `johnson_prompt_demo.blend`: 1 m segments, 0.2 m thick, each standing on one cell only, along the side of it nearest
+  the camera (south or west), with a 0.2 x 0.2 post in the corner of the cell wherever walls meet at an angle. A test compares the result with the demo's coordinates.
 - **Roads** follow `johnson_prompt_demo.blend`: 0.1 m below the sidewalk, with a 0.2 m curb. Arterial roads are 7 cells wide, local ones 4, and
   sidewalks 3. Each town has one arterial and two local roads each way. Stepping over a curb costs nothing.
 - **Rooms** are at least 6 cells wide.
@@ -116,18 +133,46 @@ louder the nearer they are to the middle of the view.
 | Melting into a puddle | plasma |
 | Blown to pieces, boots left smoking | explosions |
 
+## Vault and cave tiles
+
+`assets/vault/` has 37 textured pieces of vault: floor, walls, corners, windows, doorways, door leaves, a door button, and walls with rock behind them.
+`assets/caves/` has the solid rock around it. The game loads them (`engine/tiles.js`) the first time you go to a vault.
+
+- `vault.json` lists every asset: its file, the cells its meshes stand on as [out from the wall, along it], vertices, and for a door leaf the doorway it belongs in and
+  how far it moves to open.
+- Each `.glb` is z up and holds shape only. Each set shares four 2K maps, here `vault_albedo.webp` (glass in its alpha), `vault_normal.webp` (OpenGL, y up),
+  `vault_roughness.webp` and `vault_metallic.webp`. The material `vault_glass` is see-through.
+- A wall stands along the +x side of its cell with its detail facing +x, as in `johnson_prompt_demo.blend`. The game's camera looks from the other side, so there a wall
+  on the south is turned by -90 degrees and one on the west by 180.
+- Next to a post (`vault_wall_angle_external`) goes a wall of 0.8 m: `vault_wall_short` with the post at its right end, as on a west wall in the game, or
+  `vault_wall_short_left` with it at the left, as on a south wall. `vault_wall_angle_internal` is a post with both short walls.
+- Frames, vents and pipes stand out up to 6 cm from the wall. The foot of the column takes up most of the cell in front of it.
+- Each mesh has a collision mesh of plain boxes, not to be drawn: the node of the same name with `.collision` at the end. The same boxes are in `vault.json` as
+  [x0, y0, z0, x1, y1, z1] for each cell. Panes of glass are apart, as `.collision_glass` and `glass`. Reliefs on the walls are left out.
+- Any floor tile fits against any other, turned any way.
+- `caves_solid` is a block of rock one cell wide and as high as a wall, as `underground.solid` in the demo. It and the numbered ones differ only on the
+  surface: mix them, turned any way, and the rock runs on without seams.
+- A name ending in `_rock` is the same wall with the rest of its cell filled with rock, as `underground.solid_with_wall`. Its rock has the material `caves` and
+  uses the maps of that set. Use these where the cell behind the wall is underground: the far walls of a room. The near walls stand on the room's own cells, so there
+  plain walls go against `caves_solid`. Where rock juts into a room, its corner is `vault_wall_angle_internal_rock`; in the corner of a room it is
+  `vault_wall_angle_external_rock`. Windows and doorways have no such version, as they need a room on both sides.
+
+Rebuild with `blender -b --factory-startup --python tools/build_caves.py`, then the same with `tools/build_vault.py`, which needs the rock (Blender 5.2, half a minute
+and a minute). They overwrite `assets/caves/`, `assets/vault/`, and `caves.blend` and `vault.blend` in `assets/source/`.
+
 ## Code
 
-- `engine/`: renderer (matcap, cavity, outlines, wire figures), camera, input, grid world and collision, pathfinding, particles, audio, and `acm.js` for
+- `engine/`: renderer (matcap, cavity, outlines, wire figures), camera, input, textured tiles, grid world and collision, pathfinding, particles, audio, and `acm.js` for
   Fallout 2's sound format.
 - `serve.py`, `fallout2.py`: local server, folder browser, and reader for Fallout 2's archives. They answer only the game's own page.
 - `game/`: `rules.js` character sheet, to-hit and damage; `weapons.js` table and models;
   `items.js`, `bag.js` what can be carried, and carrying, loading and handing it over; `combat.js` attacks, projectiles and blasts;
-  `battle.js` turns, real time and enemy decisions; `people.js` townsfolk and raiders; `town.js` generator; `character.js`; `rig.js` draws the dummy;
+  `battle.js` turns, real time and enemy decisions; `people.js` townsfolk, dwellers and raiders; `town.js`, `vault.js` generators; `doors.js`; `character.js`; `rig.js` draws the dummy;
   `poses.js` poses and mixing them, `animate.js` which move plays when, `moves.js` the moves themselves, `deaths.js` the messy ends; `sun.js`; `changes.js` the change log; `buffs.js` the Dev override's characters; `sounds.js` which sound goes with what; screens in `title.js`, `creation.js`, `inventory.js`, `panels.js`, `hud.js`, with texts in `texts.js`;
   `main.js` ties it together.
 - `tools/bake_moves.py` (needs NumPy): makes `game/moves.js`.
-- `npm test` (Node 18+): walls, towns, paths, cover, rules, every weapon in every mode, whole battles, moves, deaths, the sun,
+- `tools/build_caves.py`, `tools/build_vault.py` (need Blender): make the cave and vault tiles. `tools/tiles.py` is what they share.
+- `npm test` (Node 18+): vault and cave tiles, vaults, walls, towns, paths, cover, rules, every weapon in every mode, whole battles, moves, deaths, the sun,
   the folder link and sound decoding.
 
 The change log on the title page is `game/changes.js`. Add to its first entry with every commit. A commit can't contain its own number, so
@@ -135,7 +180,7 @@ that entry has none until the next commit fills it in and starts a new one.
 
 ## Not there yet
 
-Experience, stat-changing drugs, carry weight, talking, door leaves, climbing over low walls, footsteps, voices and music, saving.
+Experience, stat-changing drugs, carry weight, talking, door leaves in towns, climbing over low walls, footsteps, voices and music, saving.
 Combat skills, Sneak, First Aid and Doctor do something; the other skills, and five traits, are only on the sheet, which says so.
 A prone body can poke through a wall it lies against, because movement only keeps the character's middle clear.
 

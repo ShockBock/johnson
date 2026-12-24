@@ -57,16 +57,29 @@ float shadow(vec3 n, vec3 w) {
 vec4 surface(vec2 n, float object) {   // for the cavity pass: which way it faces on the screen, and which object it is
   return vec4(n * 0.5 + 0.5, floor(object / 256.0) / 255.0, mod(object, 256.0) / 255.0);
 }
-void shade(vec3 base, vec3 n, vec3 w, float object, float a) {
+// b: color in linear light, n: which way it faces, flat_: the same without the bumps, shine: how much gloss it has
+void light(vec3 b, vec3 n, vec3 flat_, vec3 w, float object, float a, vec3 shine) {
   vec2 v = vec2(dot(n, uRight), dot(n, uUp)), uv = v * 0.496 + 0.5;
   vec3 diffuse = texture(uMatcap, vec2(uv.x * 0.5, uv.y)).rgb, gloss = texture(uMatcap, vec2(uv.x * 0.5 + 0.5, uv.y)).rgb;
-  vec3 b = linear(base), c = (b * diffuse + gloss) * uTint * (1.0 - shadow(n, w));
+  vec3 c = (b * diffuse + gloss * shine) * uTint * (1.0 - shadow(flat_, w));
   for (int i = 0; i < 4; i++) {
     vec3 d = uFlash[i].xyz - w; float r = length(d);
     c += b * uFlash[i].w * 0.6 * (0.35 + 0.65 * max(dot(n, d / max(r, 0.01)), 0.0)) / (1.0 + r * r * 0.35);
   }
   oColor = vec4(pow(c, vec3(1.0 / 2.2)), a);
-  oSurface = surface(v, object);
+  oSurface = surface(vec2(dot(flat_, uRight), dot(flat_, uUp)), object);
+}
+void shade(vec3 base, vec3 n, vec3 w, float object, float a) { light(linear(base), n, n, w, object, a, vec3(1.0)); }`;
+
+const SOLID = `
+// How solid the wall is here: a flat window on the screen around the player, clear in the middle and fading evenly to its rim.
+// The proportions are those of Fallout's own mask, 129 x 98 pixels. uEgg.w is half its width in metres.
+float solid() {
+  vec3 d = vWorld - uEgg.xyz;
+  vec2 p = vec2(dot(d, uRight), dot(d, uUp) - 0.75) / uEgg.w + 1e-5;
+  float clear = length(p / vec2(0.64, 0.65)), rim = length(p / vec2(1.0, 0.76));
+  if (rim >= 1.0) return 1.0;
+  return clear <= 1.0 ? 0.0 : (1.0 - 1.0 / clear) / (1.0 / rim - 1.0 / clear);
 }`;
 
 const VS = `#version 300 es
@@ -94,19 +107,50 @@ precision highp float;
 in vec3 vNormal, vWorld, vColor; flat in float vKind, vFront, vObject;
 uniform highp int uGhost; uniform vec4 uEgg; uniform sampler2D uCells; uniform float uDrop;
 ${SHADE}
-// How solid the wall is here: a flat window on the screen around the player, clear in the middle and fading evenly to its rim.
-// The proportions are those of Fallout's own mask, 129 x 98 pixels. uEgg.w is half its width in metres.
-float solid() {
-  vec3 d = vWorld - uEgg.xyz;
-  vec2 p = vec2(dot(d, uRight), dot(d, uUp) - 0.75) / uEgg.w + 1e-5;
-  float clear = length(p / vec2(0.64, 0.65)), rim = length(p / vec2(1.0, 0.76));
-  if (rim >= 1.0) return 1.0;
-  return clear <= 1.0 ? 0.0 : (1.0 - 1.0 / clear) / (1.0 / rim - 1.0 / clear);
-}
+${SOLID}
 void main() {
   if (vKind == 1.0 && abs(vWorld.z + uDrop * texelFetch(uCells, ivec2(max(vWorld.xy, 0.0)), 0).g) > 0.05) discard;
   if (vKind == 3.0) { oColor = vec4(vColor, 1.0); oSurface = vec4(0.0); return; }
   shade(vColor, normalize(vNormal), vWorld, vObject, uGhost == 1 ? mix(1.0, solid(), vFront) : 1.0);
+}`;
+
+// Tiles with textures. Same light, but the colors and bumps come from the maps of the tile's category, a layer in each.
+const TILE_VS = `#version 300 es
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNormal; layout(location=8) in vec2 aUv; layout(location=9) in vec4 aTangent;
+layout(location=2) in vec3 iX; layout(location=3) in vec3 iY; layout(location=4) in vec3 iZ; layout(location=5) in vec3 iO;
+layout(location=6) in vec4 iColor; layout(location=7) in float iObject;
+uniform mat4 uVP; uniform vec4 uEgg; uniform highp int uGhost; uniform vec3 uFwd;
+out vec3 vNormal, vWorld, vColor; out vec4 vTangent; out vec2 vUv; flat out float vFront, vObject;
+void main() {
+  mat3 m = mat3(iX, iY, iZ);
+  vWorld = iO + m * aPos; vNormal = m * vec3(aNormal.xy, aNormal.z / dot(iZ, iZ)); vTangent = vec4(m * aTangent.xyz, aTangent.w);
+  vUv = aUv; vColor = iColor.rgb; vObject = iObject; vFront = 0.0;
+  if (iColor.a >= 2.0 && iColor.a < 3.0 && uEgg.w > 0.0) {   // as for plain walls. The wall is the south or west 0.2 m of the cell
+    vec2 in_ = smoothstep(-0.3, -0.05, uEgg.xy - (iO.xy - 0.3));
+    vFront = iColor.a == 2.25 ? in_.y : iColor.a == 2.5 ? in_.x : iColor.a == 2.75 ? min(in_.x, in_.y) : iColor.a == 2.875 ? max(in_.x, in_.y)
+      : smoothstep(0.0, 0.3, dot(uEgg.xy - iO.xy, normalize(uFwd.xy)));
+  }
+  gl_Position = (vFront > 0.0) == (uGhost == 1) ? uVP * vec4(vWorld, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+}`;
+const TILE_FS = `#version 300 es
+precision highp float; precision highp sampler2DArray;
+in vec3 vNormal, vWorld, vColor; in vec4 vTangent; in vec2 vUv; flat in float vFront, vObject;
+uniform highp int uGhost; uniform vec4 uEgg; uniform float uLayer, uGrid, uZoom;
+uniform sampler2DArray uAlbedo, uBumps, uRough, uMetal;
+${SHADE}
+${SOLID}
+void main() {
+  vec3 at = vec3(vUv, uLayer), n = normalize(vNormal), t = normalize(vTangent.xyz - n * dot(n, vTangent.xyz));
+  vec4 base = texture(uAlbedo, at);
+  vec2 xy = texture(uBumps, at).rg * 2.0 - 1.0;
+  vec3 bump = normalize(t * xy.x + cross(n, t) * vTangent.w * xy.y + n * sqrt(max(0.05, 1.0 - dot(xy, xy))));
+  float smooth_ = 1.0 - texture(uRough, at).r, metal = texture(uMetal, at).r;
+  vec3 b = base.rgb * linear(vColor);
+  if (n.z > 0.9 && vWorld.z < 0.01) {   // the grid, on the floor
+    vec2 d = abs(fract(vWorld.xy + 0.5) - 0.5), l = 1.0 - smoothstep(0.006, 0.006 + 0.8 / uZoom, d);
+    b *= 1.0 - 0.25 * uGrid * max(l.x, l.y) * smoothstep(9.0, 30.0, uZoom);
+  }
+  light(b, bump, n, vWorld, vObject, base.a * (uGhost == 1 ? mix(1.0, solid(), vFront) : 1.0), mix(vec3(smooth_), b * 6.0 * (0.3 + smooth_), metal));
 }`;
 
 // Seen from the sun, for its shadows. What glows casts none.
@@ -243,6 +287,7 @@ export class Renderer {
     this.mask = this.#program(VS, MASK_FS);
     this.outline = this.#program(FULL_VS, OUTLINE_FS);
     this.line = this.#program(VS, LINE_FS);
+    this.tile = this.#program(TILE_VS, TILE_FS);
     this.sun = this.#program(SUN_VS, SUN_FS);
     this.haze = this.#program(MIST_VS, MIST_FS);
     this.#makeShadow();
@@ -291,8 +336,7 @@ export class Renderer {
     gl.uniformMatrix4fv(this.sun.u.uLight, false, m);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(1.5, 3);
-    this.#draw(this.#static, "static");
-    this.#draw(this.dynamic, "dynamic");
+    for (const look of ["", "tile"]) { this.#draw(this.#static, "static", "faces", look); this.#draw(this.dynamic, "dynamic", "faces", look); }
     gl.disable(gl.POLYGON_OFFSET_FILL);
     return m;
   }
@@ -334,10 +378,39 @@ export class Renderer {
     return { p, u };
   }
 
-  /** The unchanging part of the world, and for each ground cell a grey shade (0-255) and whether it lies lower, by `drop`. */
-  setWorld(batch, { shade, road, w, h }, drop) {
+  /** Add a mesh of a textured tile: corners of [position, normal, uv, tangent], and which layer of the maps it uses. */
+  addTile(name, data, layer, glass = false) {
+    const gl = this.gl, buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    this.meshes[name] = { faces: { buffer, count: data.length / 12 }, look: glass ? "glass" : "tile", layer };
+  }
+
+  /** The maps of all categories of tiles: for each kind of map a list of pictures of the same size. */
+  setTileMaps(...maps) {
+    const gl = this.gl, sharp = gl.getExtension("EXT_texture_filter_anisotropic");
+    const kinds = [[gl.SRGB8_ALPHA8, gl.RGBA], [gl.RG8, gl.RG], [gl.R8, gl.RED], [gl.R8, gl.RED]];
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    this.tileMaps = maps.map((list, i) => {
+      const t = gl.createTexture(), { width, height } = list[0], [store, format] = kinds[i];
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
+      gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 5, store, width, height, list.length);   // no smaller, or neighbors on the map run into each other
+      list.forEach((image, k) => { gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, k, width, height, 1, format, gl.UNSIGNED_BYTE, image); image.close(); });
+      gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      if (sharp) gl.texParameteri(gl.TEXTURE_2D_ARRAY, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+      return t;
+    });
+  }
+
+  /**
+   * The unchanging part of the world, and for each ground cell a grey shade (0-255) and whether it lies lower, by `drop`.
+   * bare: no ground is drawn, as the tiles are the floor, and what is outside is black.
+   */
+  setWorld(batch, { shade, road, w, h }, drop, bare = false) {
     const gl = this.gl;
     this.#static = batch;
+    this.bare = bare;
     this.#upload(batch, "static", gl.STATIC_DRAW);
     this.size = [w, h];
     gl.bindTexture(gl.TEXTURE_2D, this.cells);
@@ -361,7 +434,9 @@ export class Renderer {
         this.#buffers.set(key, b);
         gl.bindVertexArray(b.vao);
         gl.bindBuffer(gl.ARRAY_BUFFER, this.meshes[mesh][part].buffer);
-        for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 24, i * 12); }
+        const { look } = this.meshes[mesh], stride = look ? 48 : 24;
+        for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, stride, i * 12); }
+        if (look) { gl.enableVertexAttribArray(8); gl.vertexAttribPointer(8, 2, gl.FLOAT, false, 48, 24); gl.enableVertexAttribArray(9); gl.vertexAttribPointer(9, 4, gl.FLOAT, false, 48, 32); }
         gl.bindBuffer(gl.ARRAY_BUFFER, b.buffer);
         for (let i = 0; i < 6; i++) {
           gl.enableVertexAttribArray(2 + i);
@@ -376,10 +451,13 @@ export class Renderer {
     }
   }
 
-  #draw(batch, group, part = "faces") {
+  // look: "tile" for textured tiles, "glass" for their panes, "" for the rest
+  #draw(batch, group, part = "faces", look = null, layers = false) {
     const gl = this.gl;
     for (const [mesh, l] of Object.entries(batch.lists)) {
-      if (!l.n) continue;
+      const m = this.meshes[mesh];
+      if (!l.n || (look !== null && look !== (m.look ?? ""))) continue;
+      if (layers && look) gl.uniform1f(this.tile.u.uLayer, m.layer);
       gl.bindVertexArray(this.#buffers.get(group + mesh).vao);
       gl.drawArraysInstanced(part === "edges" ? gl.LINES : gl.TRIANGLES, 0, this.meshes[mesh][part].count, l.n);
     }
@@ -428,7 +506,7 @@ export class Renderer {
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, scene.fbo);
     gl.viewport(0, 0, w * scale, h * scale);
-    gl.clearBufferfv(gl.COLOR, 0, [0.2, 0.2, 0.21, 1]);
+    gl.clearBufferfv(gl.COLOR, 0, this.bare ? [0.01, 0.01, 0.01, 1] : [0.2, 0.2, 0.21, 1]);
     gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]);
     gl.clearBufferfv(gl.DEPTH, 0, [1]);
     [this.matcap, this.cells, this.shadow].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
@@ -455,7 +533,7 @@ export class Renderer {
     gl.uniform2f(g.uCentre, camera.focus[0], camera.focus[1]);
     gl.uniform1f(g.uReach, camera.reach() + 2);
     gl.bindVertexArray(this.emptyVao);
-    for (const z of [0, -this.drop]) { gl.uniform1f(g.uZ, z); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+    if (!this.bare) for (const z of [0, -this.drop]) { gl.uniform1f(g.uZ, z); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
 
     const u = common(this.main);
     gl.uniform3fv(u.uFwd, camera.fwd);
@@ -463,8 +541,29 @@ export class Renderer {
     gl.uniform1i(u.uGhost, 0);
     gl.uniform1i(u.uCells, 1);
     gl.uniform1f(u.uDrop, this.drop);
-    this.#draw(this.#static, "static");
-    this.#draw(this.dynamic, "dynamic");
+    const all = (look, layers) => { this.#draw(this.#static, "static", "faces", look, layers); this.#draw(this.dynamic, "dynamic", "faces", look, layers); };
+    all("");
+    const tiled = !!this.tileMaps && [this.#static, this.dynamic].some(b => Object.entries(b.lists).some(([m, l]) => l.n && this.meshes[m].look));
+    if (tiled) {
+      const t = common(this.tile);
+      gl.uniform3fv(t.uFwd, camera.fwd);
+      gl.uniform4fv(t.uEgg, view.egg ?? [0, 0, 0, 0]);
+      gl.uniform1i(t.uGhost, 0);
+      gl.uniform1f(t.uGrid, view.grid ? 1 : 0);
+      gl.uniform1f(t.uZoom, camera.zoom);
+      this.tileMaps.forEach((map, i) => { gl.activeTexture(gl.TEXTURE4 + i); gl.bindTexture(gl.TEXTURE_2D_ARRAY, map); });
+      ["uAlbedo", "uBumps", "uRough", "uMetal"].forEach((n, i) => gl.uniform1i(t[n], 4 + i));
+      all("tile", true);
+      // Panes of glass go over what is behind them
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+      gl.depthMask(false);
+      all("glass", true);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    }
     if (Object.values(this.mist.lists).some(l => l.n)) this.#drawMist(camera, vp, sun.tint);
     if (view.egg) {   // walls in front of the player: nearest surfaces only, so the window has no layers in it
       gl.bindFramebuffer(gl.FRAMEBUFFER, front.fbo);
@@ -472,8 +571,8 @@ export class Renderer {
       gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]);
       gl.useProgram(this.main.p);
       gl.uniform1i(u.uGhost, 1);
-      this.#draw(this.#static, "static");
-      this.#draw(this.dynamic, "dynamic");   // for what is on those walls
+      all("");   // with what is on those walls
+      if (tiled) { gl.useProgram(this.tile.p); gl.uniform1i(this.tile.u.uGhost, 1); all("tile", true); }
     }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);

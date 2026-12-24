@@ -49,7 +49,7 @@ export function makeTown(seed, size = 140) {
 
   for (const [lx0, ly0, lx1, ly1] of lots) {
     fill(lx0, ly0, lx1, ly1, (i, j) => { world.shade[world.cell(i, j)] = GROUND; });
-    const x0 = lx0 + R.int(1, 3), y0 = ly0 + R.int(1, 3), x1 = lx1 - R.int(1, 3), y1 = ly1 - R.int(1, 3);
+    const x0 = lx0 + R.int(1, 3), y0 = ly0 + R.int(1, 3), x1 = lx1 - R.int(2, 3), y1 = ly1 - R.int(2, 3);   // the far walls stand on the cells beyond, clear of the fence
     const first = rooms + 1;
     // Rooms by repeated halving
     const divide = (a, b, c, d) => {
@@ -122,8 +122,9 @@ export function makeTown(seed, size = 140) {
     }
   }
 
-  // A low wall round the lot, with gates
-  function fence(x0, y0, x1, y1) {
+  // A low wall round the lot, with gates. All of it stands on the lot's own cells
+  function fence(x0, y0, lx1, ly1) {
+    const x1 = lx1 - 1, y1 = ly1 - 1;
     const height = R.pick(LOWER), edges = [];
     for (let i = x0; i < x1; i++) edges.push(["h", i, y0], ["h", i, y1]);
     for (let j = y0; j < y1; j++) edges.push(["v", x0, j], ["v", x1, j]);
@@ -137,10 +138,10 @@ export function makeTown(seed, size = 140) {
 
   function shuffle(list) { for (let i = list.length - 1; i > 0; i--) { const k = R.int(0, i); [list[i], list[k]] = [list[k], list[i]]; } return list; }
 
-  // Round the edge of the map
-  for (let k = 0; k < size; k++) {
-    world.setEdge("h", k, 0, { height: WALL.waist }); world.setEdge("h", k, size, { height: WALL.waist });
-    world.setEdge("v", 0, k, { height: WALL.waist }); world.setEdge("v", size, k, { height: WALL.waist });
+  // Round the edge of the map. The far sides stand on the last row and column of cells, and shut them off
+  const last = size - 1;
+  for (let k = 0; k < last; k++) for (const at of [0, last]) {
+    world.setEdge("h", k, at, { height: WALL.waist }); world.setEdge("v", at, k, { height: WALL.waist });
   }
 
   // Start in the street crossing nearest the middle

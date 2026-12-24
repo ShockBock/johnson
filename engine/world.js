@@ -4,18 +4,22 @@ export const THICK = 0.2;                                  // wall thickness
 export const WALL = { low: 0.5, waist: 1.0, chest: 1.5, full: 2.0 };
 export const SILL = 1.0, WINDOW_TOP = 1.75, LINTEL = 1.85, JAMB = 0.1;
 export const DROP = 0.1, CURB = 0.2;                       // how far roads lie below the sidewalk, and how wide its edge is, as in johnson_prompt_demo.blend
-const HALF = THICK / 2;
+const GAP = 0.1;                                           // between a crate and the sides of its cell
 const HEADROOM = 1.8;                                      // boxes starting above this don't block walking
 export const BODY = 0.24;                                  // half-width kept clear around a character
 
 /**
- * A grid of 1 m cells with walls on the cell edges, as in johnson_wall_demo.blend: a wall is a 1 m segment 0.2 m
- * thick, centred on the grid line. Where walls meet at an angle a 0.2 x 0.2 post fills the crossing, and they stop at it.
+ * A grid of 1 m cells with walls on the cell edges, as in johnson_prompt_demo.blend: a wall is a 1 m segment 0.2 m
+ * thick that stands on one cell only, along the side of it nearest the camera, which looks north-east. So it reaches from its
+ * grid line 0.2 m to the north or east. Where walls meet at an angle a 0.2 x 0.2 post fills that corner of the cell.
  *
- * Edge "v" (i, j) runs north from vertex (i, j); edge "h" (i, j) runs east from it.
+ * Edge "v" (i, j) runs north from vertex (i, j); edge "h" (i, j) runs east from it. Both stand on cell (i, j), so those on
+ * the far sides of the map (i = w or j = h) would have no ground under them.
  */
 export class World {
   boxes = [];
+  props = [];      // boxes {x0..z1} of things that stand about on `taken` cells. Those with a color are drawn as they are
+  doors = [];      // doors that slide: {dir, i, j, open: 0 to 1, ...}, across the two cells from (i, j) on
 
   constructor(w, h) {
     this.w = w; this.h = h;
@@ -24,6 +28,8 @@ export class World {
     this.crate = new Float32Array(w * h);          // height of the box filling a cell, 0 for none
     this.shade = new Uint8Array(w * h).fill(150);  // ground grey
     this.road = new Uint8Array(w * h);             // 1 for cells that lie DROP lower
+    this.solid = new Uint8Array(w * h);            // 1 for rock, as high as a wall. Walls on such a cell are part of it
+    this.taken = new Uint8Array(w * h);            // 1 where a prop leaves no room to walk
   }
 
   at(i, j) { return j * (this.w + 1) + i; }
@@ -41,16 +47,21 @@ export class World {
     return low >= 0 ? low : Infinity;
   }
   edge(dir, i, j) { return i < 0 || j < 0 || i > this.w || j > this.h ? null : (dir === "v" ? this.v : this.hz)[this.at(i, j)]; }
-  /** kind: "wall", "window" or "door". Pass null to clear. */
+  /**
+   * kind: "wall", "window" or "door". Pass null to clear. An opening wider than a cell has for each part `boxes`, what there is of wall
+   * as [from, to, z from, z to], and if it is a doorway `mid`, the point to walk through.
+   */
   setEdge(dir, i, j, wall) { (dir === "v" ? this.v : this.hz)[this.at(i, j)] = wall && { height: WALL.full, kind: "wall", ...wall }; }
 
   /** The wall between two neighbouring cells, if any. */
   between(i, j, di, dj) {
     return di ? this.edge("v", di > 0 ? i + 1 : i, j) : this.edge("h", i, dj > 0 ? j + 1 : j);
   }
+  /** Is there nothing on a cell that fills it? */
+  empty(i, j) { const c = this.cell(i, j); return !this.crate[c] && !this.solid[c] && !this.taken[c]; }
   /** Can a character step from a cell to the next one in one of the four directions? */
   open(i, j, di, dj) {
-    if (!this.inside(i + di, j + dj) || this.crate[this.cell(i + di, j + dj)]) return false;
+    if (!this.inside(i + di, j + dj) || !this.empty(i + di, j + dj)) return false;
     const e = this.between(i, j, di, dj);
     return !e || e.kind === "door";
   }
@@ -67,33 +78,45 @@ export class World {
     for (let j = 0; j <= this.h; j++) for (let i = 0; i <= this.w; i++) {
       for (const dir of ["v", "h"]) {
         const e = this.edge(dir, i, j);
-        if (!e) continue;
-        const base = this.#base(...(dir === "v" ? [[i - 1, j], [i, j]] : [[i, j - 1], [i, j]]));
-        // Stop short of a post at either end
-        const t0 = this.#crossing(i, j) ? HALF : 0, t1 = (dir === "v" ? this.#crossing(i, j + 1) : this.#crossing(i + 1, j)) ? 1 - HALF : 1;
+        if (!e || this.#rock(i, j)) continue;
+        const base = this.floor(i, j);
+        // Start past a post. One at the other end stands on the next cell
+        const t0 = this.#crossing(i, j) ? THICK : 0, t1 = 1, post = dir === "v" ? this.#crossing(i, j + 1) : this.#crossing(i + 1, j);
         const along = dir === "v" ? j : i, line = dir === "v" ? i : j;
-        const n0 = line - HALF, n1 = line + HALF;
+        const n0 = line, n1 = line + THICK;
         const put = (a, b, z0, z1) => out.push(dir === "v"
           ? { x0: n0, x1: n1, y0: along + a, y1: along + b, z0: z0 + base, z1: z1 + base, wall: true, run: "y" }
           : { x0: along + a, x1: along + b, y0: n0, y1: n1, z0: z0 + base, z1: z1 + base, wall: true, run: "x" });
-        if (e.kind === "window") {
+        if (e.boxes) for (const [a, b, z0, z1] of e.boxes) put(Math.max(a, t0), b, z0, z1);
+        else if (e.kind === "window") {
           put(t0, t1, 0, SILL);
           put(t0, 0.2, SILL, WINDOW_TOP);
           put(0.8, t1, SILL, WINDOW_TOP);
           put(t0, t1, WINDOW_TOP, e.height);
         } else if (e.kind === "door") {
           put(t0, JAMB, 0, LINTEL);   // a post makes the jamb by itself
-          put(1 - JAMB, t1, 0, LINTEL);
+          if (!post) put(1 - JAMB, t1, 0, LINTEL);
           put(t0, t1, LINTEL, e.height);
         } else put(t0, t1, 0, e.height);
       }
-      const post = this.#crossing(i, j);
-      const under = post && this.#base([i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]);
-      if (post) out.push({ x0: i - HALF, x1: i + HALF, y0: j - HALF, y1: j + HALF, z0: under, z1: under + post.height, wall: true, post: true, run: post.run });
+      const post = !this.#rock(i, j) && this.#crossing(i, j);
+      const under = this.floor(i, j);
+      if (post) out.push({ x0: i, x1: i + THICK, y0: j, y1: j + THICK, z0: under, z1: under + post.height, wall: true, post: true, run: post.run });
     }
     for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) {
-      const height = this.crate[this.cell(i, j)], z0 = this.#base([i, j]);
-      if (height) out.push({ x0: i + HALF, y0: j + HALF, z0, x1: i + 1 - HALF, y1: j + 1 - HALF, z1: z0 + height, wall: true, crate: true });
+      const height = this.crate[this.cell(i, j)], z0 = this.floor(i, j);
+      if (!height) continue;
+      const corner = this.#crossing(i, j), x0 = i + (corner || this.edge("v", i, j) ? THICK : GAP), y0 = j + (corner || this.edge("h", i, j) ? THICK : GAP);   // up against a wall
+      out.push({ x0, y0, z0, x1: x0 + 1 - 2 * GAP, y1: y0 + 1 - 2 * GAP, z1: z0 + height, wall: true, crate: true });
+    }
+    for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) {   // rock, where there is a way to reach it
+      if (this.#rock(i, j) && [-1, 0, 1].some(a => [-1, 0, 1].some(b => this.inside(i + a, j + b) && !this.#rock(i + a, j + b))))
+        out.push({ x0: i, y0: j, z0: 0, x1: i + 1, y1: j + 1, z1: WALL.full, wall: true, rock: true });
+    }
+    for (const p of this.props) out.push({ wall: true, prop: true, ...p });
+    for (const d of this.doors) {   // shut in the middle of the wall
+      const [x, y, along] = [d.i, d.j, [0.3, 1.7]], [a, b] = [0.06, 0.14];
+      out.push({ ...(d.dir === "v" ? { x0: x + a, x1: x + b, y0: y + along[0], y1: y + along[1], run: "y" } : { x0: x + along[0], x1: x + along[1], y0: y + a, y1: y + b, run: "x" }), z0: 0, z1: LINTEL, wall: true, door: d });
     }
     for (let k = out.length - 1; k >= 0; k--) {   // a doorway by a post has no jamb of its own
       const b = out[k];
@@ -110,8 +133,7 @@ export class World {
     return this;
   }
 
-  // The lowest ground among some cells, for what stands on them
-  #base(...cells) { return cells.some(([i, j]) => this.inside(i, j) && this.road[this.cell(i, j)]) ? -DROP : 0; }
+  #rock(i, j) { return this.inside(i, j) && !!this.solid[this.cell(i, j)]; }
 
   /** The edges of the sidewalks along the roads, as boxes {x0, y0, x1, y1}. Only to be drawn: people step over them. */
   curbs() {
@@ -138,6 +160,7 @@ export class World {
    * The post at a vertex where walls meet at an angle, or null: as tall as the tallest of them.
    * run is the line it belongs to: "x" or "y" when a wall carries straight on through it, "cross" for both, "corner" for neither.
    */
+  post(i, j) { return this.#crossing(i, j); }
   #crossing(i, j) {
     const n = this.edge("v", i, j), s = this.edge("v", i, j - 1), e = this.edge("h", i, j), w = this.edge("h", i - 1, j);
     if (!(n || s) || !(e || w)) return null;
@@ -154,6 +177,7 @@ export class World {
     let ty = sj ? (sj > 0 ? j + 1 - o[1] : o[1] - j) * dy : Infinity;
     for (let t = 0, guard = 0; t <= bestT && guard < 1000; guard++) {
       if (this.inside(i, j)) for (const b of this.lookup[this.cell(i, j)]) {
+        if (b.door?.open > 0.5) continue;
         const hit = rayBox(o, d, b, bestT);
         if (hit) { best = { ...hit, box: b }; bestT = hit.t; }
       }
@@ -167,7 +191,7 @@ export class World {
 
   *#near(x0, y0, x1, y1) {
     for (let j = Math.floor(y0); j <= Math.floor(y1); j++) for (let i = Math.floor(x0); i <= Math.floor(x1); i++)
-      if (this.inside(i, j)) for (const b of this.lookup[this.cell(i, j)]) if (b.z0 < HEADROOM) yield b;
+      if (this.inside(i, j)) for (const b of this.lookup[this.cell(i, j)]) if (b.z0 < HEADROOM && !b.door) yield b;   // doors make way
   }
 
   /** Is there room for a character here? */

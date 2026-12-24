@@ -1,0 +1,606 @@
+{
+ "units": "meters, z up",
+ "textures": {
+  "albedo": "vault_albedo.webp",
+  "normal": "vault_normal.webp",
+  "roughness": "vault_roughness.webp",
+  "metallic": "vault_metallic.webp"
+ },
+ "materials": {
+  "vault": {
+   "alpha": "opaque"
+  },
+  "vault_glass": {
+   "alpha": "blend"
+  },
+  "caves": {
+   "set": "../caves/caves.json"
+  }
+ },
+ "assets": {
+  "vault_floor": {
+   "file": "vault_floor.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ]
+  },
+  "vault_wall_standard": {
+   "file": "vault_wall_standard.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "vault_wall_short": {
+   "file": "vault_wall_short.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.3, 2.0]
+    ]
+   ]
+  },
+  "vault_wall_short_left": {
+   "file": "vault_wall_short_left.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [0.3, -0.3, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "vault_wall_double": {
+   "file": "vault_wall_double.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "vault_wall_grid_left": {
+   "file": "vault_wall_grid_left.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [41],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "vault_wall_grid_right": {
+   "file": "vault_wall_grid_right.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [41],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "vault_wall_junction_box": {
+   "file": "vault_wall_junction_box.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [210],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "vault_wall_technical_panel": {
+   "file": "vault_wall_technical_panel.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [236],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "vault_wall_ventilation": {
+   "file": "vault_wall_ventilation.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [654],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "vault_wall_column": {
+   "file": "vault_wall_column.glb",
+   "cells": [
+    [0, 0],
+    [1, 0]
+   ],
+   "vertices": [20, 170],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ],
+    [
+     [-0.5, -0.25, 0, -0.08, 0.25, 0.22],
+     [-0.5, -0.25, 0.22, -0.24, 0.25, 0.5],
+     [-0.5, -0.25, 0.5, -0.33, 0.25, 1.66],
+     [-0.5, -0.34, 1.66, -0.13, 0.34, 2.0]
+    ]
+   ]
+  },
+  "vault_wall_angle_external": {
+   "file": "vault_wall_angle_external.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [0.3, 0.3, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "vault_wall_angle_internal": {
+   "file": "vault_wall_angle_internal.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [44],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0],
+     [-0.5, 0.3, 0, 0.3, 0.5, 2.0]
+    ]
+   ]
+  },
+  "vault_window_2": {
+   "file": "vault_window_2.glb",
+   "cells": [
+    [0, 0],
+    [0, 1]
+   ],
+   "vertices": [656, 598],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.2, 2.0],
+     [0.3, 0.2, 0, 0.5, 0.5, 1.0],
+     [0.3, 0.2, 1.75, 0.5, 0.5, 2.0]
+    ],
+    [
+     [0.3, -0.2, 0, 0.5, 0.5, 2.0],
+     [0.3, -0.5, 0, 0.5, -0.2, 1.0],
+     [0.3, -0.5, 1.75, 0.5, -0.2, 2.0]
+    ]
+   ],
+   "glass": [
+    [
+     [0.39, 0.2, 1.0, 0.41, 0.5, 1.75]
+    ],
+    [
+     [0.39, -0.5, 1.0, 0.41, -0.2, 1.75]
+    ]
+   ]
+  },
+  "vault_window_3": {
+   "file": "vault_window_3.glb",
+   "cells": [
+    [0, 0],
+    [0, 1],
+    [0, 2]
+   ],
+   "vertices": [656, 156, 598],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.2, 2.0],
+     [0.3, 0.2, 0, 0.5, 0.5, 1.0],
+     [0.3, 0.2, 1.75, 0.5, 0.5, 2.0]
+    ],
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 1.0],
+     [0.3, -0.5, 1.75, 0.5, 0.5, 2.0]
+    ],
+    [
+     [0.3, -0.2, 0, 0.5, 0.5, 2.0],
+     [0.3, -0.5, 0, 0.5, -0.2, 1.0],
+     [0.3, -0.5, 1.75, 0.5, -0.2, 2.0]
+    ]
+   ],
+   "glass": [
+    [
+     [0.39, 0.2, 1.0, 0.41, 0.5, 1.75]
+    ],
+    [
+     [0.39, -0.5, 1.0, 0.41, 0.5, 1.75]
+    ],
+    [
+     [0.39, -0.5, 1.0, 0.41, -0.2, 1.75]
+    ]
+   ]
+  },
+  "vault_window_5": {
+   "file": "vault_window_5.glb",
+   "cells": [
+    [0, 0],
+    [0, 1],
+    [0, 2],
+    [0, 3],
+    [0, 4]
+   ],
+   "vertices": [656, 156, 156, 156, 598],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.2, 2.0],
+     [0.3, 0.2, 0, 0.5, 0.5, 1.0],
+     [0.3, 0.2, 1.75, 0.5, 0.5, 2.0]
+    ],
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 1.0],
+     [0.3, -0.5, 1.75, 0.5, 0.5, 2.0]
+    ],
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 1.0],
+     [0.3, -0.5, 1.75, 0.5, 0.5, 2.0]
+    ],
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 1.0],
+     [0.3, -0.5, 1.75, 0.5, 0.5, 2.0]
+    ],
+    [
+     [0.3, -0.2, 0, 0.5, 0.5, 2.0],
+     [0.3, -0.5, 0, 0.5, -0.2, 1.0],
+     [0.3, -0.5, 1.75, 0.5, -0.2, 2.0]
+    ]
+   ],
+   "glass": [
+    [
+     [0.39, 0.2, 1.0, 0.41, 0.5, 1.75]
+    ],
+    [
+     [0.39, -0.5, 1.0, 0.41, 0.5, 1.75]
+    ],
+    [
+     [0.39, -0.5, 1.0, 0.41, 0.5, 1.75]
+    ],
+    [
+     [0.39, -0.5, 1.0, 0.41, 0.5, 1.75]
+    ],
+    [
+     [0.39, -0.5, 1.0, 0.41, -0.2, 1.75]
+    ]
+   ]
+  },
+  "vault_wall_door_sluice": {
+   "file": "vault_wall_door_sluice.glb",
+   "cells": [
+    [0, 0],
+    [0, 1]
+   ],
+   "vertices": [394, 394],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, -0.2, 2.0],
+     [0.3, -0.2, 1.85, 0.5, 0.5, 2.0]
+    ],
+    [
+     [0.3, 0.2, 0, 0.5, 0.5, 2.0],
+     [0.3, -0.5, 1.85, 0.5, 0.2, 2.0]
+    ]
+   ]
+  },
+  "vault_wall_door_lifting": {
+   "file": "vault_wall_door_lifting.glb",
+   "cells": [
+    [0, 0],
+    [0, 1]
+   ],
+   "vertices": [450, 450],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, -0.2, 2.0],
+     [0.3, -0.2, 1.85, 0.5, 0.5, 2.0]
+    ],
+    [
+     [0.3, 0.2, 0, 0.5, 0.5, 2.0],
+     [0.3, -0.5, 1.85, 0.5, 0.2, 2.0]
+    ]
+   ]
+  },
+  "vault_door_leaf_1_1": {
+   "file": "vault_door_leaf_1_1.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [240],
+   "collision": [
+    [
+     [0.44, -0.22, 0, 0.48, 0.5, 1.87]
+    ]
+   ],
+   "door": {
+    "in": "vault_wall_door_sluice",
+    "cell": 0,
+    "opens": [0, -0.72, 0]
+   }
+  },
+  "vault_door_leaf_1_2": {
+   "file": "vault_door_leaf_1_2.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [240],
+   "collision": [
+    [
+     [0.32, -0.22, 0, 0.36, 0.5, 1.87]
+    ]
+   ],
+   "door": {
+    "in": "vault_wall_door_sluice",
+    "cell": 0,
+    "opens": [0, -0.72, 0]
+   }
+  },
+  "vault_door_leaf_2_1": {
+   "file": "vault_door_leaf_2_1.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [240],
+   "collision": [
+    [
+     [0.44, -0.5, 0, 0.48, 0.22, 1.87]
+    ]
+   ],
+   "door": {
+    "in": "vault_wall_door_sluice",
+    "cell": 1,
+    "opens": [0, 0.72, 0]
+   }
+  },
+  "vault_door_leaf_2_2": {
+   "file": "vault_door_leaf_2_2.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [240],
+   "collision": [
+    [
+     [0.32, -0.5, 0, 0.36, 0.22, 1.87]
+    ]
+   ],
+   "door": {
+    "in": "vault_wall_door_sluice",
+    "cell": 1,
+    "opens": [0, 0.72, 0]
+   }
+  },
+  "vault_door_leaf_armored": {
+   "file": "vault_door_leaf_armored.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [752],
+   "collision": [
+    [
+     [0.37, -0.22, 0, 0.43, 1.22, 1.87]
+    ]
+   ],
+   "door": {
+    "in": "vault_wall_door_sluice",
+    "cell": 0,
+    "opens": [0, -1.42, 0]
+   }
+  },
+  "vault_door_lifting": {
+   "file": "vault_door_lifting.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [764],
+   "collision": [
+    [
+     [0.354, -0.22, 0, 0.446, 1.22, 1.87]
+    ]
+   ],
+   "door": {
+    "in": "vault_wall_door_lifting",
+    "cell": 0,
+    "opens": [0, 0, 1.85]
+   }
+  },
+  "vault_button": {
+   "file": "vault_button.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [162],
+   "collision": [
+    [
+     [-0.03, -0.03, 0, 0.03, 0.03, 0.88],
+     [-0.055, -0.1, 0.88, 0.085, 0.1, 1.16]
+    ]
+   ]
+  },
+  "vault_wall_standard_rock": {
+   "file": "vault_wall_standard_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [32],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "vault_wall_short_rock": {
+   "file": "vault_wall_short_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [32],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.3, 0.5, 2.0],
+     [0.3, -0.5, 0, 0.5, 0.3, 2.0]
+    ]
+   ]
+  },
+  "vault_wall_short_left_rock": {
+   "file": "vault_wall_short_left_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [32],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.3, 0.5, 2.0],
+     [0.3, -0.3, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "vault_wall_double_rock": {
+   "file": "vault_wall_double_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [32],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "vault_wall_grid_left_rock": {
+   "file": "vault_wall_grid_left_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [53],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "vault_wall_grid_right_rock": {
+   "file": "vault_wall_grid_right_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [53],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "vault_wall_junction_box_rock": {
+   "file": "vault_wall_junction_box_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [222],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "vault_wall_technical_panel_rock": {
+   "file": "vault_wall_technical_panel_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [240],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "vault_wall_ventilation_rock": {
+   "file": "vault_wall_ventilation_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [666],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "vault_wall_column_rock": {
+   "file": "vault_wall_column_rock.glb",
+   "cells": [
+    [0, 0],
+    [1, 0]
+   ],
+   "vertices": [32, 170],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ],
+    [
+     [-0.5, -0.25, 0, -0.08, 0.25, 0.22],
+     [-0.5, -0.25, 0.22, -0.24, 0.25, 0.5],
+     [-0.5, -0.25, 0.5, -0.33, 0.25, 1.66],
+     [-0.5, -0.34, 1.66, -0.13, 0.34, 2.0]
+    ]
+   ]
+  },
+  "vault_wall_angle_external_rock": {
+   "file": "vault_wall_angle_external_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [40],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "vault_wall_angle_internal_rock": {
+   "file": "vault_wall_angle_internal_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [48],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  }
+ }
+}

@@ -1,0 +1,64 @@
+{
+ "units": "meters, z up",
+ "textures": {
+  "albedo": "caves_albedo.webp",
+  "normal": "caves_normal.webp",
+  "roughness": "caves_roughness.webp",
+  "metallic": "caves_metallic.webp"
+ },
+ "materials": {
+  "caves": {
+   "alpha": "opaque"
+  }
+ },
+ "assets": {
+  "caves_solid": {
+   "file": "caves_solid.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [24],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "caves_solid_2": {
+   "file": "caves_solid_2.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [24],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "caves_solid_3": {
+   "file": "caves_solid_3.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [24],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "caves_solid_4": {
+   "file": "caves_solid_4.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [24],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  }
+ }
+}

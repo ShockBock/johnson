@@ -1,7 +1,7 @@
 /** The kinds of change, in the order they are shown. */
 export const KINDS = ["UI", "Gameplay", "Graphics", "Sound effects", "Other"];
 
-const FO2 = "Black Isle Studios, 1998", CE = "Batalov, 2022", GOATBOY = "GoatBoy, 2026", BLENDER = "Blender Foundation, 2026";
+const FO2 = "Black Isle Studios, 1998", CE = "Batalov, 2022", GOATBOY = "GoatBoy, 2026", BLENDER = "Blender Foundation, 2026", VAN_BUREN = "Abdurakhman, no date";
 
 /**
  * What changed in each commit, newest first: {commit, date, title, and a list for each kind}. A change is its text, or [text, citation]
@@ -10,7 +10,24 @@ const FO2 = "Black Isle Studios, 1998", CE = "Batalov, 2022", GOATBOY = "GoatBoy
  */
 export const CHANGES = [
   {
-    commit: null, date: "2026-12-23", title: "Classic animations, messy deaths, roads, ammo and looting",
+    commit: null, date: "2026-12-24", title: "Vaults, and walls on single tiles",
+    UI: ["New location in the options: urban or vault"],
+    Gameplay: [
+      ["Vaults of one level, made anew each time by the rules of the classic ones", FO2],
+      "Vault dwellers and vault security, none of them hostile",
+      "Vault doors that open for whoever goes through"
+    ],
+    "Sound effects": [["Vault, armored and elevator doors opening and closing", FO2]],
+    Graphics: [
+      ["Textured cave tiles", FO2],
+      ["Textured vault walls, doors, windows and floor", `${VAN_BUREN}; ${FO2}`],
+      "Lamplight underground, the same at any hour",
+      "Each wall stands on one tile, along the side nearest the camera"
+    ],
+    Other: ["Collision meshes for the vault and cave tiles"]
+  },
+  {
+    commit: "607310f", date: "2026-12-23", title: "Classic animations, messy deaths, roads, ammo and looting",
     UI: [
       "Change log on the title page",
       "Categories in the inventory",

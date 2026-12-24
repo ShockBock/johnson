@@ -3,7 +3,7 @@ import { Camera } from "../engine/camera.js";
 import { Input } from "../engine/input.js";
 import { DROP } from "../engine/world.js";
 import { Particles } from "../engine/particles.js";
-import { mad, lerp, dist2d, clamp } from "../engine/math.js";
+import { mad, lerp, dist2d, clamp, smooth } from "../engine/math.js";
 import { Character, STAND, CROUCH, PRONE, pathLength, cutPath } from "./character.js";
 import { Combat } from "./combat.js";
 import { Battle, RELOAD_AP } from "./battle.js";
@@ -12,8 +12,11 @@ import { Bag } from "./bag.js";
 import { apCost, canAim, chanceColor, isMelee, Sheet, SKILL } from "./rules.js";
 import { person, startingBag, PLAYER_COLORS } from "./people.js";
 import { makeTown } from "./town.js";
+import { makeVault } from "./vault.js";
+import { slideDoors } from "./doors.js";
+import { loadTiles } from "../engine/tiles.js";
 import { Hud } from "./hud.js";
-import { sunAt, START, HOUR, hourOf } from "./sun.js";
+import { sunAt, LAMPS, START, HOUR, hourOf } from "./sun.js";
 import { titleScreen, settingsScreen, changesScreen, folderScreen, exitGame } from "./title.js";
 import { fallout2Status } from "./fallout2.js";
 import { Sounds } from "./sounds.js";
@@ -42,6 +45,8 @@ class Game {
   time = 0;                // seconds the page has run
   clock = START;           // date and time in the game, in milliseconds (see sun.js)
   fallout2 = { linked: false, path: null, problem: null };
+  tiles = null;            // see #loadTiles
+  #loading = null;
   #plan = null;            // the walk under the cursor
   #seen = new Set(); #look = 0; #fidget = 2;
 
@@ -52,7 +57,9 @@ class Game {
     this.battle = new Battle(this);
     this.sounds = new Sounds(this);
     this.player = new Character(0, 0, -Math.PI / 3, PLAYER_COLORS, { side: "player" });
-    this.newTown(Number(new URLSearchParams(location.search).get("seed")) || undefined);
+    const query = new URLSearchParams(location.search), seed = k => Number(query.get(k)) || undefined;
+    this.settle("urban", seed("seed"));
+    if (query.has("vault")) this.#loadTiles().then(() => { this.settle("vault", seed("vault")); if (this.state === "play") this.arrive(); }, e => console.error(e));
     this.hud = new Hud(this);
     this.ui = document.getElementById("ui");
     this.#controls();
@@ -82,7 +89,7 @@ class Game {
   #show(screen) { this.screen = screen; this.ui.replaceChildren(...[this.state === "play" && this.hud.root, this.state === "play" && this.hud.tip, screen?.root].filter(Boolean)); }
 
   toTitle(first = false) {
-    if (!first && this.state === "play") this.newTown();
+    if (!first && this.state === "play") this.settle("urban");
     this.state = "title";
     this.beyondTitle = false;
     const show = () => this.#show(titleScreen({ status: this.fallout2, newGame: () => this.create(), link: () => this.linkFolder(() => this.toTitle()), settings: () => this.settings(), changes: () => this.changes(), exit: exitGame }));
@@ -122,7 +129,7 @@ class Game {
 
   /** Start playing with a character. */
   begin(sheet) {
-    const p = this.player = new Character(...this.town.spawn, -Math.PI / 3, PLAYER_COLORS, { side: "player", sheet, bag: startingBag() });
+    const p = this.player = new Character(...this.place.spawn, -Math.PI / 3, PLAYER_COLORS, { side: "player", sheet, bag: startingBag() });
     this.sounds.prepare(p.weapon);
     this.state = "play";
     this.uses = {};
@@ -134,18 +141,30 @@ class Game {
     this.log(p.name === "None" ? "Welcome." : "Welcome, " + p.name + ".");
   }
 
-  /** On to another town with the same character. */
-  travel() {
+  /** On to another place with the same character: "urban" or "vault". */
+  async travel(kind) {
     if (this.battle.active) return this.log("You can't leave during combat.");
-    this.newTown();
+    if (kind === "vault" && !this.tiles) {
+      this.log("You look for a vault.");
+      const { place, player } = this;
+      try { await this.#loadTiles(); } catch (e) { console.error(e); return this.log("You can't find one."); }
+      if (this.place !== place || this.player !== player || this.state !== "play" || this.player.dead || this.battle.active) return;   // things have moved on
+    }
+    this.settle(kind);
     this.arrive();
-    this.log("You reach another town.");
+    this.log(kind === "vault" ? "The vault door closes behind you." : "You reach another town.");
+  }
+
+  /** The textured tiles, loaded when first needed. */
+  #loadTiles() {
+    return this.#loading ??= loadTiles(this.renderer, ["caves/caves.json", "vault/vault.json"].map(f => new URL("../assets/" + f, import.meta.url).href))
+      .then(tiles => { this.tiles = tiles; }, e => { this.#loading = null; throw e; });
   }
 
   arrive() {
     this.everyone[0] = this.player;
-    Object.assign(this.player, { pos: [...this.town.spawn, this.world.floor(...this.town.spawn)], path: [], push: [0, 0], action: null, throwing: null, strike: null, sneaking: false });
-    this.camera.focus = [...this.town.spawn, 0];
+    Object.assign(this.player, { pos: [...this.place.spawn, this.world.floor(...this.place.spawn)], path: [], push: [0, 0], action: null, throwing: null, strike: null, sneaking: false });
+    this.camera.focus = [...this.place.spawn, 0];
     this.offset = [0, 0, 0];
     this.order = this.marker = this.looting = this.stooping = null;
     this.player.anim.gesture = null;
@@ -175,17 +194,23 @@ class Game {
 
   /* ---- the world ---- */
 
-  newTown(seed = 1 + Math.floor(Math.random() * 99999)) {
+  /** Make a place, "urban" or "vault", and put the people in it. A vault needs the tiles to be loaded. */
+  settle(kind, seed = 1 + Math.floor(Math.random() * 99999)) {
     this.seed = seed;
-    const town = this.town = makeTown(seed);
-    this.world = town.world;
+    const vault = kind === "vault", place = this.place = vault ? makeVault(seed) : makeTown(seed);
+    this.world = place.world;
+    this.underground = vault;
+    if (vault) this.sounds.prepareDoors();
     const batch = new Batch();
-    for (const b of this.world.boxes) {
+    if (vault) {
+      for (const t of place.tiles) this.tiles.add(batch, t.name, t.x, t.y, 0, t.turns, t.kind, t.tint);
+      for (const b of this.world.props) if (b.color) batch.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, b.color, b.glow ? KIND.glow : KIND.solid);
+    } else for (const b of this.world.boxes) {
       const v = b.crate ? 0.75 : 0.9;
       batch.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, [v, v, v], wallKind(b));
     }
     for (const c of this.world.curbs()) batch.box(c.x0, c.y0, -DROP, c.x1, c.y1, 0.003, [0.8, 0.8, 0.8]);
-    this.renderer.setWorld(batch, this.world, DROP);
+    this.renderer.setWorld(batch, this.world, DROP, vault);
     this.particles = new Particles();
     this.particles.floor = (x, y) => this.world.floor(x, y);
     this.particles.strike = (p, step) => this.combat.strike(p, step);
@@ -193,11 +218,11 @@ class Game {
     this.drops = [];
     this.combat = new Combat(this);
     this.battle.active = false; this.battle.order = [];
-    this.everyone = [this.player, ...town.people.map(d => { const { colors, ...rest } = person(d.kind); return new Character(d.x, d.y, d.yaw, colors, rest); })];
+    this.everyone = [this.player, ...place.people.map(d => { const { colors, ...rest } = person(d.kind); return new Character(d.x, d.y, d.yaw, colors, rest); })];
     for (const c of this.everyone) c.pos[2] = this.world.floor(c.pos[0], c.pos[1]);
-    this.camera.focus = [...town.spawn, 0];
+    this.camera.focus = [...place.spawn, 0];
     this.order = this.marker = this.target = null;
-    history.replaceState(null, "", "?seed=" + seed);
+    history.replaceState(null, "", (vault ? "?vault=" : "?seed=") + seed);
   }
 
   /** Combat began or ended: bystanders duck or get up. */
@@ -527,6 +552,7 @@ class Game {
         battle.update(sim);
         for (const c of this.everyone) c.update(sim, this.world, !!battle.current);
         this.#keepApart();
+        slideDoors(this.world.doors, this.everyone, sim, (name, pos) => this.sounds.door(name, pos));
         combat.update(sim);
         this.#lootNow();
         this.#stoop(sim);
@@ -559,7 +585,7 @@ class Game {
 
   // Behind the title the camera wanders over the town
   #drift(dt) {
-    const t = this.time * 0.05, [x, y] = this.town.spawn, ease = 1 - Math.exp(-dt);
+    const t = this.time * 0.05, [x, y] = this.place.spawn, ease = 1 - Math.exp(-dt);
     this.camera.focus = [lerp(this.camera.focus[0], x + Math.sin(t) * 14, ease), lerp(this.camera.focus[1], y + Math.sin(t * 1.6) * 9, ease), 0];
     for (const c of this.everyone) if (c !== this.player) c.update(dt, this.world);
   }
@@ -603,6 +629,17 @@ class Game {
     }
   }
 
+  #drawDoors(batch) {
+    for (const d of this.world.doors) {
+      const x = d.i + 0.5, y = d.j + (d.dir === "v" ? 1.5 : 0.5), open = smooth(d.open);
+      batch.next();
+      for (const name of d.leaves) {
+        const { cell, opens: [, along, up] } = this.tiles.assets[name].door, k = cell + along * open;
+        this.tiles.add(batch, name, d.dir === "v" ? x : x + k, d.dir === "v" ? y - k : y, up * open, d.dir === "v" ? 2 : 3, d.dir === "v" ? KIND.wallY : KIND.wallX, undefined, up ? 1 - 0.98 * open : 1);
+      }
+    }
+  }
+
   // Characters who end up overlapping, after a blast say, ease apart
   #keepApart() {
     const list = this.everyone;
@@ -637,6 +674,7 @@ class Game {
       if (w) drawWeapon(batch, w.model, [d.pos[0], d.pos[1], d.pos[2] + 0.05], [0.8, 0.6, 0], [0, 0, 1], [0.6, -0.8, 0]);
       else batch.box(d.pos[0] - 0.1, d.pos[1] - 0.1, d.pos[2], d.pos[0] + 0.1, d.pos[1] + 0.1, d.pos[2] + 0.12, [0.5, 0.45, 0.35]);
     }
+    if (this.world.doors.length) this.#drawDoors(batch);
     combat.draw(batch);
     this.particles.draw(batch, r.mist);
     if (playing) this.#overlays(batch);
@@ -645,7 +683,7 @@ class Game {
     const focus = camera.focus, s = combat.shake ** 2 * 0.22;
     camera.focus = [focus[0] + Math.sin(this.time * 71) * s, focus[1] + Math.sin(this.time * 93) * s, 0];
     r.render(camera, {
-      egg: playing ? [...player.pos, 1.75] : null, grid: this.grid && playing, time: this.time, sun: sunAt(hourOf(this.clock)),
+      egg: playing ? [...player.pos, 1.75] : null, grid: this.grid && playing, time: this.time, sun: this.underground ? LAMPS : sunAt(hourOf(this.clock)),
       flashes: combat.flashes.map(f => [...f.pos, f.power * (1 - f.age / f.life)])
     });
     camera.focus = focus;
