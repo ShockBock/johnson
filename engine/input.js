@@ -1,3 +1,5 @@
+const MAC = /^Mac/.test(globalThis.navigator?.platform ?? "");
+
 /** Mouse and keyboard state. Clicks and key presses arrive through the callbacks in `on`. */
 export class Input {
   x = 0; y = 0;
@@ -19,16 +21,17 @@ export class Input {
     canvas.addEventListener("mousedown", e => {
       e.preventDefault();
       track(e);
-      this.buttons.add(e.button);
-      if (e.button === 0) {
+      const button = MAC && e.ctrlKey && e.button === 0 ? 2 : e.button;   // Ctrl+click is a Mac's right click
+      this.buttons.add(button);
+      if (button === 0) {
         const l = this.#last, now = performance.now();
         const double = now - l.t < doubleMs && Math.hypot(e.clientX - l.x, e.clientY - l.y) < 14;
         this.#last = { t: double ? -1e9 : now, x: e.clientX, y: e.clientY };
         this.on.click?.(e.clientX, e.clientY, double);
       }
-      if (e.button === 2) this.on.right?.();
+      if (button === 2) this.on.right?.();
     });
-    window.addEventListener("mouseup", e => this.buttons.delete(e.button));
+    window.addEventListener("mouseup", e => { this.buttons.delete(e.button); if (MAC && e.button === 0) this.buttons.delete(2); });
     canvas.addEventListener("contextmenu", e => e.preventDefault());
     canvas.addEventListener("wheel", e => {
       e.preventDefault();

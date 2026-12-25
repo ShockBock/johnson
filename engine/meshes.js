@@ -37,12 +37,6 @@ function sphere() {
   }));
 }
 
-function ring(inner) {
-  const faces = [], n = 36, at = (i, r) => [Math.cos(i / n * Math.PI * 2) * r, Math.sin(i / n * Math.PI * 2) * r, 0];
-  for (let i = 0; i < n; i++) faces.push([at(i, 0.5), at(i + 1, 0.5), at(i + 1, inner), at(i, inner)]);
-  return build(faces);
-}
-
 /** Two opposite quarters of a disc: the crash-test target mark, as geometry. */
 function quarters() {
   const faces = [];
@@ -62,7 +56,5 @@ export const MESHES = {
   limb: prism(8, 0.39),    // tapers towards z = 1
   tube: prism(8, 0.5),
   sphere: sphere(),        // centred, diameter 1
-  ring: ring(0.4),
-  hoop: ring(0.488),
   quarters: quarters()
 };

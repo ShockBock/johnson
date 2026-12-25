@@ -1,0 +1,842 @@
+{
+ "units": "meters, z up",
+ "textures": {
+  "albedo": "goth_conc_albedo.webp",
+  "normal": "goth_conc_normal.webp",
+  "roughness": "goth_conc_roughness.webp",
+  "metallic": "goth_conc_metallic.webp"
+ },
+ "materials": {
+  "goth_conc": {
+   "alpha": "opaque"
+  }
+ },
+ "assets": {
+  "goth_conc_wall_panel": {
+   "file": "goth_conc_wall_panel.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [128],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec003", "nec008", "nec011", "nec013", "nec015"]
+  },
+  "goth_conc_wall_panel_2": {
+   "file": "goth_conc_wall_panel_2.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [128],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec009", "nec014", "nec017", "nec018", "nec041"]
+  },
+  "goth_conc_wall_panel_rust": {
+   "file": "goth_conc_wall_panel_rust.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [94],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec042", "nec046"]
+  },
+  "goth_conc_wall_timber": {
+   "file": "goth_conc_wall_timber.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [304],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec010"]
+  },
+  "goth_conc_wall_speaker": {
+   "file": "goth_conc_wall_speaker.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [897],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec006", "nec019"]
+  },
+  "goth_conc_wall_window_amber": {
+   "file": "goth_conc_wall_window_amber.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [106],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec004", "nec016"]
+  },
+  "goth_conc_wall_window_frosted": {
+   "file": "goth_conc_wall_window_frosted.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [106],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec028", "nec037", "nec125", "nec126"]
+  },
+  "goth_conc_wall_window_red": {
+   "file": "goth_conc_wall_window_red.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [106],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec027", "nec038"]
+  },
+  "goth_conc_wall_grille": {
+   "file": "goth_conc_wall_grille.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [94],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec026", "nec034"]
+  },
+  "goth_conc_wall_slit": {
+   "file": "goth_conc_wall_slit.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [249],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec029", "nec127", "nec128"]
+  },
+  "goth_conc_wall_window_broken": {
+   "file": "goth_conc_wall_window_broken.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [262],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 1.0],
+     [0.3, -0.5, 1.0, 0.5, -0.3, 1.75],
+     [0.3, 0.3, 1.0, 0.5, 0.5, 1.75],
+     [0.3, -0.5, 1.75, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec144", "nec145", "nec146", "nec147", "nec148", "nec149", "nec150", "nec151"]
+  },
+  "goth_conc_wall_plain": {
+   "file": "goth_conc_wall_plain.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [64],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec021", "nec025", "nec030", "nec031", "nec032", "nec035", "nec036"]
+  },
+  "goth_conc_wall_plain_2": {
+   "file": "goth_conc_wall_plain_2.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [64],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec115", "nec116"]
+  },
+  "goth_conc_wall_cracked": {
+   "file": "goth_conc_wall_cracked.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [64],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec024"]
+  },
+  "goth_conc_wall_blocks": {
+   "file": "goth_conc_wall_blocks.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [56],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec002", "necrn02", "necrn10"]
+  },
+  "goth_conc_wall_curve": {
+   "file": "goth_conc_wall_curve.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [490],
+   "collision": [
+    [
+     [0.273, -0.5, 0, 0.5, -0.241, 2.0],
+     [0.193, -0.293, 0, 0.466, -0.0, 2.0],
+     [0.066, -0.1, 0, 0.366, 0.207, 2.0],
+     [-0.1, 0.066, 0, 0.207, 0.366, 2.0],
+     [-0.293, 0.193, 0, 0.0, 0.466, 2.0],
+     [-0.5, 0.273, 0, -0.241, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec033", "nec039", "nec141", "nec142", "nec143"]
+  },
+  "goth_conc_wall_curve_in": {
+   "file": "goth_conc_wall_curve_in.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [204],
+   "collision": [
+    [
+     [0.273, -0.5, 0, 0.5, -0.241, 2.0],
+     [0.193, -0.293, 0, 0.466, -0.0, 2.0],
+     [0.066, -0.1, 0, 0.366, 0.207, 2.0],
+     [-0.1, 0.066, 0, 0.207, 0.366, 2.0],
+     [-0.293, 0.193, 0, 0.0, 0.466, 2.0],
+     [-0.5, 0.273, 0, -0.241, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec022", "nec023"]
+  },
+  "goth_conc_wall_doorway": {
+   "file": "goth_conc_wall_doorway.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [176],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, -0.4, 1.85],
+     [0.3, 0.4, 0, 0.5, 0.5, 1.85],
+     [0.3, -0.5, 1.85, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec168", "nec169", "nec170", "nec171"]
+  },
+  "goth_conc_wall_broken_left": {
+   "file": "goth_conc_wall_broken_left.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [865],
+   "collision": [
+    [
+     [0.3, -0.12, 0, 0.5, 0.5, 2.0],
+     [0.3, -0.3, 0, 0.5, -0.12, 0.9]
+    ]
+   ],
+   "nec": ["nec129", "nec132"]
+  },
+  "goth_conc_wall_broken_right": {
+   "file": "goth_conc_wall_broken_right.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [863],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.12, 2.0],
+     [0.3, 0.12, 0, 0.5, 0.3, 0.9]
+    ]
+   ],
+   "nec": ["nec130", "nec131"]
+  },
+  "goth_conc_gate": {
+   "file": "goth_conc_gate.glb",
+   "cells": [
+    [0, 0],
+    [0, 1],
+    [0, 2],
+    [0, 3]
+   ],
+   "vertices": [879, 202, 202, 879],
+   "collision": [
+    [
+     [0.19, -0.33, 0, 0.61, 0.33, 1.8],
+     [0.21, -0.35, 1.8, 0.59, 0.5, 2.08]
+    ],
+    [
+     [0.21, -0.5, 1.8, 0.59, 0.5, 2.0]
+    ],
+    [
+     [0.21, -0.5, 1.8, 0.59, 0.5, 2.0]
+    ],
+    [
+     [0.19, -0.33, 0, 0.61, 0.33, 1.8],
+     [0.21, -0.5, 1.8, 0.59, 0.35, 2.08]
+    ]
+   ],
+   "nec": ["nec164", "nec165"]
+  },
+  "goth_conc_inner_wall": {
+   "file": "goth_conc_inner_wall.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [44],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec094", "nec096", "nec098", "nec100", "nec102", "nec106"]
+  },
+  "goth_conc_inner_wall_2": {
+   "file": "goth_conc_inner_wall_2.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [44],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec095", "nec097", "nec099", "nec103", "nec109"]
+  },
+  "goth_conc_inner_paper": {
+   "file": "goth_conc_inner_paper.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [44],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec117", "nec119", "nec120", "nec122"]
+  },
+  "goth_conc_inner_paper_2": {
+   "file": "goth_conc_inner_paper_2.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [44],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": []
+  },
+  "goth_conc_inner_paper_3": {
+   "file": "goth_conc_inner_paper_3.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [44],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": []
+  },
+  "goth_conc_inner_paper_4": {
+   "file": "goth_conc_inner_paper_4.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [44],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": []
+  },
+  "goth_conc_inner_paper_5": {
+   "file": "goth_conc_inner_paper_5.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [44],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": []
+  },
+  "goth_conc_inner_paper_window": {
+   "file": "goth_conc_inner_paper_window.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [100],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 1.0],
+     [0.3, -0.5, 1.0, 0.5, -0.3, 1.75],
+     [0.3, 0.3, 1.0, 0.5, 0.5, 1.75],
+     [0.3, -0.5, 1.75, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": []
+  },
+  "goth_conc_inner_paper_doorway": {
+   "file": "goth_conc_inner_paper_doorway.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [64],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, -0.4, 1.85],
+     [0.3, 0.4, 0, 0.5, 0.5, 1.85],
+     [0.3, -0.5, 1.85, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": []
+  },
+  "goth_conc_inner_lath": {
+   "file": "goth_conc_inner_lath.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [44],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec074", "nec076", "nec079", "nec083", "nec086"]
+  },
+  "goth_conc_inner_lath_2": {
+   "file": "goth_conc_inner_lath_2.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [44],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec077", "nec078", "nec089"]
+  },
+  "goth_conc_inner_lath_3": {
+   "file": "goth_conc_inner_lath_3.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [44],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec075"]
+  },
+  "goth_conc_inner_lath_4": {
+   "file": "goth_conc_inner_lath_4.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [44],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec080", "nec081", "nec082"]
+  },
+  "goth_conc_inner_window": {
+   "file": "goth_conc_inner_window.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [100],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 1.0],
+     [0.3, -0.5, 1.0, 0.5, -0.3, 1.75],
+     [0.3, 0.3, 1.0, 0.5, 0.5, 1.75],
+     [0.3, -0.5, 1.75, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec092", "nec093", "nec104", "nec105"]
+  },
+  "goth_conc_inner_window_lath": {
+   "file": "goth_conc_inner_window_lath.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [100],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 1.0],
+     [0.3, -0.5, 1.0, 0.5, -0.3, 1.75],
+     [0.3, 0.3, 1.0, 0.5, 0.5, 1.75],
+     [0.3, -0.5, 1.75, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec072", "nec073", "nec084", "nec085"]
+  },
+  "goth_conc_inner_doorway": {
+   "file": "goth_conc_inner_doorway.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [64],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, -0.4, 1.85],
+     [0.3, 0.4, 0, 0.5, 0.5, 1.85],
+     [0.3, -0.5, 1.85, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec090", "nec091", "nec107", "nec108"]
+  },
+  "goth_conc_inner_doorway_lath": {
+   "file": "goth_conc_inner_doorway_lath.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [88],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, -0.4, 1.85],
+     [0.3, 0.4, 0, 0.5, 0.5, 1.85],
+     [0.3, -0.5, 1.85, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec070", "nec071", "nec087", "nec088"]
+  },
+  "goth_conc_inner_short": {
+   "file": "goth_conc_inner_short.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [44],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.3, 2.0]
+    ]
+   ],
+   "nec": ["nec121", "nec123"]
+  },
+  "goth_conc_inner_short_left": {
+   "file": "goth_conc_inner_short_left.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [44],
+   "collision": [
+    [
+     [0.3, -0.3, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec124"]
+  },
+  "goth_conc_inner_corner": {
+   "file": "goth_conc_inner_corner.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [72],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0],
+     [-0.5, 0.3, 0, 0.3, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec101", "nec118"]
+  },
+  "goth_conc_inner_broken_left": {
+   "file": "goth_conc_inner_broken_left.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [756],
+   "collision": [
+    [
+     [0.3, -0.12, 0, 0.5, 0.5, 2.0],
+     [0.3, -0.3, 0, 0.5, -0.12, 0.9]
+    ]
+   ],
+   "nec": ["nec137", "nec140"]
+  },
+  "goth_conc_inner_broken_right": {
+   "file": "goth_conc_inner_broken_right.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [775],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.12, 2.0],
+     [0.3, 0.12, 0, 0.5, 0.3, 0.9]
+    ]
+   ],
+   "nec": ["nec138", "nec139"]
+  },
+  "goth_conc_post": {
+   "file": "goth_conc_post.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [0.3, 0.3, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec110", "nec112", "nec113", "nec114"]
+  },
+  "goth_conc_post_cable": {
+   "file": "goth_conc_post_cable.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [499],
+   "collision": [
+    [
+     [0.3, 0.3, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec111"]
+  },
+  "goth_conc_post_plaster": {
+   "file": "goth_conc_post_plaster.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [0.3, 0.3, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": ["nec202", "nec203", "nec204", "nec205"]
+  },
+  "goth_conc_corner": {
+   "file": "goth_conc_corner.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [104],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0],
+     [-0.5, 0.3, 0, 0.3, 0.5, 2.0]
+    ]
+   ],
+   "nec": []
+  },
+  "goth_conc_corner_scarab": {
+   "file": "goth_conc_corner_scarab.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [954],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.3, 2.0],
+     [-0.5, 0.3, 0, 0.3, 0.5, 2.0],
+     [0.3, 0.3, 0, 0.63, 0.63, 2.0]
+    ]
+   ],
+   "nec": ["nec001", "nec012", "nec020"]
+  },
+  "goth_conc_corner_projector": {
+   "file": "goth_conc_corner_projector.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [936],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.3, 2.0],
+     [-0.5, 0.3, 0, 0.3, 0.5, 2.0],
+     [0.3, 0.3, 0, 0.64, 0.64, 2.0]
+    ]
+   ],
+   "nec": ["nec040", "nec043", "nec044"]
+  },
+  "goth_conc_corner_skyline": {
+   "file": "goth_conc_corner_skyline.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [956],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.3, 2.0],
+     [-0.5, 0.3, 0, 0.3, 0.5, 2.0],
+     [0.3, 0.3, 0, 0.64, 0.64, 2.0]
+    ]
+   ],
+   "nec": ["necrn05", "necrn06", "necrn07", "necrn08"]
+  },
+  "goth_conc_corner_boiler": {
+   "file": "goth_conc_corner_boiler.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [980],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.3, 2.0],
+     [-0.5, 0.3, 0, 0.3, 0.5, 2.0],
+     [0.3, 0.3, 0, 0.72, 0.72, 2.0]
+    ]
+   ],
+   "nec": ["necrn09", "necrn11", "necrn12"]
+  },
+  "goth_conc_corner_ringed": {
+   "file": "goth_conc_corner_ringed.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [920],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.3, 2.0],
+     [-0.5, 0.3, 0, 0.3, 0.5, 2.0],
+     [0.3, 0.3, 0, 0.61, 0.61, 2.0]
+    ]
+   ],
+   "nec": ["necrn13", "necrn14", "necrn15", "necrn16"]
+  },
+  "goth_conc_corner_clustered": {
+   "file": "goth_conc_corner_clustered.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [986],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.3, 2.0],
+     [-0.5, 0.3, 0, 0.3, 0.5, 2.0],
+     [0.3, 0.3, 0, 0.56, 0.56, 2.0]
+    ]
+   ],
+   "nec": ["necrn17", "necrn18", "necrn19", "necrn20"]
+  },
+  "goth_conc_corner_pier": {
+   "file": "goth_conc_corner_pier.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [948],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.12, 2.0],
+     [-0.5, 0.3, 0, 0.12, 0.5, 2.0],
+     [0.12, 0.12, 0, 0.59, 0.59, 2.0]
+    ]
+   ],
+   "nec": ["nec166", "nec167"]
+  },
+  "goth_conc_corner_herald": {
+   "file": "goth_conc_corner_herald.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [956],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.3, 2.0],
+     [-0.5, 0.3, 0, 0.3, 0.5, 2.0],
+     [0.3, 0.3, 0, 0.65, 0.65, 2.0]
+    ]
+   ],
+   "nec": ["nec045", "nec047", "nec048"]
+  },
+  "goth_conc_corner_sentinel": {
+   "file": "goth_conc_corner_sentinel.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [920],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.3, 2.0],
+     [-0.5, 0.3, 0, 0.3, 0.5, 2.0],
+     [0.3, 0.3, 0, 0.66, 0.66, 2.0]
+    ]
+   ],
+   "nec": ["necrn01", "necrn03", "necrn04"]
+  },
+  "goth_conc_corner_eagle": {
+   "file": "goth_conc_corner_eagle.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [928],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.3, 2.0],
+     [-0.5, 0.3, 0, 0.3, 0.5, 2.0],
+     [0.3, 0.3, 0, 0.66, 0.66, 2.0]
+    ]
+   ],
+   "nec": []
+  },
+  "goth_conc_corner_winged": {
+   "file": "goth_conc_corner_winged.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [928],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.3, 2.0],
+     [-0.5, 0.3, 0, 0.3, 0.5, 2.0],
+     [0.3, 0.3, 0, 0.64, 0.64, 2.0]
+    ]
+   ],
+   "nec": []
+  }
+ }
+}

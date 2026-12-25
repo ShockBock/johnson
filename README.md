@@ -2,12 +2,27 @@
 
 Grey-box prototype with its own small engine: plain JavaScript and WebGL2, no libraries, no build step.
 
-**You need your own copy of Fallout 2.** Its sound effects are played from your install; none are included here.
+**You need your own copy of Fallout 2.** Its sound effects and music are played from your install; none are included here.
 
-Run `./play.sh`. It serves the folder on localhost and opens the default browser. Needs Python 3 and a browser with WebGL2.
+Needs Python 3.7 or later and a current browser with WebGL2. Nothing has to be built or installed besides those.
+
+| System | Start it with |
+|---|---|
+| Linux | `./play.sh` |
+| Windows | double-click `play.bat` |
+| Mac | double-click `play.command`, or run `./play.sh` in Terminal |
+
+That serves the folder on localhost and opens the default browser. Keep its window open while you play.
+
+- **Windows:** if it says Python 3 is needed, install it from [python.org](https://www.python.org/downloads/).
+- **Mac:** the first time, macOS may offer to install the command line developer tools, which include Python 3: accept, then start again. If it won't open
+  `play.command` because it was downloaded, allow it under System Settings > Privacy & Security.
+- Tested on Linux with Firefox. Windows, Mac and other browsers should work but haven't been tried yet.
+
 `?seed=7` in the address picks a town, `?vault=7` a vault. Exit game also stops the server.
 
 The first time, choose Link to Fallout 2 folder and find the folder with `master.dat` in it. It can be changed under Settings.
+If your Fallout 2 is a Mac app, that folder is somewhere inside the app, under `Contents`; the folder list opens apps like any folder.
 The folder is only read, never written to, and is remembered in `~/.config/project-johnson/settings.json`
 (`%APPDATA%` on Windows). The check is that the files are Fallout 2's; it can't tell how you came by them.
 
@@ -17,7 +32,7 @@ As in the classic Fallout games, except where marked *.
 
 | Input | Action |
 |---|---|
-| Right click, M | Change cursor: walk, look, and in combat aim |
+| Right click, or Ctrl+click on a Mac; M | Change cursor: walk, look, and in combat aim |
 | Left click | Do what the cursor says. Double-click runs * |
 | Click the weapon in the bar | Aim, in or out of combat; or reload, when set to that |
 | N, or right click on the weapon | Attack mode: each attack, aimed shots at a body part, reload |
@@ -30,7 +45,7 @@ As in the classic Fallout games, except where marked *.
 | Q, E | Crouch, prone * |
 | Z | Rest |
 | Arrows, screen edges, middle-drag *; Home | Scroll; back to the player |
-| Wheel *, G * | Zoom; grid |
+| Wheel *, G * | Zoom; grid (off at first) |
 
 Walls in front of you open in a soft round window.
 
@@ -41,6 +56,20 @@ The chance to hit shows with the aiming cursor only.
 **Dev override** (Options) follows `DEV_OVERRIDE.md`: set the date and time, or become one of five ready-made characters with the Chadificator (`game/buffs.js`), from
 Chad to Giga chad. A new one replaces the skill points of the last; what you carry stays, and what is missing is added. You can also
 add any amount of any item.
+
+## Music
+
+Mark Morgan's soundtrack, from `sound/music` or `data/sound/music` in the Fallout 2 folder (`game/music.js`). Browsers hold it back until the first click or key press.
+
+| Where | Track | File |
+| --- | --- | --- |
+| Title page and character creation | Desert Wind | `07desert.acm` |
+| Towns | City of Lost Angels | `10labone.acm` |
+| Vaults | The Vault of the Future | `06vault.acm` |
+
+The last is from the first Fallout and doesn't come with Fallout 2. Vaults are silent unless that file is added to the folder.
+
+The jukebox in the Dev override plays any track there is, everywhere, until Location music is picked or you quit to the title page. Music has its own volume under Settings.
 
 ## Rules
 
@@ -82,8 +111,8 @@ Options, New location: **Urban** is a town, **Vault** a vault. Both are made ane
 - It ends in a lounge, and off that, out of line, lies the reactor with its control room.
 
 The plan is then mirrored and turned at random. Corridors count as rooms, so they are 6 cells wide too. Vault dwellers and vault security live there, and nobody is hostile.
-Doors (`game/doors.js`) slide open for whoever goes through, with Fallout 2's sounds for its vault doors, elevators and Vault 13's outer door. While shut they stop shots and sight. The elevator has a door and a car but goes nowhere yet. Shots pass through window glass.
-Lamps light a vault the same at any hour. Furniture is grey-box until there are tiles for it.
+Doors (`game/doors.js`) open for whoever goes through: those of rooms go up, the elevator's slide apart and the armored ones slide aside, with Fallout 2's sounds for its vault doors, elevators and Vault 13's outer door. While shut they stop shots and sight. The elevator goes nowhere yet. It takes up 4 by 3 cells, as in Vault 13, with its door always to the south. Shots pass through window glass.
+Lamps light a vault the same at any hour. Its tiles are lit by a cool light all around and one from the west (`LAMPS` in `game/sun.js`), not by the matcap, which would color walls by the way they face. Furniture is grey-box until there are tiles for it.
 
 ## World rules
 
@@ -91,9 +120,9 @@ Lamps light a vault the same at any hour. Furniture is grey-box until there are 
 - **Camera:** orthographic, 25.66 degrees down, turned 30 degrees (`engine/camera.js`), the Fallout 1/2 trimetric view.
 - **Walls** follow `johnson_prompt_demo.blend`: 1 m segments, 0.2 m thick, each standing on one cell only, along the side of it nearest
   the camera (south or west), with a 0.2 x 0.2 post in the corner of the cell wherever walls meet at an angle. A test compares the result with the demo's coordinates.
-- **Roads** follow `johnson_prompt_demo.blend`: 0.1 m below the sidewalk, with a 0.2 m curb. Arterial roads are 7 cells wide, local ones 4, and
-  sidewalks 3. Each town has one arterial and two local roads each way. Stepping over a curb costs nothing.
-- **Rooms** are at least 6 cells wide.
+- **Roads** follow `johnson_prompt_demo.blend`: 0.1 m below the sidewalk, with a 0.2 m curb, or a slope where the sidewalk is gone. Arterial roads are 7 cells wide, local ones 4, and
+  sidewalks 3. Each town has one arterial and two local roads each way. Going up or down a curb costs nothing.
+- **Rooms** are at least 6 cells wide. An elevator is not a room.
 - **Look:** Blender's Matcap viewport shading with its default matcap, Cavity and object outline. Explosions light things up.
 - **Sun** (`game/sun.js`): shadows follow the time of day. It rises in the east at 6, stands in the south at noon and sets at 18,
   as at an equinox in southern California. Low sun is warm; the night is dim and blue, without shadows.
@@ -114,9 +143,14 @@ The moves are GoatBoy's, animated by hand for the critter kit of [M.U.C.K.](http
 the Apache License 2.0. `tools/bake_moves.py` turns the kit's `ncr_ranger.npz` into `game/moves.js`, keeping only which way each bone points, so
 the dummy keeps its own proportions. Crouching, crawling and lying prone, which the classic games don't have, are made from the standing moves.
 
+Those moves were made for one woman. `game/stance.js` fits them to men and women: at rest and when aiming both feet are flat on the ground and the
+legs follow from there. Men stand with their feet farther apart and their hips level. Women stand narrower, with more weight on one leg. Which leg
+that is, and how wide the stance, differs a little from one person to the next. A man's hips swing less when he walks. Half of the people met are
+women. Those hurt or killed are heard in a woman's voice where Fallout 2 has that sound, and in the man's otherwise.
+
 A killing blow that is critical or hard enough, and any by someone with Bloody Mess, ends in one of these. Others just fall over.
 
-Every hit gives off blood mist as big as the hit points it cost. Those deaths, and any by a critical hit, also spray the ground and the walls nearby.
+Every hit gives off a thin blood mist, bigger the more hit points it cost, that drifts off on gentle air currents as it fades. Those deaths, and any by a critical hit, also spray the ground and the walls nearby.
 Once a body that came apart has come to rest, parts of it that stick into a wall, a crate or a curb are removed. After that nothing of it moves again, whatever hits it.
 
 Outside combat, one of the people in view fidgets every few seconds, as in Fallout 2, with that game's sound for the weapon they hold. It is
@@ -133,7 +167,7 @@ louder the nearer they are to the middle of the view.
 | Melting into a puddle | plasma |
 | Blown to pieces, boots left smoking | explosions |
 
-## Vault and cave tiles
+## Wall tiles
 
 `assets/vault/` has 37 textured pieces of vault: floor, walls, corners, windows, doorways, door leaves, a door button, and walls with rock behind them.
 `assets/caves/` has the solid rock around it. The game loads them (`engine/tiles.js`) the first time you go to a vault.
@@ -157,8 +191,58 @@ louder the nearer they are to the middle of the view.
   plain walls go against `caves_solid`. Where rock juts into a room, its corner is `vault_wall_angle_internal_rock`; in the corner of a room it is
   `vault_wall_angle_external_rock`. Windows and doorways have no such version, as they need a room on both sides.
 
+`assets/elevator/` is a vault's elevator, after the one in Vault 13. The classic art only draws what shows over the wall in front; here every piece is whole. It goes with the vault set and follows its rules.
+
+- The shaft is 4 cells wide and 3 deep, with the door in the south wall. Along the far wall, from west to east: `elevator_wall_duct`, `_conduits`, `_hood` and `_plain`. Along the east wall, from north to south: `_junction`,
+  `_control` and `_angle_meter`, a corner whose other side is an ordinary vault wall. `_duct` is 0.8 m, for beside a post on its left; `_meter` is the last one without its corner.
+- `elevator_doorway` stands on the two middle cells of the near wall. Its surround stands out 0.17 m into the cells in front. `elevator_door_left` and `elevator_door_right` slide apart in it.
+- `elevator_car` is scenery of 2 by 2 cells. Put it on the same cell as the doorway, turned the same way: it stands right behind it. `elevator_car_roof` goes in the same place and is apart, so that the game can open it up.
+
+`assets/goth_conc/` and `assets/red_brick/` are a ruined pre-war city: 58 pieces in gothic concrete and plaster, and 10 in red brick with plaster behind. Together they stand in for every wall of the "nec" set in *Fallout 2*, and they fit each other. `game/facades.js`
+puts them on the full-height walls of towns; lower walls are still plain boxes. They follow the rules above, in the same kinds of file, with these differences:
+
+- The +x side of a wall is the outside, in concrete (`wall_`) or brick (`red_brick_`); the other is the plaster inside. `inner_` walls are plaster on both sides, some with
+  wallpaper, some down to the slats. All `inner_paper` pieces have the same edges, so they go next to each other in any order.
+- `goth_conc.json` and `red_brick.json` say under `nec` which classic walls an asset stands for.
+- Their colors are fitted to the classic walls as the game draws them, on average between 9 AM and 3 PM: `LIGHT` in `tools/goth_faces.py`. Change that, not the tint in the game.
+- `corner_`, `red_brick_corner` and `inner_corner` are outside corners, both walls in one cell. Those with a name have an ornament. Eagle, herald, sentinel and winged are new,
+  and herald and sentinel stand in for two of the classic ones; the others are after the originals. In the game's view turn one by 180 degrees for the near corner of a building.
+- Where a building bends inward, a `post_` fills the corner. Where one wall meets the back of another, it is an `inner_short`, or `inner_short_left`.
+- `_broken_left` and `_broken_right` are where a wall has come down, seen from outside. `gate` is four cells wide, `red_brick_round_window` two, and its middle stands 0.2 m out from the wall. `wall_speaker` is recessed: shaped like a loudspeaker, in a round hole over a channel and a pedestal; `wall_timber` has shattered planks before a black recess; `wall_curve` goes around a whole cell.
+
+In a town each building is concrete or brick, with one kind of glass, and each room has wallpaper, bare slats or plain plaster. The camera only ever sees the south and west
+sides of walls, so a wall gets the tile for what is on that side: the street or a room. If the camera ever turns, that has to change. Where a post stands at the end of a wall,
+`engine/tiles.js` cuts 0.2 m off the wall's tile, so the `inner_short` pieces are not needed. `gate`, `wall_curve`, `wall_curve_in` and `inner_corner` are not used yet either.
+Until the tiles have loaded, walls are plain boxes.
+
+`assets/desert/`, `assets/road/` and `assets/curb/` are the ground: one tile for each of the 49 "edg", 39 "road" and 55 "curb" floor tiles of *Fallout 2*, under the same number
+(`desert_1000` is edg1000, `curb_01` is curb01; `classic` in the .json files). Unturned, they lie as the classic ones do, with north at +y.
+
+- Desert and road tiles are flat, with four vertices each; the rest is in their maps. Curbs have a stone 0.2 m wide with a gutter before it, and slabs that are broken, sunk or tilted.
+- A road tile has its own level at z = 0, so put it at `level`, -0.1. Desert goes there too where it is part of a road, and at 0 elsewhere.
+- `corners` says what is at the north-west, north-east, south-west and south-east corner. Desert: 0 smooth, 1 cracked. Road: 0 asphalt, 1 open ground. Curb: 0 paving, 1 open ground.
+  Two tiles of a set fit side by side if the corners they share are the same. `curb` is the side the road is on; `inner` means that only a corner of the road reaches in.
+- Where a curb is broken, the open ground slopes down to the road. A desert tile beside it has to lean the same way: 0.1 m over its 1 m.
+- Do not turn them: the fine detail along their sides would no longer meet. There is a tile for every direction.
+- Their colors are fitted to the classic ones as the game draws them, on average between 9 AM and 3 PM: `LIGHT` in `tools/ground_faces.py`.
+
+How towns use them (`game/ground.js`):
+
+- `World` keeps three lists by corner, (w + 1) x (h + 1), so cells that touch share them: `height` in steps of 0.1 m, `dirt` (1 for open ground, 0 for paving or asphalt) and `cracked`.
+  Unless they are given, heights come from the roads: a corner that touches one is a step lower. Whether a cell is road belongs to the cell.
+- Noise from the town's seed paints open ground and cracks. Then `settle()` takes back what no tile has, until every cell outdoors has a tile whose `corners` and `curb` match.
+  Which are the plain tiles, the gutters and the center lines is not in the .json files, so `ground.js` names those. `road_08` is not used: it is brown all over and shows as a square.
+- Corners of a cell may differ by one step at most, and two opposite ones may not be low together: no tile has that. Under and around walls the ground is level, but for the
+  low wall along the edge of the map, which has to cross the curbs. There it stands on the lower ground.
+- Desert tiles lean to the heights of their corners, in the shader. Each is two triangles that meet from south-west to north-east, and `World.floor()` splits them the same way.
+  On curbs `floor()` follows the gutter and the slope, but not rubble, holes or loose slabs: on those, feet can be a few centimeters off, and up to 10 at a crack.
+- Blood, soot and rings are painted over the finished picture wherever its depth says there is ground, so they follow slopes and curbs.
+- Roads here never bend, so the four `inner` curbs are only used in the tests. Until the tiles have loaded, the ground is plain and flat, as it always is indoors.
+
 Rebuild with `blender -b --factory-startup --python tools/build_caves.py`, then the same with `tools/build_vault.py`, which needs the rock (Blender 5.2, half a minute
-and a minute). They overwrite `assets/caves/`, `assets/vault/`, and `caves.blend` and `vault.blend` in `assets/source/`.
+and a minute). `tools/build_elevator.py` takes a minute as well, and needs the rock too.
+They overwrite `assets/caves/`, `assets/vault/`, `assets/elevator/`, and `caves.blend`, `vault.blend` and `elevator.blend` in `assets/source/`. `tools/build_goth_conc.py` and `tools/build_red_brick.py` do the same for
+`assets/goth_conc/` in two minutes and `assets/red_brick/` in one. For the ground it is `--python tools/build_ground.py -- desert`, or `road`, or `curb`: under a minute each.
 
 ## Code
 
@@ -167,12 +251,14 @@ and a minute). They overwrite `assets/caves/`, `assets/vault/`, and `caves.blend
 - `serve.py`, `fallout2.py`: local server, folder browser, and reader for Fallout 2's archives. They answer only the game's own page.
 - `game/`: `rules.js` character sheet, to-hit and damage; `weapons.js` table and models;
   `items.js`, `bag.js` what can be carried, and carrying, loading and handing it over; `combat.js` attacks, projectiles and blasts;
-  `battle.js` turns, real time and enemy decisions; `people.js` townsfolk, dwellers and raiders; `town.js`, `vault.js` generators; `doors.js`; `character.js`; `rig.js` draws the dummy;
-  `poses.js` poses and mixing them, `animate.js` which move plays when, `moves.js` the moves themselves, `deaths.js` the messy ends; `sun.js`; `changes.js` the change log; `buffs.js` the Dev override's characters; `sounds.js` which sound goes with what; screens in `title.js`, `creation.js`, `inventory.js`, `panels.js`, `hud.js`, with texts in `texts.js`;
+  `battle.js` turns, real time and enemy decisions; `people.js` townsfolk, dwellers and raiders; `town.js`, `vault.js` generators, `facades.js` the textured walls of towns, `ground.js` their ground; `doors.js`; `character.js`; `rig.js` draws the dummy;
+  `poses.js` poses and mixing them, `stance.js` how men and women stand and walk, `animate.js` which move plays when, `moves.js` the moves themselves, `deaths.js` the messy ends; `sun.js`; `changes.js` the change log; `buffs.js` the Dev override's characters; `sounds.js` which sound goes with what; `music.js` tracks and where they play; screens in `title.js`, `creation.js`, `inventory.js`, `panels.js`, `hud.js`, with texts in `texts.js`;
   `main.js` ties it together.
 - `tools/bake_moves.py` (needs NumPy): makes `game/moves.js`.
-- `tools/build_caves.py`, `tools/build_vault.py` (need Blender): make the cave and vault tiles. `tools/tiles.py` is what they share.
-- `npm test` (Node 18+): vault and cave tiles, vaults, walls, towns, paths, cover, rules, every weapon in every mode, whole battles, moves, deaths, the sun,
+- `tools/build_caves.py`, `tools/build_vault.py`, `tools/build_elevator.py`, `tools/build_goth_conc.py`, `tools/build_red_brick.py` (need Blender): make the tiles. `tools/tiles.py` is what they share. `goth_faces.py` paints the
+  city's walls, `goth_sculpts.py` shapes its ornaments.
+- `tools/build_ground.py` (needs Blender): makes the ground. `ground_faces.py` paints it, `ground_curbs.py` lays out and shapes the curbs.
+- `npm test` (Node 18+): vault, cave, city and ground tiles, vaults, walls, towns and their ground, paths, cover, rules, every weapon in every mode, whole battles, moves, deaths, the sun,
   the folder link and sound decoding.
 
 The change log on the title page is `game/changes.js`. Add to its first entry with every commit. A commit can't contain its own number, so
@@ -180,7 +266,7 @@ that entry has none until the next commit fills it in and starts a new one.
 
 ## Not there yet
 
-Experience, stat-changing drugs, carry weight, talking, door leaves in towns, climbing over low walls, footsteps, voices and music, saving.
+Experience, stat-changing drugs, carry weight, talking, door leaves in towns, climbing over low walls, footsteps, voices, saving.
 Combat skills, Sneak, First Aid and Doctor do something; the other skills, and five traits, are only on the sheet, which says so.
 A prone body can poke through a wall it lies against, because movement only keeps the character's middle clear.
 

@@ -1,7 +1,7 @@
 /** The kinds of change, in the order they are shown. */
-export const KINDS = ["UI", "Gameplay", "Graphics", "Sound effects", "Other"];
+export const KINDS = ["UI", "Gameplay", "Graphics", "Sound effects", "Music", "Other"];
 
-const FO2 = "Black Isle Studios, 1998", CE = "Batalov, 2022", GOATBOY = "GoatBoy, 2026", BLENDER = "Blender Foundation, 2026", VAN_BUREN = "Abdurakhman, no date";
+const FO2 = "Black Isle Studios, 1998", MORGAN = "Morgan, 1998", CE = "Batalov, 2022", GOATBOY = "GoatBoy, 2026", INGSOC = "INGSOC1984, 2026", BLENDER = "Blender Foundation, 2026", VAN_BUREN = "Abdurakhman, no date";
 
 /**
  * What changed in each commit, newest first: {commit, date, title, and a list for each kind}. A change is its text, or [text, citation]
@@ -10,7 +10,34 @@ const FO2 = "Black Isle Studios, 1998", CE = "Batalov, 2022", GOATBOY = "GoatBoy
  */
 export const CHANGES = [
   {
-    commit: null, date: "2026-12-24", title: "Vaults, and walls on single tiles",
+    commit: null, date: "2026-12-25", title: "Textured towns, vault elevators, stances and music",
+    UI: ["Dev override: jukebox", "Music volume in the settings", "The grid is off at first", "Ctrl+click is a right click on a Mac"],
+    Graphics: [
+      ["Full-height walls of buildings in towns are textured: dark concrete or red brick outside, stained plaster and wallpaper inside", FO2],
+      ["Those walls are as bright and of the same colors by day as the classic ones", FO2],
+      "Full-height walls next to lower ones have crumbled ends",
+      ["Art deco corner ornaments, old and new", `${FO2}; ${INGSOC}`],
+      ["Textured desert, roads, sidewalks and curbs in towns, some of them broken", FO2],
+      "Lines on vault walls run straight on from one wall to the next",
+      ["Vault elevators have a shaft with machinery, a car and doors of their own", FO2],
+      ["Doors of rooms in vaults go up, like those of Vault 13", FO2],
+      ["Vaults are brighter and greener, closer to those of Fallout 2", FO2],
+      "Blood, scorch marks and rings follow slopes and curbs, and bodies lie along slopes",
+      "Men and women stand differently, men with a broader stance, and men's hips swing less when they walk",
+      "Feet are flat on the ground at rest and when aiming",
+      "Blood mist is smaller and thinner, and drifts off on the air as it fades"
+    ],
+    Gameplay: [
+      "Corner ornaments and round windows stick out and stop shots",
+      "Open ground slopes down to the road where there is no curb",
+      "Townspeople, raiders and vault dwellers are men or women"
+    ],
+    "Sound effects": [["Women have their own voice when hurt or killed, where there is one", FO2]],
+    Music: [["Desert Wind on the title page and City of Lost Angels in towns", MORGAN]],
+    Other: ["Starters for Windows and Mac: play.bat and play.command"]
+  },
+  {
+    commit: "ee7ac89", date: "2026-12-24", title: "Vaults, and walls on single tiles",
     UI: ["New location in the options: urban or vault"],
     Gameplay: [
       ["Vaults of one level, made anew each time by the rules of the classic ones", FO2],

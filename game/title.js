@@ -23,6 +23,8 @@ export function titleScreen({ status, newGame, link, settings, changes, exit }) 
 }
 
 export function settingsScreen({ status, sounds, link, back }) {
+  const { music } = sounds, loud = () => Math.round(music.volume * 100) + "%", heard = el("span", {}, loud());
+  const tune = el("input", { type: "range", min: 0, max: 100, value: music.volume * 100, "aria-label": "Music volume", oninput: () => { music.volume = tune.value / 100; heard.textContent = loud(); } });
   const percent = () => Math.round(sounds.volume * 100) + "%", value = el("span", {}, percent());
   const slider = el("input", { type: "range", min: 0, max: 100, value: sounds.volume * 100, "aria-label": "Sound volume", oninput: () => { sounds.volume = slider.value / 100; value.textContent = percent(); }, onchange: () => sounds.ui("message") });
   return {
@@ -32,6 +34,7 @@ export function settingsScreen({ status, sounds, link, back }) {
         el("button", { onclick: link }, "Link to Fallout 2 folder"),
         el("p.note", {}, status.problem ?? status.path ?? "Not linked"),
         el("label.volume", {}, "Sound", slider, value),
+        el("label.volume", {}, "Music", tune, heard),
         el("button", { onclick: back }, "Back"))),
     key(code) { if (code === "Escape") back(); }
   };
@@ -95,7 +98,7 @@ export function folderScreen({ start, done, cancel }) {
   };
 }
 
-/** Leave: stop the server that ./play.sh started, and close the tab if the browser lets us. */
+/** Leave: stop the server, and close the tab if the browser lets us. */
 export async function exitGame() {
   try { await fetch("quit", { method: "POST" }); } catch { /* already gone, or served some other way */ }
   window.close();

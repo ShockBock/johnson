@@ -55,6 +55,8 @@ test("the server links a Fallout 2 folder, reads its sounds and minds who asks",
   fs.writeFileSync(path.join(game, "MASTER.DAT"), dat({ "sound\\sfx\\IB1P1XX1.ACM": click, "maps\\artemple.map": Buffer.from("x"), "sound\\sfx\\wr#1xxx1.acm": beep, "sound\\sfx\\monitor.acm": click }));
   fs.writeFileSync(path.join(game, "critter.dat"), "");
   fs.writeFileSync(path.join(game, "DATA", "Sound", "SFX", "Monitor.acm"), beep);
+  for (const [place, what] of [["sound", click], ["DATA/Sound", beep]]) { fs.mkdirSync(path.join(game, place, "Music"), { recursive: true }); fs.writeFileSync(path.join(game, place, "Music", "07Desert.ACM"), what); }
+  fs.writeFileSync(path.join(game, "sound", "Music", "10labone.acm"), click); fs.writeFileSync(path.join(game, "sound", "Music", "notes.txt"), "no");
   fs.writeFileSync(path.join(other, "master.dat"), "not an archive"); fs.writeFileSync(path.join(other, "critter.dat"), "");
 
   const start = async () => {
@@ -67,8 +69,9 @@ test("the server links a Fallout 2 folder, reads its sounds and minds who asks",
   const get = async u => { const r = await fetch(base + "api/" + u); return { code: r.status, body: r.headers.get("content-type").includes("json") ? await r.json() : Buffer.from(await r.arrayBuffer()) }; };
   const link = (to, origin = base.slice(0, -1)) => fetch(base + "api/fallout2", { method: "POST", headers: { Origin: origin }, body: JSON.stringify({ path: to }) });
 
-  assert.deepEqual((await get("fallout2")).body, { linked: false, path: null, problem: null });
+  assert.deepEqual((await get("fallout2")).body, { linked: false, path: null, problem: null, old: false });
   assert.deepEqual((await get("sounds")).body, []);
+  assert.deepEqual((await get("music")).body, []);
   const seen = (await get("folders?path=" + encodeURIComponent(path.join(tmp, "Games")))).body;
   assert.deepEqual(seen.folders.map(f => [f.name, f.game]), [["Fallout 2", true], ["Other", true]]);
   assert.equal(seen.up, tmp);
@@ -82,6 +85,10 @@ test("the server links a Fallout 2 folder, reads its sounds and minds who asks",
   assert.deepEqual((await get("sounds/ib1p1xx1")).body, click);
   assert.deepEqual((await get("sounds/wr%231xxx1")).body, beep, "zlib-packed, with an odd name");
   assert.deepEqual((await get("sounds/monitor")).body, beep, "loose files win over the archive");
+  assert.deepEqual((await get("music")).body, ["07desert", "10labone"]);
+  assert.deepEqual((await get("music/10labone")).body, click);
+  assert.deepEqual((await get("music/07desert")).body, beep, "a patch's music wins");
+  for (const n of ["monitor", "notes", "..%2F..%2Fmaster"]) assert.equal((await fetch(base + "api/music/" + n)).status, 404);
   assert.equal((await fetch(base + "api/sounds/..%2F..%2Fsettings")).status, 404);
 
   const asked = headers => new Promise(ok => http.get(base + "api/folders", { headers }, r => { r.resume(); ok(r.statusCode); }));

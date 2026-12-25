@@ -29,9 +29,10 @@ test("every wall, post and crate stands on one cell, and on its ground", () => {
     const { world, buildings } = makeTown(seed);
     let snug = 0;
     for (const b of world.boxes) {
+      if (b.prop) continue;   // ornaments stand out from their wall
       const i = Math.floor(b.x0 + 1e-6), j = Math.floor(b.y0 + 1e-6);
       assert.ok(world.inside(i, j) && b.x1 <= i + 1 + 1e-6 && b.y1 <= j + 1 + 1e-6, round(b));
-      if (b.z0 <= 0) assert.equal(b.z0, world.floor(i, j), round(b));
+      if (b.z0 <= 0) assert.equal(b.z0, world.base(i, j), round(b));
       if (b.crate) { for (const o of world.lookup[world.cell(i, j)]) assert.ok(o === b || Math.min(b.x1, o.x1) - Math.max(b.x0, o.x0) < 1e-6 || Math.min(b.y1, o.y1) - Math.max(b.y0, o.y0) < 1e-6, "crate in a wall"); if (b.x0 - i > 0.15) snug++; }
       else assert.ok(b.x0 - i < 1e-6 || b.y0 - j < 1e-6, "along the near side: " + round(b));
       // No wall on a sidewalk but loose cover, which is never full height
@@ -64,13 +65,16 @@ test("roads lie lower, with a curb round every block, as in johnson_prompt_demo.
     }
     for (let c = 0; c < room.length; c++) {
       const i = c % world.w, j = Math.floor(c / world.w), on = (list, v) => list.some(([a, b]) => v >= a && v < b);
-      assert.equal(world.floor(i + 0.5, j + 0.5), on(roads.x, i) || on(roads.y, j) ? -DROP : 0);
+      const z = world.floor(i + 0.5, j + 0.5), sloping = !world.level(i, j) && world.corners(world.dirt, i, j).some(Boolean);
+      if (on(roads.x, i) || on(roads.y, j)) assert.equal(z, -DROP);
+      else if (sloping) assert.ok(z >= -DROP && z <= 0, "open ground slopes down to the road");
+      else assert.equal(z, 0);
     }
-    for (const b of world.boxes) if (b.crate) assert.equal(b.z0, world.floor(b.x0, b.y0));
+    for (const b of world.boxes) if (b.crate) assert.equal(b.z0, world.floor(b.x0, b.y0), "crates stand on level ground");
     const curbs = world.curbs(), length = curbs.reduce((s, c) => s + Math.max(c.x1 - c.x0, c.y1 - c.y0), 0);
     assert.equal(curbs.length, 48);   // 16 blocks, with a curb on each side that has a road
     assert.ok(length > 8 * 140 * 1.2);
-    for (const c of curbs) assert.equal(world.floor((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2), 0, "on the sidewalk");
+    for (const c of curbs) assert.equal(world.road[world.cell(Math.floor((c.x0 + c.x1) / 2), Math.floor((c.y0 + c.y1) / 2))], 0, "on the sidewalk");
     for (const a of curbs) for (const b of curbs) assert.ok(a === b || Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) < 1e-6 || Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) < 1e-6, "no overlap");
   }
 });

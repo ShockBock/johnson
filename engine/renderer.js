@@ -2,8 +2,10 @@ import { MESHES } from "./meshes.js";
 import { cross, dot, norm } from "./math.js";
 
 const STRIDE = 17;   // floats per instance: 3x4 matrix by columns, colour, kind, object number
-// Only walls open up around the player. A decal lies on the ground, and shows only where the ground is at its height.
-export const KIND = { solid: 0, decal: 1, wall: 2, wallX: 2.25, wallY: 2.5, post: 2.75, cross: 2.875, glow: 3 };
+// Only walls open up around the player.
+export const KIND = { solid: 0, wall: 2, wallX: 2.25, wallY: 2.5, post: 2.75, cross: 2.875, glow: 3 };
+/** The object number of the ground: decals show on that alone, and the grid. */
+export const GROUND = 1;
 /** The kind for a box of the world, by the line it runs along. */
 export const wallKind = box => ({ x: KIND.wallX, y: KIND.wallY, corner: KIND.post, cross: KIND.cross })[box.run] ?? KIND.wall;
 
@@ -37,6 +39,12 @@ export class Batch {
   }
 }
 
+/** Mark the ground: a circle with these half-axes around x, y, where the ground is about as high as z. inner: from 0 to 1, for a ring that glows; below 0 for soot, which darkens the ground by that much. */
+export function mark(batch, x, y, z, a, b, color, inner = 0) {
+  const UNDER = 0.35, OVER = 0.2;   // the ground may fall and rise by this much within it
+  batch.add("cube", [a[0] * 2, a[1] * 2, 0], [b[0] * 2, b[1] * 2, 0], [0, 0, UNDER + OVER], [x, y, z - UNDER], color, inner);
+}
+
 // Shading is that of Blender's viewport in Matcap mode, with its default matcap, Cavity and object outline. A matcap is a picture of
 // a lit ball: a surface takes the colour of the point on the ball that faces the same way. Written from how Blender behaves.
 const SHADE = `
@@ -57,11 +65,12 @@ float shadow(vec3 n, vec3 w) {
 vec4 surface(vec2 n, float object) {   // for the cavity pass: which way it faces on the screen, and which object it is
   return vec4(n * 0.5 + 0.5, floor(object / 256.0) / 255.0, mod(object, 256.0) / 255.0);
 }
-// b: color in linear light, n: which way it faces, flat_: the same without the bumps, shine: how much gloss it has
-void light(vec3 b, vec3 n, vec3 flat_, vec3 w, float object, float a, vec3 shine) {
+// b: color in linear light, n: which way it faces, flat_: the same without the bumps, shine: how much gloss it has,
+// lamps: the light on it, in place of that of the matcap; 0 for the matcap
+void light(vec3 b, vec3 n, vec3 flat_, vec3 w, float object, float a, vec3 shine, vec3 lamps) {
   vec2 v = vec2(dot(n, uRight), dot(n, uUp)), uv = v * 0.496 + 0.5;
   vec3 diffuse = texture(uMatcap, vec2(uv.x * 0.5, uv.y)).rgb, gloss = texture(uMatcap, vec2(uv.x * 0.5 + 0.5, uv.y)).rgb;
-  vec3 c = (b * diffuse + gloss * shine) * uTint * (1.0 - shadow(flat_, w));
+  vec3 c = (lamps.g > 0.0 ? b * lamps + gloss * shine : (b * diffuse + gloss * shine) * uTint) * (1.0 - shadow(flat_, w));
   for (int i = 0; i < 4; i++) {
     vec3 d = uFlash[i].xyz - w; float r = length(d);
     c += b * uFlash[i].w * 0.6 * (0.35 + 0.65 * max(dot(n, d / max(r, 0.01)), 0.0)) / (1.0 + r * r * 0.35);
@@ -69,7 +78,16 @@ void light(vec3 b, vec3 n, vec3 flat_, vec3 w, float object, float a, vec3 shine
   oColor = vec4(pow(c, vec3(1.0 / 2.2)), a);
   oSurface = surface(vec2(dot(flat_, uRight), dot(flat_, uUp)), object);
 }
-void shade(vec3 base, vec3 n, vec3 w, float object, float a) { light(linear(base), n, n, w, object, a, vec3(1.0)); }`;
+void shade(vec3 base, vec3 n, vec3 w, float object, float a) { light(linear(base), n, n, w, object, a, vec3(1.0), vec3(0.0)); }`;
+
+// The lines of the grid on open ground, every metre and stronger every ten: how much light is left
+const GRID = `
+float lines(vec2 p, float step_, float w) {
+  vec2 d = abs(fract(p / step_ + 0.5) - 0.5) * step_;
+  vec2 l = 1.0 - smoothstep(w * 0.5, w * 0.5 + 0.8 / uZoom, d);
+  return max(l.x, l.y);
+}
+float grid(vec2 p) { return (1.0 - uGridOne * uGrid * lines(p, 1.0, 0.012) * smoothstep(9.0, 30.0, uZoom)) * (1.0 - uGridTen * uGrid * lines(p, 10.0, 0.05)); }`;
 
 const SOLID = `
 // How solid the wall is here: a flat window on the screen around the player, clear in the middle and fading evenly to its rim.
@@ -105,11 +123,10 @@ void main() {
 const FS = `#version 300 es
 precision highp float;
 in vec3 vNormal, vWorld, vColor; flat in float vKind, vFront, vObject;
-uniform highp int uGhost; uniform vec4 uEgg; uniform sampler2D uCells; uniform float uDrop;
+uniform highp int uGhost; uniform vec4 uEgg;
 ${SHADE}
 ${SOLID}
 void main() {
-  if (vKind == 1.0 && abs(vWorld.z + uDrop * texelFetch(uCells, ivec2(max(vWorld.xy, 0.0)), 0).g) > 0.05) discard;
   if (vKind == 3.0) { oColor = vec4(vColor, 1.0); oSurface = vec4(0.0); return; }
   shade(vColor, normalize(vNormal), vWorld, vObject, uGhost == 1 ? mix(1.0, solid(), vFront) : 1.0);
 }`;
@@ -119,12 +136,12 @@ const TILE_VS = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNormal; layout(location=8) in vec2 aUv; layout(location=9) in vec4 aTangent;
 layout(location=2) in vec3 iX; layout(location=3) in vec3 iY; layout(location=4) in vec3 iZ; layout(location=5) in vec3 iO;
 layout(location=6) in vec4 iColor; layout(location=7) in float iObject;
-uniform mat4 uVP; uniform vec4 uEgg; uniform highp int uGhost; uniform vec3 uFwd;
-out vec3 vNormal, vWorld, vColor; out vec4 vTangent; out vec2 vUv; flat out float vFront, vObject;
+uniform mat4 uVP; uniform vec4 uEgg; uniform highp int uGhost; uniform vec3 uFwd; uniform float uLayer;
+out vec3 vNormal, vWorld, vColor; out vec4 vTangent; out vec2 vUv; flat out float vFront, vObject, vLayer;
 void main() {
   mat3 m = mat3(iX, iY, iZ);
   vWorld = iO + m * aPos; vNormal = m * vec3(aNormal.xy, aNormal.z / dot(iZ, iZ)); vTangent = vec4(m * aTangent.xyz, aTangent.w);
-  vUv = aUv; vColor = iColor.rgb; vObject = iObject; vFront = 0.0;
+  vUv = aUv; vColor = iColor.rgb; vObject = iObject; vFront = 0.0; vLayer = uLayer;
   if (iColor.a >= 2.0 && iColor.a < 3.0 && uEgg.w > 0.0) {   // as for plain walls. The wall is the south or west 0.2 m of the cell
     vec2 in_ = smoothstep(-0.3, -0.05, uEgg.xy - (iO.xy - 0.3));
     vFront = iColor.a == 2.25 ? in_.y : iColor.a == 2.5 ? in_.x : iColor.a == 2.75 ? min(in_.x, in_.y) : iColor.a == 2.875 ? max(in_.x, in_.y)
@@ -132,25 +149,67 @@ void main() {
   }
   gl_Position = (vFront > 0.0) == (uGhost == 1) ? uVP * vec4(vWorld, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`;
+// Flat squares of ground, that lean to the heights of their corners. The two triangles meet along the line from south-west to north-east.
+const GROUND_TILE_VS = `#version 300 es
+layout(location=0) in vec3 iAt; layout(location=1) in vec4 iUv; layout(location=2) in vec4 iHeights;   // its cell and layer; the picture's south-west and north-east corner; NW NE SW SE
+uniform mat4 uVP;
+out vec3 vNormal, vWorld, vColor; out vec4 vTangent; out vec2 vUv; flat out float vFront, vObject, vLayer;
+void main() {
+  vec2 p = vec2[](vec2(0.0), vec2(1.0, 0.0), vec2(1.0), vec2(0.0), vec2(1.0), vec2(0.0, 1.0))[gl_VertexID];
+  vec4 h = iHeights;
+  vec2 rise = gl_VertexID < 3 ? vec2(h.w - h.z, h.y - h.w) : vec2(h.y - h.x, h.x - h.z);
+  float z = p.y > 0.5 ? (p.x > 0.5 ? h.y : h.x) : p.x > 0.5 ? h.w : h.z;
+  vWorld = vec3(iAt.xy + p, z); vNormal = vec3(-rise, 1.0); vTangent = vec4(1.0, 0.0, rise.x, 1.0);
+  vUv = mix(iUv.xy, iUv.zw, p); vColor = vec3(1.0); vObject = 1.0; vFront = 0.0; vLayer = iAt.z;
+  gl_Position = uVP * vec4(vWorld, 1.0);
+}`;
 const TILE_FS = `#version 300 es
 precision highp float; precision highp sampler2DArray;
-in vec3 vNormal, vWorld, vColor; in vec4 vTangent; in vec2 vUv; flat in float vFront, vObject;
-uniform highp int uGhost; uniform vec4 uEgg; uniform float uLayer, uGrid, uZoom;
+in vec3 vNormal, vWorld, vColor; in vec4 vTangent; in vec2 vUv; flat in float vFront, vObject, vLayer;
+uniform highp int uGhost; uniform vec4 uEgg; uniform float uGrid, uZoom; uniform vec3 uFill, uKey, uKeyFrom;
 uniform sampler2DArray uAlbedo, uBumps, uRough, uMetal;
 ${SHADE}
+${GRID.replace("uGridOne", "0.25").replace("uGridTen", "0.2")}
 ${SOLID}
 void main() {
-  vec3 at = vec3(vUv, uLayer), n = normalize(vNormal), t = normalize(vTangent.xyz - n * dot(n, vTangent.xyz));
+  vec3 at = vec3(vUv, vLayer), n = normalize(vNormal), t = normalize(vTangent.xyz - n * dot(n, vTangent.xyz));
   vec4 base = texture(uAlbedo, at);
   vec2 xy = texture(uBumps, at).rg * 2.0 - 1.0;
   vec3 bump = normalize(t * xy.x + cross(n, t) * vTangent.w * xy.y + n * sqrt(max(0.05, 1.0 - dot(xy, xy))));
   float smooth_ = 1.0 - texture(uRough, at).r, metal = texture(uMetal, at).r;
   vec3 b = base.rgb * linear(vColor);
-  if (n.z > 0.9 && vWorld.z < 0.01) {   // the grid, on the floor
+  if (vObject == 1.0) { if (n.z > 0.8) b *= grid(vWorld.xy); }
+  else if (n.z > 0.9 && vWorld.z < 0.01) {   // the grid, on the floor of a vault
     vec2 d = abs(fract(vWorld.xy + 0.5) - 0.5), l = 1.0 - smoothstep(0.006, 0.006 + 0.8 / uZoom, d);
     b *= 1.0 - 0.25 * uGrid * max(l.x, l.y) * smoothstep(9.0, 30.0, uZoom);
   }
-  light(b, bump, n, vWorld, vObject, base.a * (uGhost == 1 ? mix(1.0, solid(), vFront) : 1.0), mix(vec3(smooth_), b * 6.0 * (0.3 + smooth_), metal));
+  light(b, bump, n, vWorld, vObject, base.a * (uGhost == 1 ? mix(1.0, solid(), vFront) : 1.0), mix(vec3(smooth_), b * 6.0 * (0.3 + smooth_), metal), uFill + uKey * max(dot(bump, uKeyFrom), 0.0));
+  if (vObject == 1.0 && n.z > 0.98) oSurface = surface(vec2(uRight.z, uUp.z), vObject);   // no lines where the ground begins to slope
+}`;
+
+// Marks on the ground: a decal is a box that holds a piece of ground. For each point of the picture it covers, the depth says where what is
+// seen there is; if that is ground, and within the circle, it is painted. So they follow slopes, curbs and rubble.
+const DECAL_VS = `#version 300 es
+layout(location=0) in vec3 aPos;
+layout(location=2) in vec3 iX; layout(location=3) in vec3 iY; layout(location=4) in vec3 iZ; layout(location=5) in vec3 iO; layout(location=6) in vec4 iColor;
+uniform mat4 uVP; flat out vec3 vX, vY, vO; flat out vec4 vColor;
+void main() { vX = iX / dot(iX, iX); vY = iY / dot(iY, iY); vO = iO; vColor = iColor; gl_Position = uVP * vec4(iO + iX * aPos.x + iY * aPos.y + iZ * aPos.z, 1.0); }`;
+const DECAL_FS = `#version 300 es
+precision highp float;
+flat in vec3 vX, vY, vO; flat in vec4 vColor;
+uniform highp sampler2D uDepth; uniform sampler2D uSurface; uniform vec3 uFocus, uAcross, uUpward, uInto;
+${SHADE}
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec3 at = vec3(gl_FragCoord.xy / vec2(textureSize(uDepth, 0)), texelFetch(uDepth, p, 0).r) * 2.0 - 1.0;
+  vec3 w = uFocus + uAcross * at.x + uUpward * at.y + uInto * at.z;
+  ivec2 object = ivec2(texelFetch(uSurface, p, 0).zw * 255.0 + 0.5);
+  if (object.x != 0 || !(object.y == 1 || (object.y == 2 && w.z < 0.03))) discard;   // 2 is all of a vault, floor and walls
+  float r = 2.0 * length(vec2(dot(w - vO, vX), dot(w - vO, vY)));
+  if (r > 1.0 || r < vColor.a) discard;
+  if (vColor.a > 0.0) { oColor = vec4(vColor.rgb, 1.0); return; }   // a ring, that glows
+  if (vColor.a < 0.0) { oColor = vec4(0.0, 0.0, 0.0, -vColor.a); return; }   // soot
+  shade(vColor.rgb, vec3(0.0, 0.0, 1.0), w, 1.0, 1.0);
 }`;
 
 // Seen from the sun, for its shadows. What glows casts none.
@@ -186,21 +245,14 @@ precision highp float;
 in vec3 vWorld;
 uniform sampler2D uCells; uniform vec2 uSize; uniform float uGrid, uZoom, uZ;
 ${SHADE}
-float lines(vec2 p, float step_, float w) {
-  vec2 d = abs(fract(p / step_ + 0.5) - 0.5) * step_;
-  vec2 l = 1.0 - smoothstep(w * 0.5, w * 0.5 + 0.8 / uZoom, d);
-  return max(l.x, l.y);
-}
+${GRID.replace("uGridOne", "0.17").replace("uGridTen", "0.13")}
 void main() {
   bool inside = all(greaterThanEqual(vWorld.xy, vec2(0.0))) && all(lessThan(vWorld.xy, uSize));
   vec2 cell = inside ? texelFetch(uCells, ivec2(vWorld.xy), 0).rg : vec2(0.42, 0.0);
-  if ((cell.g > 0.5) != (uZ < 0.0)) discard;   // the roads are drawn by themselves, lower down
+  if (abs(cell.g - 0.5) < 0.1 || (cell.g > 0.5) != (uZ < 0.0)) discard;   // a tile lies there; or the roads, which are drawn by themselves, lower down
   float s = cell.r;
   vec3 c = vec3(s);
-  if (inside) {
-    c *= 1.0 - 0.17 * uGrid * lines(vWorld.xy, 1.0, 0.012) * smoothstep(9.0, 30.0, uZoom);
-    c *= 1.0 - 0.13 * uGrid * lines(vWorld.xy, 10.0, 0.05);
-  }
+  if (inside) c *= grid(vWorld.xy);
   shade(c, vec3(0.0, 0.0, 1.0), vWorld, 1.0, 1.0);
 }`;
 
@@ -271,6 +323,7 @@ void main() { o = vec4(uLine, 1.0); }`;
 
 export class Renderer {
   dynamic = new Batch(40000);
+  decals = new Batch();   // see mark()
   mist = new Batch();     // spheres to draw as mist
   marked = new Batch();   // bodies to outline, each in its outline colour
   #static = null;
@@ -288,6 +341,13 @@ export class Renderer {
     this.outline = this.#program(FULL_VS, OUTLINE_FS);
     this.line = this.#program(VS, LINE_FS);
     this.tile = this.#program(TILE_VS, TILE_FS);
+    this.groundTile = this.#program(GROUND_TILE_VS, TILE_FS);
+    this.decal = this.#program(DECAL_VS, DECAL_FS);
+    this.lay = { vao: gl.createVertexArray(), buffer: gl.createBuffer(), count: 0 };   // the squares of ground
+    gl.bindVertexArray(this.lay.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.lay.buffer);
+    [[3, 0], [4, 12], [4, 28]].forEach(([n, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 44, at); gl.vertexAttribDivisor(i, 1); });
+    gl.bindVertexArray(null);
     this.sun = this.#program(SUN_VS, SUN_FS);
     this.haze = this.#program(MIST_VS, MIST_FS);
     this.#makeShadow();
@@ -386,12 +446,12 @@ export class Renderer {
     this.meshes[name] = { faces: { buffer, count: data.length / 12 }, look: glass ? "glass" : "tile", layer };
   }
 
-  /** The maps of all categories of tiles: for each kind of map a list of pictures of the same size. */
-  setTileMaps(...maps) {
+  /** The maps of all categories of tiles: for each kind of map a list of pictures of the same size. Returns what to give setWorld. */
+  makeTileMaps(...maps) {
     const gl = this.gl, sharp = gl.getExtension("EXT_texture_filter_anisotropic");
     const kinds = [[gl.SRGB8_ALPHA8, gl.RGBA], [gl.RG8, gl.RG], [gl.R8, gl.RED], [gl.R8, gl.RED]];
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    this.tileMaps = maps.map((list, i) => {
+    return maps.map((list, i) => {
       const t = gl.createTexture(), { width, height } = list[0], [store, format] = kinds[i];
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
       gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 5, store, width, height, list.length);   // no smaller, or neighbors on the map run into each other
@@ -405,18 +465,23 @@ export class Renderer {
 
   /**
    * The unchanging part of the world, and for each ground cell a grey shade (0-255) and whether it lies lower, by `drop`.
-   * bare: no ground is drawn, as the tiles are the floor, and what is outside is black.
+   * ground: squares of textured ground, 11 numbers each, see Tiles.square(). covered: 1 for each cell where a tile lies, so no plain ground is drawn.
+   * bare: no ground is drawn, as the tiles are the floor, and what is outside is black. maps: those of the tiles in it.
    */
-  setWorld(batch, { shade, road, w, h }, drop, bare = false) {
+  setWorld(batch, { shade, road, w, h }, drop, bare = false, maps = null, ground = [], covered = null) {
     const gl = this.gl;
+    this.tileMaps = maps;
     this.#static = batch;
     this.bare = bare;
+    this.lay.count = ground.length / 11;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.lay.buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(ground), gl.STATIC_DRAW);
     this.#upload(batch, "static", gl.STATIC_DRAW);
     this.size = [w, h];
     gl.bindTexture(gl.TEXTURE_2D, this.cells);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     const cells = new Uint8Array(w * h * 2);
-    for (let c = 0; c < w * h; c++) { cells[c * 2] = shade[c]; cells[c * 2 + 1] = road[c] * 255; }
+    for (let c = 0; c < w * h; c++) { cells[c * 2] = shade[c]; cells[c * 2 + 1] = covered?.[c] ? 128 : road[c] * 255; }
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, w, h, 0, gl.RG, gl.UNSIGNED_BYTE, cells);
     this.drop = drop;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -473,34 +538,36 @@ export class Renderer {
   #targets(w, h) {
     const gl = this.gl, old = this.#layers;
     if (old?.w === w && old.h === h) return old;
-    const texture = () => {
+    const texture = (kind = gl.RGBA8) => {
       const t = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, kind, w, h);
       for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
       return t;
     };
-    if (old) { for (const l of old.list) { gl.deleteFramebuffer(l.fbo); l.textures.forEach(t => gl.deleteTexture(t)); } gl.deleteRenderbuffer(old.depth); }
-    const depth = gl.createRenderbuffer();
-    gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
-    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+    if (old) { for (const l of old.list) { gl.deleteFramebuffer(l.fbo); l.textures.forEach(t => gl.deleteTexture(t)); } gl.deleteFramebuffer(old.paint); gl.deleteTexture(old.depth); }
+    const depth = texture(gl.DEPTH_COMPONENT24);
     const list = [0, 1].map(() => {
       const fbo = gl.createFramebuffer(), textures = [texture(), texture()];
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       textures.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0));
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
       gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
       return { fbo, textures };
     });
-    return this.#layers = { w, h, depth, list };
+    const paint = gl.createFramebuffer();   // the colors of the scene alone, to draw decals while its depth is read
+    gl.bindFramebuffer(gl.FRAMEBUFFER, paint);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, list[0].textures[0], 0);
+    return this.#layers = { w, h, depth, list, paint };
   }
 
   /** @param view {egg: [x,y,z,half width] of the window in walls around the player, or null, grid, flashes: [x,y,z,power][], time,
-   *  sun: {dir: towards it, strength: how dark shadows are, 0 for none, tint: color of the light}} */
+   *  sun: {dir: towards it, strength: how dark shadows are, 0 for none, tint: color of the light,
+   *  lamps: light for tiles in place of the matcap's, as the matcap colors walls by the way they face: {fill: from all around, key: from one side, from: towards it}, if any}} */
   render(camera, view) {
     const gl = this.gl, vp = camera.matrix(), { width: w, height: h } = this.canvas;
     const most = gl.getParameter(gl.MAX_TEXTURE_SIZE), scale = w * h <= 4e6 && 2 * Math.max(w, h) <= most ? 2 : 1;
-    const { list: [scene, front] } = this.#targets(w * scale, h * scale);
+    const { list: [scene, front], depth, paint } = this.#targets(w * scale, h * scale);
     this.#upload(this.dynamic, "dynamic", gl.DYNAMIC_DRAW);
     const { sun } = view, light = sun.strength > 0 ? this.#castShadows(camera, sun.dir) : new Float32Array(16);
 
@@ -539,21 +606,34 @@ export class Renderer {
     gl.uniform3fv(u.uFwd, camera.fwd);
     gl.uniform4fv(u.uEgg, view.egg ?? [0, 0, 0, 0]);
     gl.uniform1i(u.uGhost, 0);
-    gl.uniform1i(u.uCells, 1);
-    gl.uniform1f(u.uDrop, this.drop);
     const all = (look, layers) => { this.#draw(this.#static, "static", "faces", look, layers); this.#draw(this.dynamic, "dynamic", "faces", look, layers); };
     all("");
-    const tiled = !!this.tileMaps && [this.#static, this.dynamic].some(b => Object.entries(b.lists).some(([m, l]) => l.n && this.meshes[m].look));
+    const tiled = !!this.tileMaps && (this.lay.count > 0 || [this.#static, this.dynamic].some(b => Object.entries(b.lists).some(([m, l]) => l.n && this.meshes[m].look)));
     if (tiled) {
-      const t = common(this.tile);
+      const s = this.lay.count ? common(this.groundTile) : null, t = common(this.tile);
       gl.uniform3fv(t.uFwd, camera.fwd);
       gl.uniform4fv(t.uEgg, view.egg ?? [0, 0, 0, 0]);
       gl.uniform1i(t.uGhost, 0);
       gl.uniform1f(t.uGrid, view.grid ? 1 : 0);
       gl.uniform1f(t.uZoom, camera.zoom);
+      if (sun.lamps) { gl.uniform3fv(t.uFill, sun.lamps.fill); gl.uniform3fv(t.uKey, sun.lamps.key); gl.uniform3fv(t.uKeyFrom, sun.lamps.from); }
+      else gl.uniform3f(t.uFill, 0, 0, 0), gl.uniform3f(t.uKey, 0, 0, 0);
       this.tileMaps.forEach((map, i) => { gl.activeTexture(gl.TEXTURE4 + i); gl.bindTexture(gl.TEXTURE_2D_ARRAY, map); });
       ["uAlbedo", "uBumps", "uRough", "uMetal"].forEach((n, i) => gl.uniform1i(t[n], 4 + i));
       all("tile", true);
+      if (s) {
+        gl.useProgram(this.groundTile.p);
+        gl.uniform1i(s.uGhost, 0);
+        gl.uniform1f(s.uGrid, view.grid ? 1 : 0);
+        gl.uniform1f(s.uZoom, camera.zoom);
+        ["uAlbedo", "uBumps", "uRough", "uMetal"].forEach((n, i) => gl.uniform1i(s[n], 4 + i));
+        gl.bindVertexArray(this.lay.vao);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.lay.count);
+      }
+    }
+    if (Object.values(this.decals.lists).some(l => l.n)) this.#drawDecals(common, camera, paint, scene, depth);
+    if (tiled) {
+      gl.useProgram(this.tile.p);
       // Panes of glass go over what is behind them
       gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
       gl.enable(gl.BLEND);
@@ -589,6 +669,27 @@ export class Renderer {
     if (Object.values(this.marked.lists).some(l => l.n)) this.#outlines(vp, view.time ?? 0);
     gl.enable(gl.DEPTH_TEST);
     gl.bindVertexArray(null);
+  }
+
+  #drawDecals(common, camera, paint, scene, depth) {
+    const gl = this.gl, u = common(this.decal), [across, up, into] = camera.spans();
+    this.#upload(this.decals, "decals", gl.DYNAMIC_DRAW);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, paint);
+    gl.disable(gl.DEPTH_TEST);
+    [depth, scene.textures[1]].forEach((t, i) => { gl.activeTexture(gl.TEXTURE8 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
+    gl.uniform1i(u.uDepth, 8);
+    gl.uniform1i(u.uSurface, 9);
+    gl.uniform3fv(u.uFocus, camera.focus);
+    gl.uniform3fv(u.uAcross, across);
+    gl.uniform3fv(u.uUpward, up);
+    gl.uniform3fv(u.uInto, into);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    this.#draw(this.decals, "decals");
+    gl.disable(gl.BLEND);
+    for (const i of [1, 0]) { gl.activeTexture(gl.TEXTURE8 + i); gl.bindTexture(gl.TEXTURE_2D, null); }
+    gl.enable(gl.DEPTH_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, scene.fbo);
   }
 
   // Over the colors only: it has no edges to draw lines round

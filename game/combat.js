@@ -1,16 +1,17 @@
 import { add, sub, mul, mad, norm, len, cross, lerp, clamp, dist2d, angleTo } from "../engine/math.js";
-import { KIND, wallKind } from "../engine/renderer.js";
+import { KIND, wallKind, mark } from "../engine/renderer.js";
 import { explosive, drawWeapon } from "./weapons.js";
 import { STRIKE_AT, THROW_AT, attackTime } from "./animate.js";
 import { Death, DEATH_SOUND, deathFor } from "./deaths.js";
 import { isMelee, reach, canAim, apCost, toHit, rollAttack, rollCritical, rollDamage } from "./rules.js";
 
-const MIST = 0.016;        // metres of blood mist for each hit point
+const MIST = 0.0095;       // metres of blood mist for each hit point
 const G = 9.81, GRENADE_R = 0.06;
 const grey = v => [v, v, v];
 const rand = (a, b) => a + Math.random() * (b - a);
 const ball = () => { for (;;) { const v = [rand(-1, 1), rand(-1, 1), rand(-1, 1)]; if (len(v) < 1) return v; } };
 const BLOOD = [0.5, 0.02, 0.02];
+const SOOT = [0, 0, 0];
 const BEAM = { normal: [1, 0.99, 0.9], laser: [1, 0.25, 0.2], plasma: [0.35, 1, 0.45], electrical: [0.55, 0.8, 1], fire: [1, 0.6, 0.2] };
 
 /** Attacks and what they do: chances, bullets, blows, rockets, grenades and blasts. */
@@ -256,8 +257,8 @@ export class Combat {
       const kind = standing || ["explosion", "plasma", "electrical"].includes(how.type) ? deathFor({ ...how, bloody: who.sheet.has("Bloody Mess") }, this.random) : null;
       if (kind && !how.critical) this.#ketchup(body, from, how.amount);
       if (kind) { body.death = new Death(body, kind, from); body.push = kind === "blast" ? [0, 0] : body.push.map(v => v * 0.3); body.spin = kind === "burn" ? 0 : angleTo(body.yaw, Math.atan2(from[1] - body.pos[1], from[0] - body.pos[0])); }
-      this.game.sounds?.voice(DEATH_SOUND[kind ?? (body.fallBack ? "back" : "front")], body.pos);
-    } else if (how.amount > 0 && body.up) this.game.sounds?.voice("ao", body.pos);
+      this.game.sounds?.voice(DEATH_SOUND[kind ?? (body.fallBack ? "back" : "front")], body);
+    } else if (how.amount > 0 && body.up) this.game.sounds?.voice("ao", body);
   }
 
   /* ---- blood ---- */
@@ -265,10 +266,10 @@ export class Combat {
   // A puff of blood where a blow lands, as big as the hit points it cost
   #mist(p, way, amount) {
     if (amount <= 0) return;
-    const r = clamp(amount * MIST, 0.08, 1.4), n = Math.round(clamp(8 + amount * 0.3, 8, 36));
+    const r = clamp(amount * MIST, 0.11, 0.75), n = Math.round(clamp(8 + amount * 0.3, 8, 36));
     for (let i = 0; i < n; i++) {
       const v = ball();
-      this.game.particles.add({ mist: rand(0.2, 0.42), pos: mad(p, v, r * 0.3), vel: add(mul(way, r * rand(0.5, 4)), mul(v, r * 2)), size: r * rand(0.35, 0.8), grow: 1.1, drag: 3.2, gravity: 0.5, life: rand(0.45, 0.9) + r * 0.6, color: mul(BLOOD, rand(0.8, 1.5)) });
+      this.game.particles.add({ mist: rand(1.2, 2.5) / n, drift: rand(0.6, 1.3), pos: mad(p, v, r * 0.3), vel: add(mul(way, r * rand(0.5, 4)), mul(v, r * 2)), size: r * rand(0.35, 0.75), grow: 1.7, drag: 3.2, gravity: 0.04, life: rand(1.3, 2.6) + r * 0.6, color: mul(BLOOD, rand(0.8, 1.5)) });
     }
   }
 
@@ -476,7 +477,8 @@ export class Combat {
     });
   }
 
-  draw(batch) {
+  /** decals: the batch for marks on the ground. */
+  draw(batch, decals) {
     const { world } = this.game;
     for (const t of this.tracers) stick(batch, t.a, t.b, t.width * (1 - t.age / t.life) + 0.004, t.color);
     for (const t of this.thrown) {
@@ -496,14 +498,15 @@ export class Combat {
       const c = Math.cos(g.spin) * 0.1, n = Math.sin(g.spin) * 0.1;
       batch.add("cube", [c, 0, n], [0, 0.1, 0], [-n, 0, c], [g.pos[0] + n / 2, g.pos[1], g.pos[2] - c / 2], g.fuse < 0.5 && g.fuse * 12 % 1 > 0.5 ? [1, 1, 1] : grey(0.22), KIND.solid);
     }
-    this.stains.forEach((s, i) => {
-      const r = s.r * 2 * (0.25 + 0.75 * Math.min(1, s.age / s.time) ** 0.6), c = Math.cos(s.turn), n = Math.sin(s.turn);
-      batch.next();
-      for (const z of world.floors(...s.pos, r)) for (const [k, x] of [[1, 0], [0.62, 0.36], [0.5, -0.4]])
-        batch.add("tube", [c * r * k, n * r * k, 0], [-n * r * k * 0.8, c * r * k * 0.8, 0], [0, 0, 0.006 + (i % 9) * 0.0008], [s.pos[0] + c * x * r, s.pos[1] + n * x * r, z], s.color, KIND.decal);
-    });
-    batch.next();
-    for (const s of this.spatter) batch.add("tube", [s.r * 2, 0, 0], [0, s.r * 1.6, 0], [0, 0, 0.005], [s.pos[0], s.pos[1], world.floor(...s.pos)], s.color, KIND.decal);
+    for (const s of this.scorches) for (const k of [1, 0.62]) {
+      const r = s.r * k, c = Math.cos(s.turn) * r, n = Math.sin(s.turn) * r;
+      mark(decals, s.pos[0], s.pos[1], world.floor(s.pos[0], s.pos[1]), [c, n], [-n, c], SOOT, -0.45);
+    }
+    for (const s of this.stains) {
+      const r = s.r * (0.25 + 0.75 * Math.min(1, s.age / s.time) ** 0.6), c = Math.cos(s.turn), n = Math.sin(s.turn);
+      for (const [k, x] of [[1, 0], [0.62, 0.72], [0.5, -0.8]]) mark(decals, s.pos[0] + c * x * r, s.pos[1] + n * x * r, world.floor(...s.pos), [c * r * k, n * r * k], [-n * r * k * 0.8, c * r * k * 0.8], s.color);
+    }
+    for (const s of this.spatter) mark(decals, s.pos[0], s.pos[1], world.floor(...s.pos), [s.r, 0], [0, s.r * 0.8], s.color);
     for (const s of this.splashes) {
       const t = s.age - s.wait;
       if (t < 0) continue;
@@ -512,10 +515,6 @@ export class Combat {
       batch.add("tube", add(across(c), [0, 0, n]), add(across(-n * 0.8), [0, 0, c * 0.8]), mul(s.out, 0.006), s.pos, s.color, s.kind);
       const run = s.run * (1 - Math.exp(-t * 0.9));   // and it trickles down
       if (run > 0.01) batch.add("cube", across(Math.max(0.014, s.r * 0.22)), mul(s.out, 0.01), [0, 0, run], [s.pos[0], s.pos[1], s.pos[2] - run], s.color, s.kind);
-    }
-    for (const s of this.scorches) for (const low of world.floors(s.pos[0], s.pos[1], s.r)) for (const [k, z, v] of [[1, 0.004, 0.4], [0.62, 0.005, 0.3]]) {
-      const r = s.r * 2 * k, c = Math.cos(s.turn) * r, n = Math.sin(s.turn) * r;
-      batch.add("tube", [c, n, 0], [-n, c, 0], [0, 0, z], [s.pos[0], s.pos[1], low], grey(v), KIND.decal);
     }
   }
 }

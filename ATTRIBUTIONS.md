@@ -31,19 +31,28 @@ Reference for the rules by which `game/vault.js` lays out vaults. No map or part
 
 ## 3D Models
 
-All models and textures in `assets/vault/` and `assets/caves/` are made from scratch by the scripts in `tools/`. These were looked at; nothing was copied from them.
+All models and textures in `assets/vault/`, `assets/elevator/`, `assets/caves/`, `assets/goth_conc/`, `assets/red_brick/`, `assets/desert/`, `assets/road/` and `assets/curb/` are made from scratch by the scripts in `tools/`. These were looked at; nothing was copied from them.
 
 Black Isle Studios (1998) 'depolvb.map', 'gecktunl.map' and 'klatoxcv.map', in *Fallout 2* [Video game]. Interplay Productions.
 Reference for the rock of the cave tiles.
 
+Black Isle Studios (1998) 'denbus1.map', 'denbus2.map', 'klamall.map', 'ncrent.map', 'newr1.map' and 'reddown.map', in *Fallout 2* [Video game]. Interplay Productions.
+Reference for the walls and ornaments of the gothic concrete and red brick tiles.
+
+Black Isle Studios (1998) 'denbus1.map', 'desert2.map', 'newr1.map' and 'redment.map', and the floor tiles 'edg', 'road' and 'curb', in *Fallout 2* [Video game]. Interplay Productions.
+Reference for the desert, road and curb tiles: which tile goes where, and their colors.
+
 Black Isle Studios (1998) 'vault13.map', in *Fallout 2* [Video game]. Interplay Productions.
-Reference for the colors, slabs and fittings of the vault tiles.
+Reference for the colors, slabs, fittings and rising doors of the vault tiles, and for the elevator.
 
 Project 2241 (2026) *Fallout 2 Remastered in HD — Klamath Walkthrough* [Video]. 23 December. Available at: https://youtu.be/duXBtuVJlhg?t=395 (Accessed: 24 December 2026).
 Reference for the painting style and weathering of the vault tiles, and the broken rock of the cave tiles.
 
 Abdurakhman (no date) *Restyling Van Buren* [3D models]. Available at: https://abdurakhman.itch.io/restyling-van-buren (Accessed: 24 December 2026).
 Used as reference only, for which vault tiles to make. Its page states no license, so none of its models or textures are included or adapted here.
+
+INGSOC1984 (2026) *Mega Architectural Ornaments & Emblems Bundle* [3D models]. 15 January. Available at: https://sketchfab.com/3d-models/mega-architectural-ornaments-emblems-bundle-402eceb8465e45f3adf9ba4556f746f0 (Accessed: 24 December 2026).
+Inspiration only, for the eagle, herald, sentinel and winged corners of the gothic concrete tiles. None of its models or textures are included or adapted. CC BY 4.0.
 
 ## Game Data
 
@@ -54,6 +63,17 @@ Source of the weapon, ammo and armor statistics and item names in `game/weapons.
 
 Blender Foundation (2026) *basic_bright* [Matcap image]. In: *Blender* (Version 5.2) [Computer program]. Available at: https://www.blender.org (Accessed: 23 December 2026).
 Converted to `engine/matcap.png`. CC0 or public domain.
+
+## Music
+
+Armstrong, L. (1951) 'A Kiss to Build a Dream On' [Song]. In: *Fallout 2* (1998) [Video game]. Interplay Productions.
+Played from the player's own copy, from the jukebox only. Not included.
+
+Fallout Wiki (no date) *Fallout 2 soundtrack*. Available at: https://fallout.fandom.com/wiki/Fallout_2_soundtrack (Accessed: 25 December 2026).
+Source of the track titles in `game/music.js`, together with its page on each track.
+
+Morgan, M. (1998) *Fallout 2* [Soundtrack]. In: *Fallout 2* [Video game]. Interplay Productions.
+Played from the player's own copy. None of it is included.
 
 ## Sound Effects
 

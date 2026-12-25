@@ -3,6 +3,7 @@ import { decodeAcm } from "../engine/acm.js";
 import { soundNames, soundFile } from "./fallout2.js";
 import { clamp } from "../engine/math.js";
 import { DOOR_SOUNDS } from "./doors.js";
+import { Music } from "./music.js";
 
 // Interface sounds, by what they are for in Fallout 2. Buttons have one for the press and one for the release.
 const BUTTONS = { menu: ["nmselec0", "nmselec1"], small: ["ib1p1xx1", "ib1lu1x1"], medium: ["ib2p1xx1", "ib2lu1x1"], large: ["ib3p1xx1", "ib3lu1x1"] };
@@ -13,7 +14,7 @@ const HEARD = 34, NEAR = 24;   // metres at which a sound has faded out, and the
 // The letter in a critter's idle sound for what it holds, by the weapon's model, as Fallout 2 names them
 const HOLDING = { knife: "d", club: "e", hammer: "f", bat: "f", spear: "g", pistol: "h", smg: "i", rifle: "j", heavy: "k", minigun: "l", launcher: "m" };
 
-/** The game's sound effects, all from the linked Fallout 2. Without it everything is silent. */
+/** The game's sound effects and music, all from the linked Fallout 2. Without it everything is silent. */
 export class Sounds {
   names = new Set();
   #beep = 0;
@@ -21,6 +22,7 @@ export class Sounds {
   constructor(game) {
     this.game = game;
     this.audio = new Audio(async name => { const { samples, rate } = decodeAcm(await soundFile(name)); return { samples, rate }; });
+    this.music = new Music(this.audio);
     this.volume = Number(localStorage.getItem("volume") ?? 0.7);
     const unlock = () => this.audio.unlock();
     for (const e of ["pointerdown", "keydown"]) window.addEventListener(e, unlock, true);
@@ -32,6 +34,7 @@ export class Sounds {
   /** Read the list of sounds after the folder is linked. */
   async refresh() {
     this.audio.forget();
+    this.music.refresh();
     this.names = new Set(await soundNames());
     for (const n of [...Object.values(BUTTONS).flat(), ...Object.values(EVENTS), ...Object.values(BLOWS).flat(), ...["a", ...Object.values(HOLDING)].map(c => `hmxxxx${c}a`), "hfxxxxaa"]) if (this.names.has(n)) this.audio.prepare(n);
   }
@@ -83,8 +86,11 @@ export class Sounds {
   empty(weapon, pos) { if (weapon.sound) this.#weapon("o", weapon, weapon.modes[0], pos); }
   attack(weapon, mode, pos) { if (weapon.sound) this.#weapon("a", weapon, mode, pos); else this.#play(BLOWS[mode.kind][0], this.#place(pos)); }
   fly(weapon, mode, pos) { if (weapon.sound) this.#weapon("f", weapon, mode, pos); }
-  /** Someone hit or dying. code: the last two letters of a critter's sound. All have the man's voice, the only one with every sound. */
-  voice(code, pos) { this.#play("hmxxxx" + code, this.#place(pos)); }
+  /** Someone hit or dying. code: the last two letters of a critter's sound. Women have their own voice where there is one: only the man's has every sound. */
+  voice(code, { pos, sheet }) {
+    const own = "hfxxxx" + code;
+    this.#play(sheet.sex === "Female" && this.names.has(own) ? own : "hmxxxx" + code, this.#place(pos));
+  }
   /** Someone at ease shifting about. Louder the nearer they are to the middle of the view. */
   idle(c) {
     const own = (c.sheet.sex === "Female" ? "hfxxxx" : "hmxxxx") + (HOLDING[c.weapon.model] ?? "a") + "a";

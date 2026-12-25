@@ -1,4 +1,4 @@
-"""What the tile-sets have in common: writing maps, game materials, laying out, and exporting. Used by build_vault.py and build_caves.py."""
+"""What the tile-sets have in common: writing maps, game materials, laying out, and exporting. Used by the build_*.py scripts."""
 import json, math, os, re, struct, time
 import bpy
 import numpy as np
@@ -103,11 +103,11 @@ def box_mesh(name, boxes):
     return me
 
 
-def done(bm, name, materials):
+def done(bm, name, materials, sharp=40):
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
     if not any(p.material_index for p in me.polygons): materials = materials[:1]
     for m in materials: me.materials.append(m)
-    me.set_sharp_from_angle(angle=math.radians(40))
+    if sharp: me.set_sharp_from_angle(angle=math.radians(sharp))
     return me
 
 
@@ -151,7 +151,7 @@ def export(out, shelf):
     for m, b in bare.items(): n = b.name; bpy.data.materials.remove(b); m.name = n
 
 
-def manifest(out, prefix, materials, assets, collision, glass={}, motion={}):
+def manifest(out, prefix, materials, assets, collision, glass={}, motion={}, extra={}):
     info = {"units": "meters, z up", "textures": {k: "%s_%s.webp" % (prefix, k) for k in KINDS}, "materials": materials, "assets": {}}
     for name, (source, chunks) in assets.items():
         with open(os.path.join(out, name + ".glb"), "rb") as f: f.read(12); n, _ = struct.unpack("<II", f.read(8)); g = json.loads(f.read(n))
@@ -163,7 +163,7 @@ def manifest(out, prefix, materials, assets, collision, glass={}, motion={}):
              "collision": [[[round(v, 3) for v in b] for b in collision[m]] for m, *_ in chunks]}
         if any(m in glass for m, *_ in chunks): a["glass"] = [[[round(v, 3) for v in b] for b in glass.get(m, [])] for m, *_ in chunks]
         if name in motion: a["door"] = dict(zip(("in", "cell", "opens"), motion[name]))
-        info["assets"][name] = a
+        info["assets"][name] = {**a, **extra.get(name, {})}
     with open(os.path.join(out, prefix + ".json"), "w") as f: f.write(re.sub(r"\[[^\[\]{}]*\]", lambda m: " ".join(m[0].split()).replace("[ ", "[").replace(" ]", "]"), json.dumps(info, indent=1)) + "\n")   # short lists on one line
     say("vertices:", {k: v["vertices"] for k, v in info["assets"].items()})
 

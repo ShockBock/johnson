@@ -248,7 +248,10 @@ def short(P):
 def short_left(P): slab(P, rect(-0.3, 0.5, 0, H), front="plain front", back="plain back")      # for a post on its left
 
 
-def double(P): slab(P, splits=(0.7,))
+LINE = 0.70                               # the seam across a wall, which the skirts of the grid walls run on from
+
+
+def double(P): slab(P, splits=(LINE,))
 
 
 def grid(P, side):
@@ -259,10 +262,10 @@ def grid(P, side):
     for u in (u0 + 0.065, u1 - 0.065):
         P.part(m(circle(u, 1.62, 0.046)), X1 - 0.03, 0, taper=[(X1 - 0.004, 0), (X1 + 0.004, 0.012)], bevel=0.002, mat="steel", lo=False)
     for k in range(3): P.part(m(rrect(u0 + 0.137 + k * 0.026, u0 + 0.151 + k * 0.026, v0 + 0.03, v1 - 0.03, 0.006)), X1 - 0.03, X1 - 0.002, bevel=0.003, mat="dark", lo=False)
-    skirt = [(-0.5 + GAP * 2, 0), (0.5 - GAP, 0), (0.5 - GAP, 0.66), (0.06, 0.70), (-0.5 + GAP * 2, 0.10)]
+    skirt = [(-0.5 + GAP * 2, 0), (0.5 - GAP, 0), (0.5 - GAP, LINE), (0.06, LINE), (-0.5 + GAP * 2, 0.10)]
     P.part(m(skirt), X1 - 0.01, X1 + 0.022, bevel=0.008, cuts=[(m(c), a, b) for c, a, b in louvers(P, 0.12, 0.40, 0.22, 0.46, 4, X1 + 0.022)],
            runs=lambda p, q: "drop" if p[1] == q[1] == 0 else None)
-    for u, v in ((-0.36, 0.06), (0.44, 0.06), (0.44, 0.6), (0.07, 0.62)): bolt(P, u * side, v, X1 + 0.022)
+    for u, v in ((-0.36, 0.06), (0.44, 0.06), (0.44, 0.62), (0.07, 0.62)): bolt(P, u * side, v, X1 + 0.022)
 
 
 def junction(P):
@@ -471,20 +474,22 @@ def armored(P):
 
 
 def lift_leaf(P):
-    """One plate over both cells, drawn on the left one. Goes straight up, or down."""
+    """One plate over both cells, drawn on the left one, after v13doors.frm but without the number. Goes straight up."""
     a, b, x0, x1 = JAMB_Y - 0.02, 1 - JAMB_Y + 0.02, 0.372, 0.428
-    P.part(rect(a, b, 0.0, DOOR + 0.02), x0, x1, mat="door", bevel=0.005, front=P.name + " face", back=P.name + " face")
+    P.part(rect(a, b, 0.0, DOOR + 0.02), x0, x1, mat="dark", bevel=0.005, front=P.name + " face", back=P.name + " face")
+    # The plate narrows towards the floor, between the feet of the frame, with a rim around that part
+    left = [(a + 0.02, 0.56), (a + 0.09, 0.47), (a + 0.17, 0.07), (a + 0.21, 0.025)]
+    mirror = lambda p: [(1 - u, v) for u, v in p][::-1]
+    body, w = left + mirror(left), 0.045
+    rim = [(a + 0.02 + w, 0.575), (a + 0.09 + w, 0.485), (a + 0.17 + w, 0.10), (a + 0.21 + w * 0.7, 0.025 + w)]
     for x, d in ((x1, 1), (x0, -1)):
-        def relief(name, poly, h, i, mat): P.part(poly, x, 0, taper=[(x + d * h * 0.6, 0), (x + d * h, i)], mat=mat, bevel=0.003, front=P.name + name, hi=d > 0)
-        # A heavy surround that steps in towards the bottom, and four ribs
-        relief(" step", [(a + 0.02, 0.0), (0.5 - 0.42, 0.0), (0.5 - 0.42, 0.14), (0.5 + 0.42, 0.14), (0.5 + 0.42, 0.0), (b - 0.02, 0.0), (b - 0.02, 0.52), (b - 0.09, 0.60), (b - 0.09, DOOR),
-                         (b - 0.17, DOOR), (b - 0.17, 0.56), (b - 0.24, 0.48), (a + 0.24, 0.48), (a + 0.17, 0.56), (a + 0.17, DOOR), (a + 0.09, DOOR), (a + 0.09, 0.60), (a + 0.02, 0.52)], 0.018, 0.007, "steel")
-        for k in range(4): relief(" rib%d" % k, rrect(a + 0.23, b - 0.23, 0.68 + k * 0.28, 0.80 + k * 0.28, 0.04), 0.016, 0.012, "door")
+        def relief(name, poly, h, i, mat, **k): P.part(poly, x, 0, taper=[(x + d * h * 0.6, 0), (x + d * h, i)], mat=mat, bevel=0.003, front=P.name + name, hi=d > 0, **k)
+        relief(" body", [(a + 0.02, DOOR + 0.01)] + body + [(b - 0.02, DOOR + 0.01)], 0.008, 0.005, "door")
+        relief(" rim", body + (rim + mirror(rim))[::-1], 0.018, 0.006, "steel")
         if d > 0 and HI:
-            P.part(rect(a + 0.10, b - 0.10, 0.20, 0.36), x1 + 0.01, x1 + 0.021, mat="hazard", bevel=0.002)
-            for u in (a + 0.06, b - 0.06, a + 0.13, b - 0.13):
-                for v in (0.44, 0.75, 1.2, 1.65):
-                    if (abs(u - 0.5) < 0.6) == (v > 0.5): bolt(P, u, v, x1 + 0.016, 0.011, "dark")
+            for k in range(7): bolt(P, 0.02 + k * 0.16, 0.16, x1 + 0.007, 0.009, "steel")
+            for u in (a + 0.075, b - 0.075):
+                for v in (0.72, 1.2, 1.68): bolt(P, u, v, x1 + 0.007, 0.010, "steel")
 
 
 def button(P):
@@ -552,7 +557,7 @@ for _name, (_source, _chunks) in list(ASSETS.items()):
 MOTION = {
     "vault_door_leaf_1_1": ("vault_wall_door_sluice", 0, [0, -0.72, 0]), "vault_door_leaf_1_2": ("vault_wall_door_sluice", 0, [0, -0.72, 0]),
     "vault_door_leaf_2_1": ("vault_wall_door_sluice", 1, [0, 0.72, 0]), "vault_door_leaf_2_2": ("vault_wall_door_sluice", 1, [0, 0.72, 0]),
-    "vault_door_leaf_armored": ("vault_wall_door_sluice", 0, [0, -1.42, 0]), "vault_door_lifting": ("vault_wall_door_lifting", 0, [0, 0, 1.85]),
+    "vault_door_leaf_armored": ("vault_wall_door_sluice", 0, [0, -1.42, 0]), "vault_door_lifting": ("vault_wall_door_sluice", 0, [0, 0, 1.85]),
 }
 
 
@@ -681,10 +686,10 @@ def surfaces():
 
 # ---------------------------------------------------------------- building, unwrapping, baking
 
-def make_pieces():
+def make_pieces(pieces):
     global HI
     out = []
-    for name, fn, group in PIECES:
+    for name, fn, group in pieces:
         P = Piece(name, group)
         for HI in (True, False): P.count = 0; fn(P)
         HI = False
@@ -822,7 +827,7 @@ def reduce(a):
     return a.reshape(SIZE, k, SIZE, k, -1).mean((1, 3))
 
 
-def save_maps(maps):
+def save_maps(maps, out=OUT, prefix="vault"):
     """Writes the maps next to the assets. Blender's own Python has no Pillow, so the pictures go through Blender."""
     srgb = lambda c: np.where(c <= 0.0031308, c * 12.92, 1.055 * np.maximum(c, 1e-8) ** (1 / 2.4) - 0.055)
     n = reduce(maps["normal"]) * 2 - 1; empty = (np.abs(n).sum(-1) > 2.9)     # never reached by the bake
@@ -830,7 +835,7 @@ def save_maps(maps):
     data = {"albedo": np.dstack([srgb(np.clip(reduce(maps["albedo"]), 0, 1)), reduce(maps["alpha"])[..., :1]]), "normal": n * 0.5 + 0.5,
             "roughness": reduce(maps["roughness"]), "metallic": reduce(maps["metallic"])}
     data["albedo"][..., 3][data["albedo"][..., 3] < 0.05] = 1
-    return write_maps(OUT, "vault", data)
+    return write_maps(out, prefix, data)
 
 
 def game_mesh(P, fit, materials):
@@ -864,15 +869,20 @@ def mirrored(me, name, matrix, more=(), drop=None):
     return done(bm, name, list(me.materials))
 
 
+def make_set(out, prefix, pieces, mats):
+    """Builds and bakes the pieces of a set: its two materials, and its meshes by name."""
+    bpy.context.scene.unit_settings.system = "METRIC"; os.makedirs(out, exist_ok=True)
+    pieces = make_pieces(pieces); say("built", len(pieces), "meshes")
+    hi, target, fit = bake_meshes(pieces, mats)
+    images = save_maps(bake(hi, target, mats), out, prefix)
+    for o in (hi, target): bpy.data.objects.remove(o)
+    game = [game_material(prefix, images, False), game_material(prefix + "_glass", images, True)]
+    return game, {P.name: game_mesh(P, fit, game) for P in pieces}
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    s = bpy.context.scene; s.unit_settings.system = "METRIC"; os.makedirs(OUT, exist_ok=True)
-    pieces = make_pieces(); say("built", len(pieces), "meshes")
-    mats = surfaces(); hi, target, fit = bake_meshes(pieces, mats)
-    images = save_maps(bake(hi, target, mats))
-    for o in (hi, target): bpy.data.objects.remove(o)
-    game = [game_material("vault", images, False), game_material("vault_glass", images, True)]
-    meshes = {P.name: game_mesh(P, fit, game) for P in pieces}
+    game, meshes = make_set(OUT, "vault", PIECES, surfaces())
     turn_y, turn_x = [(1, 0, 0, 0), (0, -1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)], [(-1, 0, 0, X0 + X1), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)]
     meshes["sluice_right"] = mirrored(meshes["sluice_left"], "sluice_right", turn_y)
     meshes["lifting_right"] = mirrored(meshes["lifting_left"], "lifting_right", turn_y)

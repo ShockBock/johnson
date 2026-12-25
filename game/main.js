@@ -1,4 +1,4 @@
-import { Renderer, Batch, KIND, wallKind } from "../engine/renderer.js";
+import { Renderer, Batch, KIND, GROUND, wallKind, mark } from "../engine/renderer.js";
 import { Camera } from "../engine/camera.js";
 import { Input } from "../engine/input.js";
 import { DROP } from "../engine/world.js";
@@ -27,11 +27,12 @@ import { calledShot, skilldex, optionsMenu } from "./panels.js";
 const OUTLINE = { player: [0, 0.88, 0], friendly: [0, 0.88, 0], neutral: [0.94, 0.94, 0], hostile: [0.94, 0, 0] };
 const STANCE_AP = 2, INVENTORY_AP = 4, LOOT_AP = 3, LOOT_REACH = 1.5, STOOP = 0.32, SKILL_USES = 3, EDGE = 6;
 const RED = "#ff0000", YELLOW = "#fcfc00", WHITE = "#ffffff";
+const SETS = { urban: ["goth_conc/goth_conc.json", "red_brick/red_brick.json", "desert/desert.json", "road/road.json", "curb/curb.json"], vault: ["caves/caves.json", "vault/vault.json", "elevator/elevator.json"] };   // of tiles
 const WHY = { ap: "Not enough action points.", range: "Target out of range.", blocked: "Your aim is blocked.", ammo: "Out of ammo." };
 
 class Game {
   state = "title";         // "title", "create" or "play"
-  grid = true;
+  grid = false;
   cursor = "move";         // "move", "look" or "aim"
   paused = false;          // by the player, in real time
   offset = [0, 0, 0];      // camera panned away from the player
@@ -45,8 +46,8 @@ class Game {
   time = 0;                // seconds the page has run
   clock = START;           // date and time in the game, in milliseconds (see sun.js)
   fallout2 = { linked: false, path: null, problem: null };
-  tiles = null;            // see #loadTiles
-  #loading = null;
+  tiles = {};              // for each kind of place, see #loadTiles
+  #loading = {};
   #plan = null;            // the walk under the cursor
   #seen = new Set(); #look = 0; #fidget = 2;
 
@@ -59,7 +60,8 @@ class Game {
     this.player = new Character(0, 0, -Math.PI / 3, PLAYER_COLORS, { side: "player" });
     const query = new URLSearchParams(location.search), seed = k => Number(query.get(k)) || undefined;
     this.settle("urban", seed("seed"));
-    if (query.has("vault")) this.#loadTiles().then(() => { this.settle("vault", seed("vault")); if (this.state === "play") this.arrive(); }, e => console.error(e));
+    this.#loadTiles("urban").then(() => { if (!this.underground) this.#draw(); }, e => console.error(e));   // until then walls are plain
+    if (query.has("vault")) this.#loadTiles("vault").then(() => { this.settle("vault", seed("vault")); if (this.state === "play") this.arrive(); }, e => console.error(e));
     this.hud = new Hud(this);
     this.ui = document.getElementById("ui");
     this.#controls();
@@ -92,7 +94,8 @@ class Game {
     if (!first && this.state === "play") this.settle("urban");
     this.state = "title";
     this.beyondTitle = false;
-    const show = () => this.#show(titleScreen({ status: this.fallout2, newGame: () => this.create(), link: () => this.linkFolder(() => this.toTitle()), settings: () => this.settings(), changes: () => this.changes(), exit: exitGame }));
+    this.sounds.music.at("title");
+    const show = () => this.#show(titleScreen({ status: this.fallout2, newGame: () => this.create(), link: () => this.linkFolder(() => this.toTitle()), settings: () => this.settings(), changes: () => this.changes(), exit: () => { this.sounds.music.at(null); exitGame(); } }));
     show();
     if (!first) this.checkFallout2().then(changed => { if (changed && this.state === "title" && !this.beyondTitle) show(); });
   }
@@ -144,10 +147,10 @@ class Game {
   /** On to another place with the same character: "urban" or "vault". */
   async travel(kind) {
     if (this.battle.active) return this.log("You can't leave during combat.");
-    if (kind === "vault" && !this.tiles) {
+    if (kind === "vault" && !this.tiles.vault) {
       this.log("You look for a vault.");
       const { place, player } = this;
-      try { await this.#loadTiles(); } catch (e) { console.error(e); return this.log("You can't find one."); }
+      try { await this.#loadTiles("vault"); } catch (e) { console.error(e); return this.log("You can't find one."); }
       if (this.place !== place || this.player !== player || this.state !== "play" || this.player.dead || this.battle.active) return;   // things have moved on
     }
     this.settle(kind);
@@ -155,13 +158,14 @@ class Game {
     this.log(kind === "vault" ? "The vault door closes behind you." : "You reach another town.");
   }
 
-  /** The textured tiles, loaded when first needed. */
-  #loadTiles() {
-    return this.#loading ??= loadTiles(this.renderer, ["caves/caves.json", "vault/vault.json"].map(f => new URL("../assets/" + f, import.meta.url).href))
-      .then(tiles => { this.tiles = tiles; }, e => { this.#loading = null; throw e; });
+  /** The textured tiles of a kind of place, loaded when first needed. */
+  #loadTiles(kind) {
+    return this.#loading[kind] ??= loadTiles(this.renderer, SETS[kind].map(f => new URL("../assets/" + f, import.meta.url).href))
+      .then(tiles => { this.tiles[kind] = tiles; }, e => { this.#loading[kind] = null; throw e; });
   }
 
   arrive() {
+    this.sounds.music.at(this.underground ? "vault" : "urban");
     this.everyone[0] = this.player;
     Object.assign(this.player, { pos: [...this.place.spawn, this.world.floor(...this.place.spawn)], path: [], push: [0, 0], action: null, throwing: null, strike: null, sneaking: false });
     this.camera.focus = [...this.place.spawn, 0];
@@ -201,16 +205,7 @@ class Game {
     this.world = place.world;
     this.underground = vault;
     if (vault) this.sounds.prepareDoors();
-    const batch = new Batch();
-    if (vault) {
-      for (const t of place.tiles) this.tiles.add(batch, t.name, t.x, t.y, 0, t.turns, t.kind, t.tint);
-      for (const b of this.world.props) if (b.color) batch.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, b.color, b.glow ? KIND.glow : KIND.solid);
-    } else for (const b of this.world.boxes) {
-      const v = b.crate ? 0.75 : 0.9;
-      batch.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, [v, v, v], wallKind(b));
-    }
-    for (const c of this.world.curbs()) batch.box(c.x0, c.y0, -DROP, c.x1, c.y1, 0.003, [0.8, 0.8, 0.8]);
-    this.renderer.setWorld(batch, this.world, DROP, vault);
+    this.#draw();
     this.particles = new Particles();
     this.particles.floor = (x, y) => this.world.floor(x, y);
     this.particles.strike = (p, step) => this.combat.strike(p, step);
@@ -223,6 +218,31 @@ class Game {
     this.camera.focus = [...place.spawn, 0];
     this.order = this.marker = this.target = null;
     history.replaceState(null, "", (vault ? "?vault=" : "?seed=") + seed);
+  }
+
+  /** Hand all that doesn't move to the renderer. */
+  #draw() {
+    const { world, place, underground: vault } = this, batch = new Batch(), tiles = this.tiles[vault ? "vault" : "urban"];
+    if (tiles) for (const t of place.tiles) tiles.add(batch, t.name, t.x, t.y, 0, t.turns, t.kind, t.tint, 1, t.short);
+    for (const b of world.props) if (b.color) batch.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, b.color, b.glow ? KIND.glow : KIND.solid);
+    if (!vault) for (const b of world.boxes) {
+      if (b.prop || (tiles && b.tall)) continue;
+      const v = b.crate ? 0.75 : 0.9;
+      batch.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, [v, v, v], wallKind(b));
+    }
+    if (tiles && place.ground) {
+      const { object } = batch, ground = [], covered = new Uint8Array(world.w * world.h);
+      batch.object = GROUND;
+      for (const g of place.ground) {
+        covered[world.cell(g.i, g.j)] = 1;
+        if (tiles.isSquare(g.name)) tiles.square(ground, g.name, g.i, g.j, g.heights ?? [g.z, g.z, g.z, g.z]);
+        else tiles.add(batch, g.name, g.i + 0.5, g.j + 0.5, g.z ?? g.heights[0], 0, KIND.solid);
+      }
+      batch.object = object;
+      return this.renderer.setWorld(batch, world, DROP, false, tiles.maps, ground, covered);
+    }
+    for (const c of world.curbs()) batch.box(c.x0, c.y0, -DROP, c.x1, c.y1, 0.003, [0.8, 0.8, 0.8]);
+    this.renderer.setWorld(batch, world, DROP, vault, tiles?.maps);
   }
 
   /** Combat began or ended: bystanders duck or get up. */
@@ -634,8 +654,8 @@ class Game {
       const x = d.i + 0.5, y = d.j + (d.dir === "v" ? 1.5 : 0.5), open = smooth(d.open);
       batch.next();
       for (const name of d.leaves) {
-        const { cell, opens: [, along, up] } = this.tiles.assets[name].door, k = cell + along * open;
-        this.tiles.add(batch, name, d.dir === "v" ? x : x + k, d.dir === "v" ? y - k : y, up * open, d.dir === "v" ? 2 : 3, d.dir === "v" ? KIND.wallY : KIND.wallX, undefined, up ? 1 - 0.98 * open : 1);
+        const { cell, opens: [, along, up] } = this.tiles.vault.assets[name].door, k = cell + along * open;
+        this.tiles.vault.add(batch, name, d.dir === "v" ? x : x + k, d.dir === "v" ? y - k : y, up * open, d.dir === "v" ? 2 : 3, d.dir === "v" ? KIND.wallY : KIND.wallX, undefined, up ? 1 - 0.98 * open : 1);
       }
     }
   }
@@ -657,6 +677,7 @@ class Game {
     r.resize();
     camera.width = r.canvas.clientWidth; camera.height = r.canvas.clientHeight;
     batch.clear();
+    r.decals.clear();
     r.marked.clear();
     r.mist.clear();
     for (const c of this.everyone) {
@@ -675,7 +696,7 @@ class Game {
       else batch.box(d.pos[0] - 0.1, d.pos[1] - 0.1, d.pos[2], d.pos[0] + 0.1, d.pos[1] + 0.1, d.pos[2] + 0.12, [0.5, 0.45, 0.35]);
     }
     if (this.world.doors.length) this.#drawDoors(batch);
-    combat.draw(batch);
+    combat.draw(batch, r.decals);
     this.particles.draw(batch, r.mist);
     if (playing) this.#overlays(batch);
 
@@ -718,7 +739,7 @@ class Game {
 
   #overlays(batch) {
     const { player: p, target, combat, camera, battle } = this;
-    const ring = (pos, size, color, z = 0.02) => batch.add("ring", [size, 0, 0], [0, size, 0], [0, 0, 1], [pos[0], pos[1], this.world.floor(pos[0], pos[1]) + z], color, KIND.glow);
+    const ring = (pos, size, color, inner = 0.8) => mark(this.renderer.decals, pos[0], pos[1], this.world.floor(pos[0], pos[1]), [size / 2, 0], [0, size / 2], color, inner);
     if (this.marker) {
       const m = this.marker;
       m.age += 1 / 60;
@@ -748,7 +769,7 @@ class Game {
       end = throwPlan.end;
     }
     const r = p.mode.kind === "throw" ? 5 : 7;
-    batch.add("hoop", [r, 0, 0], [0, r, 0], [0, 0, 1], [end[0], end[1], this.world.floor(end[0], end[1]) + 0.02], [0.9, 0.9, 0.9], KIND.glow);
+    ring(end, r, [0.9, 0.9, 0.9], 0.976);
   }
 }
 

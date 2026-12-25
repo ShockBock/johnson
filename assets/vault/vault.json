@@ -424,14 +424,14 @@
    "cells": [
     [0, 0]
    ],
-   "vertices": [764],
+   "vertices": [332],
    "collision": [
     [
      [0.354, -0.22, 0, 0.446, 1.22, 1.87]
     ]
    ],
    "door": {
-    "in": "vault_wall_door_lifting",
+    "in": "vault_wall_door_sluice",
     "cell": 0,
     "opens": [0, 0, 1.85]
    }

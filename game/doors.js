@@ -1,7 +1,7 @@
-// Doors that slide by themselves. For each kind: the letter of its sound in Fallout 2, seconds to open, and from how far along their way it opens for people.
+// Doors that open by themselves. For each kind: the letter of its sound in Fallout 2, seconds to open, and from how far along their way it opens for people.
 const DOORS = {
-  sluice: { sound: "a", time: 0.6, reach: 2.2 },     // the vaults' own doors
-  lifting: { sound: "k", time: 0.7, reach: 2.2 },    // elevators
+  lifting: { sound: "a", time: 0.6, reach: 2.2 },    // the vaults' own doors
+  elevator: { sound: "k", time: 0.7, reach: 2.2 },
   armored: { sound: "o", time: 1.2, reach: 4 }       // Vault 13's outer door
 };
 export const DOOR_SOUNDS = Object.values(DOORS).flatMap(d => ["o", "c"].map(way => `s${way}doors${d.sound}`));   // opening and closing

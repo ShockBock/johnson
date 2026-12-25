@@ -1,0 +1,860 @@
+{
+ "units": "meters, z up",
+ "textures": {
+  "albedo": "curb_albedo.webp",
+  "normal": "curb_normal.webp",
+  "roughness": "curb_roughness.webp",
+  "metallic": "curb_metallic.webp"
+ },
+ "materials": ["curb"],
+ "assets": {
+  "curb_01": {
+   "file": "curb_01.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [154],
+   "collision": [
+    [
+     [-0.42, -0.42, -0.2, 0.5, 0.5, 0],
+     [-0.5, -0.5, -0.2, -0.42, 0.5, -0.1],
+     [-0.42, -0.5, -0.2, 0.5, -0.42, -0.1]
+    ]
+   ],
+   "classic": "curb01.frm",
+   "corners": "0000",
+   "curb": "SW"
+  },
+  "curb_02": {
+   "file": "curb_02.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [-0.5, -0.42, -0.2, 0.5, 0.5, 0],
+     [-0.5, -0.5, -0.2, 0.5, -0.42, -0.1]
+    ]
+   ],
+   "classic": "curb02.frm",
+   "corners": "0000",
+   "curb": "S"
+  },
+  "curb_03": {
+   "file": "curb_03.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [-0.5, -0.42, -0.2, 0.5, 0.5, 0],
+     [-0.5, -0.5, -0.2, 0.5, -0.42, -0.1]
+    ]
+   ],
+   "classic": "curb03.frm",
+   "corners": "0000",
+   "curb": "S"
+  },
+  "curb_04": {
+   "file": "curb_04.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [-0.5, -0.42, -0.2, 0.5, 0.5, 0],
+     [-0.5, -0.5, -0.2, 0.5, -0.42, -0.1]
+    ]
+   ],
+   "classic": "curb04.frm",
+   "corners": "0000",
+   "curb": "S"
+  },
+  "curb_05": {
+   "file": "curb_05.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [-0.5, -0.42, -0.2, 0.5, 0.5, 0],
+     [-0.5, -0.5, -0.2, 0.5, -0.42, -0.1]
+    ]
+   ],
+   "classic": "curb05.frm",
+   "corners": "0000",
+   "curb": "S"
+  },
+  "curb_06": {
+   "file": "curb_06.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [-0.5, -0.42, -0.2, 0.5, 0.5, 0],
+     [-0.5, -0.5, -0.2, 0.5, -0.42, -0.1]
+    ]
+   ],
+   "classic": "curb06.frm",
+   "corners": "0000",
+   "curb": "S"
+  },
+  "curb_07": {
+   "file": "curb_07.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [-0.5, -0.42, -0.2, 0.5, 0.5, 0],
+     [-0.5, -0.5, -0.2, 0.5, -0.42, -0.1]
+    ]
+   ],
+   "classic": "curb07.frm",
+   "corners": "0000",
+   "curb": "S"
+  },
+  "curb_08": {
+   "file": "curb_08.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [-0.42, -0.5, -0.2, 0.5, 0.5, 0],
+     [-0.5, -0.5, -0.2, -0.42, 0.5, -0.1]
+    ]
+   ],
+   "classic": "curb08.frm",
+   "corners": "0000",
+   "curb": "W"
+  },
+  "curb_09": {
+   "file": "curb_09.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [222],
+   "collision": [
+    [
+     [-0.42, -0.5, -0.2, 0.5, 0.5, 0],
+     [-0.5, -0.5, -0.2, -0.42, 0.5, -0.1]
+    ]
+   ],
+   "classic": "curb09.frm",
+   "corners": "0000",
+   "curb": "W"
+  },
+  "curb_10": {
+   "file": "curb_10.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [154],
+   "collision": [
+    [
+     [-0.5, -0.42, -0.2, 0.42, 0.5, 0],
+     [0.42, -0.5, -0.2, 0.5, 0.5, -0.1],
+     [-0.5, -0.5, -0.2, 0.42, -0.42, -0.1]
+    ]
+   ],
+   "classic": "curb10.frm",
+   "corners": "0000",
+   "curb": "SE"
+  },
+  "curb_11": {
+   "file": "curb_11.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.42, 0.5, 0],
+     [0.42, -0.5, -0.2, 0.5, 0.5, -0.1]
+    ]
+   ],
+   "classic": "curb11.frm",
+   "corners": "0000",
+   "curb": "E"
+  },
+  "curb_12": {
+   "file": "curb_12.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [222],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.42, 0.5, 0],
+     [0.42, -0.5, -0.2, 0.5, 0.5, -0.1]
+    ]
+   ],
+   "classic": "curb12.frm",
+   "corners": "0000",
+   "curb": "E"
+  },
+  "curb_13": {
+   "file": "curb_13.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.42, 0],
+     [-0.5, 0.42, -0.2, 0.5, 0.5, -0.1]
+    ]
+   ],
+   "classic": "curb13.frm",
+   "corners": "0000",
+   "curb": "N"
+  },
+  "curb_14": {
+   "file": "curb_14.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [154],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.42, 0.42, 0],
+     [0.42, -0.5, -0.2, 0.5, 0.5, -0.1],
+     [-0.5, 0.42, -0.2, 0.42, 0.5, -0.1]
+    ]
+   ],
+   "classic": "curb14.frm",
+   "corners": "0000",
+   "curb": "NE"
+  },
+  "curb_15": {
+   "file": "curb_15.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [154],
+   "collision": [
+    [
+     [-0.42, -0.5, -0.2, 0.5, 0.42, 0],
+     [-0.5, -0.5, -0.2, -0.42, 0.5, -0.1],
+     [-0.42, 0.42, -0.2, 0.5, 0.5, -0.1]
+    ]
+   ],
+   "classic": "curb15.frm",
+   "corners": "0000",
+   "curb": "NW"
+  },
+  "curb_16": {
+   "file": "curb_16.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "curb16.frm",
+   "corners": "0000"
+  },
+  "curb_17": {
+   "file": "curb_17.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [40],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "curb17.frm",
+   "corners": "0000"
+  },
+  "curb_18": {
+   "file": "curb_18.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [285],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "curb18.frm",
+   "corners": "0000"
+  },
+  "curb_19": {
+   "file": "curb_19.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [96],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "curb19.frm",
+   "corners": "0000"
+  },
+  "curb_20": {
+   "file": "curb_20.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [459],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "curb20.frm",
+   "corners": "0001"
+  },
+  "curb_21": {
+   "file": "curb_21.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [392],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "curb21.frm",
+   "corners": "0010"
+  },
+  "curb_22": {
+   "file": "curb_22.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [416],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "curb22.frm",
+   "corners": "1000"
+  },
+  "curb_23": {
+   "file": "curb_23.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [390],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "curb23.frm",
+   "corners": "0100"
+  },
+  "curb_24": {
+   "file": "curb_24.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [564],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "curb24.frm",
+   "corners": "0101"
+  },
+  "curb_25": {
+   "file": "curb_25.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [513],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "curb25.frm",
+   "corners": "0101"
+  },
+  "curb_26": {
+   "file": "curb_26.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [543],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "curb26.frm",
+   "corners": "1010"
+  },
+  "curb_27": {
+   "file": "curb_27.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [553],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "curb27.frm",
+   "corners": "1010"
+  },
+  "curb_28": {
+   "file": "curb_28.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [581],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "curb28.frm",
+   "corners": "1100"
+  },
+  "curb_29": {
+   "file": "curb_29.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [491],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "curb29.frm",
+   "corners": "1100"
+  },
+  "curb_30": {
+   "file": "curb_30.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [531],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "curb30.frm",
+   "corners": "0011"
+  },
+  "curb_31": {
+   "file": "curb_31.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [581],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "curb31.frm",
+   "corners": "0011"
+  },
+  "curb_32": {
+   "file": "curb_32.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [730],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "curb32.frm",
+   "corners": "1011"
+  },
+  "curb_33": {
+   "file": "curb_33.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [673],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "curb33.frm",
+   "corners": "1110"
+  },
+  "curb_34": {
+   "file": "curb_34.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [699],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "curb34.frm",
+   "corners": "0111"
+  },
+  "curb_35": {
+   "file": "curb_35.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [654],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "curb35.frm",
+   "corners": "1101"
+  },
+  "curb_36": {
+   "file": "curb_36.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [630],
+   "collision": [
+    [
+     [-0.5, -0.42, -0.2, 0.5, 0.5, 0],
+     [-0.5, -0.5, -0.2, 0.5, -0.42, -0.1]
+    ]
+   ],
+   "classic": "curb36.frm",
+   "corners": "0101",
+   "curb": "S"
+  },
+  "curb_37": {
+   "file": "curb_37.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [542],
+   "collision": [
+    [
+     [-0.42, -0.5, -0.2, 0.5, 0.5, 0],
+     [-0.5, -0.5, -0.2, -0.42, 0.5, -0.1]
+    ]
+   ],
+   "classic": "curb37.frm",
+   "corners": "1100",
+   "curb": "W"
+  },
+  "curb_38": {
+   "file": "curb_38.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [604],
+   "collision": [
+    [
+     [-0.5, -0.42, -0.2, 0.5, 0.5, 0],
+     [-0.5, -0.5, -0.2, 0.5, -0.42, -0.1]
+    ]
+   ],
+   "classic": "curb38.frm",
+   "corners": "1010",
+   "curb": "S"
+  },
+  "curb_39": {
+   "file": "curb_39.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [558],
+   "collision": [
+    [
+     [-0.42, -0.5, -0.2, 0.5, 0.5, 0],
+     [-0.5, -0.5, -0.2, -0.42, 0.5, -0.1]
+    ]
+   ],
+   "classic": "curb39.frm",
+   "corners": "0011",
+   "curb": "W"
+  },
+  "curb_40": {
+   "file": "curb_40.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [597],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.42, 0.5, 0],
+     [0.42, -0.5, -0.2, 0.5, 0.5, -0.1]
+    ]
+   ],
+   "classic": "curb40.frm",
+   "corners": "0011",
+   "curb": "E"
+  },
+  "curb_41": {
+   "file": "curb_41.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [654],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.42, 0.5, 0],
+     [0.42, -0.5, -0.2, 0.5, 0.5, -0.1]
+    ]
+   ],
+   "classic": "curb41.frm",
+   "corners": "1100",
+   "curb": "E"
+  },
+  "curb_42": {
+   "file": "curb_42.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [568],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.42, 0],
+     [-0.5, 0.42, -0.2, 0.5, 0.5, -0.1]
+    ]
+   ],
+   "classic": "curb42.frm",
+   "corners": "0101",
+   "curb": "N"
+  },
+  "curb_43": {
+   "file": "curb_43.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [634],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.42, 0],
+     [-0.5, 0.42, -0.2, 0.5, 0.5, -0.1]
+    ]
+   ],
+   "classic": "curb43.frm",
+   "corners": "1010",
+   "curb": "N"
+  },
+  "curb_44": {
+   "file": "curb_44.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [-0.42, -0.5, -0.2, 0.5, 0.5, 0],
+     [-0.5, -0.5, -0.2, -0.42, 0.5, -0.1]
+    ]
+   ],
+   "classic": "curb44.frm",
+   "corners": "0000",
+   "curb": "W"
+  },
+  "curb_45": {
+   "file": "curb_45.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [-0.42, -0.5, -0.2, 0.5, 0.5, 0],
+     [-0.5, -0.5, -0.2, -0.42, 0.5, -0.1]
+    ]
+   ],
+   "classic": "curb45.frm",
+   "corners": "0000",
+   "curb": "W"
+  },
+  "curb_46": {
+   "file": "curb_46.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [-0.42, -0.5, -0.2, 0.5, 0.5, 0],
+     [-0.5, -0.5, -0.2, -0.42, 0.5, -0.1]
+    ]
+   ],
+   "classic": "curb46.frm",
+   "corners": "0000",
+   "curb": "W"
+  },
+  "curb_47": {
+   "file": "curb_47.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.42, 0],
+     [-0.5, 0.42, -0.2, 0.5, 0.5, -0.1]
+    ]
+   ],
+   "classic": "curb47.frm",
+   "corners": "0000",
+   "curb": "N"
+  },
+  "curb_48": {
+   "file": "curb_48.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.42, 0],
+     [-0.5, 0.42, -0.2, 0.5, 0.5, -0.1]
+    ]
+   ],
+   "classic": "curb48.frm",
+   "corners": "0000",
+   "curb": "N"
+  },
+  "curb_49": {
+   "file": "curb_49.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.42, 0.5, 0],
+     [0.42, -0.5, -0.2, 0.5, 0.5, -0.1]
+    ]
+   ],
+   "classic": "curb49.frm",
+   "corners": "0000",
+   "curb": "E"
+  },
+  "curb_50": {
+   "file": "curb_50.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.42, 0.5, 0],
+     [0.42, -0.5, -0.2, 0.5, 0.5, -0.1]
+    ]
+   ],
+   "classic": "curb50.frm",
+   "corners": "0000",
+   "curb": "E"
+  },
+  "curb_51": {
+   "file": "curb_51.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [145],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.5, 0.42, 0],
+     [-0.5, 0.42, -0.2, 0.5, 0.5, -0.1]
+    ]
+   ],
+   "classic": "curb51.frm",
+   "corners": "0000",
+   "curb": "N"
+  },
+  "curb_52": {
+   "file": "curb_52.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [34],
+   "collision": [
+    [
+     [-0.42, -0.5, -0.2, 0.5, 0.5, 0],
+     [-0.5, -0.42, -0.2, -0.42, 0.5, 0],
+     [-0.5, -0.5, -0.2, -0.42, -0.42, -0.1]
+    ]
+   ],
+   "classic": "curb52.frm",
+   "corners": "0000",
+   "curb": "SW inner"
+  },
+  "curb_53": {
+   "file": "curb_53.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [34],
+   "collision": [
+    [
+     [-0.42, -0.5, -0.2, 0.5, 0.5, 0],
+     [-0.5, -0.5, -0.2, -0.42, 0.42, 0],
+     [-0.5, 0.42, -0.2, -0.42, 0.5, -0.1]
+    ]
+   ],
+   "classic": "curb53.frm",
+   "corners": "0000",
+   "curb": "NW inner"
+  },
+  "curb_54": {
+   "file": "curb_54.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [34],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.42, 0.5, 0],
+     [0.42, -0.5, -0.2, 0.5, 0.42, 0],
+     [0.42, 0.42, -0.2, 0.5, 0.5, -0.1]
+    ]
+   ],
+   "classic": "curb54.frm",
+   "corners": "0000",
+   "curb": "NE inner"
+  },
+  "curb_55": {
+   "file": "curb_55.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [34],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.2, 0.42, 0.5, 0],
+     [0.42, -0.42, -0.2, 0.5, 0.5, 0],
+     [0.42, -0.5, -0.2, 0.5, -0.42, -0.1]
+    ]
+   ],
+   "classic": "curb55.frm",
+   "corners": "0000",
+   "curb": "SE inner"
+  }
+ }
+}

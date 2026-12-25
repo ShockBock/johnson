@@ -69,6 +69,13 @@ test("vault: walls stand where the engine's do and close up edge to edge", () =>
   for (const c of [0, 1]) assert.ok(front.lo[c] >= -0.5 - 1e-4 && front.hi[c] <= 0.5 + 1e-4, "column stays on its cells");
 });
 
+test("vault: the top of a sloped panel is level, and as high as the seam of the double wall", () => {
+  for (const side of ["left", "right"]) for (const rock of ["", "_rock"]) {
+    const top = all[`vault_wall_grid_${side}${rock}`][0].points.filter(p => p[0] > 0.51 && p[2] > 0.5);
+    assert.ok(new Set(top.map(p => p[1].toFixed(3))).size >= 2, side); for (const p of top) near(p[2], 0.7, side + rock);
+  }
+});
+
 test("vault: doors and windows open where the engine expects", () => {
   for (const name of ["vault_wall_door_sluice", "vault_wall_door_lifting"]) for (const m of all[name]) {
     // Over the middle of the doorway nothing hangs lower than the lintel

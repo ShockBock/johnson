@@ -1,9 +1,9 @@
-// The player's Fallout 2 install, by way of the local server that ./play.sh runs (serve.py and fallout2.py)
+// The player's Fallout 2 install, by way of the local server (serve.py and fallout2.py)
 
 async function ask(path, options) {
   let reply;
-  try { reply = await fetch("api/" + path, options); } catch { throw new Error("The game's server has stopped. Run play.sh again."); }
-  if (!(reply.headers.get("Content-Type") ?? "").includes("json")) throw new Error("Start the game with play.sh to link the folder.");
+  try { reply = await fetch("api/" + path, options); } catch { throw new Error("The game's server has stopped. Start the game again."); }
+  if (!(reply.headers.get("Content-Type") ?? "").includes("json")) throw new Error("Start the game as the README says to link the folder.");
   const body = await reply.json();
   if (!reply.ok) throw new Error(body.problem);
   return body;
@@ -18,8 +18,13 @@ export const linkFallout2 = path => ask("fallout2", { method: "POST", body: JSON
 
 /** Names of all sound effects, and one of them as an ACM file. */
 export const soundNames = () => ask("sounds").catch(() => []);
-export async function soundFile(name) {
-  const reply = await fetch("api/sounds/" + encodeURIComponent(name));
-  if (!reply.ok) throw new Error("No sound " + name);
+export const soundFile = name => file("sounds", name);
+/** The same for music. */
+export const musicNames = () => ask("music").catch(() => []);
+export const musicFile = name => file("music", name);
+
+async function file(kind, name) {
+  const reply = await fetch(`api/${kind}/` + encodeURIComponent(name));
+  if (!reply.ok) throw new Error(`No ${name} in ${kind}`);
   return new Uint8Array(await reply.arrayBuffer());
 }

@@ -1,0 +1,4 @@
+# Each starter needs the line ends of its own system
+*.bat text eol=crlf
+*.sh text eol=lf
+*.command text eol=lf

@@ -34,6 +34,9 @@ export class Camera {
       -dot(o, r) * sx, -dot(o, u) * sy, -dot(o, f) * sz, 1]);
   }
 
+  /** What a step across, up and into the picture, each from -1 to 1, is in the world. */
+  spans() { return [mad([0, 0, 0], this.right, this.width / 2 / this.zoom), mad([0, 0, 0], this.up, this.height / 2 / this.zoom), mad([0, 0, 0], this.fwd, DEPTH)]; }
+
   /** World ray under a screen point. */
   ray(px, py) {
     const x = (px - this.width / 2) / this.zoom, y = (this.height / 2 - py) / this.zoom;

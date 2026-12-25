@@ -11,8 +11,11 @@ export function sunAt(hour) {
   return { dir, strength: 0.5 * smooth(high / 0.12), tint: high < 0.08 ? blend(NIGHT, LOW, (high + 0.2) / 0.28) : blend(LOW, DAY, (high - 0.08) / 0.3) };
 }
 
-/** The light underground, the same at any hour: lamps overhead. */
-export const LAMPS = { dir: [-0.22, -0.3, 0.928], strength: 0.35, tint: [1.35, 1.3, 1.2] };
+/** The light underground, the same at any hour: lamps overhead. Those for tiles are set to look as in the renders of the vault set in Blender (assets/source/caves_preview_close.png). */
+export const LAMPS = {
+  dir: [-0.22, -0.3, 0.928], strength: 0.35, tint: [1.35, 1.3, 1.2],
+  lamps: { fill: [0.12, 0.17, 0.17], key: [1.3, 1.21, 1.15], from: [-0.656, -0.349, 0.669] }
+};
 
 export const HOUR = 3600e3, DAY = 24 * HOUR;
 /** When a new game starts, in milliseconds of universal time: 9 AM on Saturday, June 28, 2132. */

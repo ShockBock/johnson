@@ -5,6 +5,14 @@ import fallout2
 
 link, lock = fallout2.Link(), threading.Lock()
 
+def written():
+    """When the server's own files were last changed. The page is read anew on every reload, but these only when starting."""
+    try:
+        return [os.path.getmtime(f) for f in (os.path.abspath(__file__), fallout2.__file__)]
+    except OSError:
+        return None
+STARTED = written()
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript"}
 
@@ -37,7 +45,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         name = urllib.parse.unquote(url.path[5:])
         if name == "fallout2":
             with lock:
-                return self.reply(link.status())
+                return self.reply({**link.status(), "old": written() != STARTED})
         if name == "folders":
             try:
                 return self.reply(fallout2.browse(urllib.parse.parse_qs(url.query).get("path", [""])[0]))
@@ -46,11 +54,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         with lock:
             link.status()
             game = link.game
-        if name == "sounds":
-            return self.reply(sorted(game.sounds) if game else [])
-        if name.startswith("sounds/") and game:
+        kind, _, file = name.partition("/")
+        if kind in ("sounds", "music"):
+            files = getattr(game, kind) if game else {}
+            if not file:
+                return self.reply(sorted(files))
             try:
-                data = game.sound(name[7:])
+                data = fallout2.Fallout2.read(files, file)
             except (OSError, ValueError):
                 data = None
             if data:
@@ -79,14 +89,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def log_message(self, *args): pass
 
+class Server(http.server.ThreadingHTTPServer):
+    allow_reuse_address = sys.platform != "win32"   # there it would let two games share a port, instead of failing
+
 if __name__ == "__main__":
     root = os.path.dirname(os.path.abspath(__file__))
     port = int(os.environ.get("PORT", 8321))
     handler = functools.partial(Handler, directory=root)
     try:
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
+        server = Server(("127.0.0.1", port), handler)
     except OSError:
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)   # port taken: use any free one
+        server = Server(("127.0.0.1", 0), handler)   # port taken: use any free one
     url = f"http://127.0.0.1:{server.server_port}/"
     print(f"Project Johnson: {url}  (Ctrl+C stops)", flush=True)
     if "--no-open" not in sys.argv:

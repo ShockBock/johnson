@@ -73,19 +73,28 @@ class Fallout2:
             except (ValueError, struct.error, OSError):
                 pass   # a mod's own idea of a patch file
         self.archives.append(main)
-        self.sounds = {}
-        for dat in reversed(self.archives):
-            self.sounds.update({n[10:-4]: (dat, n) for n in dat.files if re.fullmatch(r"sound/sfx/[^/]+\.acm", n)})
-        loose = folder
-        for name in "data", "sound", "sfx":
-            loose = loose and child(loose, name)
-        for name in os.listdir(loose) if loose else ():
-            if name.lower().endswith(".acm"):
-                self.sounds[name.lower()[:-4]] = (None, os.path.join(loose, name))
+        self.sounds = self.find("sfx", ["data", "sound", "sfx"])
+        # Music is outside the archives, in one of two places depending on the edition and patches
+        self.music = self.find("music", ["sound", "music"], ["data", "sound", "music"])
 
-    def sound(self, name):
-        """A sound effect as stored, in Interplay's ACM format, or None."""
-        dat, where = self.sounds.get(name, (None, None))
+    def find(self, kind, *loose):
+        """{name: (archive or None, path)} of the ACM files of a kind. Later places win."""
+        found, start = {}, f"sound/{kind}/"
+        for dat in reversed(self.archives):
+            found.update({n[len(start):-4]: (dat, n) for n in dat.files if re.fullmatch(start + r"[^/]+\.acm", n)})
+        for names in loose:
+            at = self.folder
+            for name in names:
+                at = at and child(at, name)
+            for name in os.listdir(at) if at else ():
+                if name.lower().endswith(".acm"):
+                    found[name.lower()[:-4]] = (None, os.path.join(at, name))
+        return found
+
+    @staticmethod
+    def read(files, name):
+        """One of self.sounds or self.music as stored, in Interplay's ACM format, or None."""
+        dat, where = files.get(name, (None, None))
         if dat:
             return dat.read(where)
         if where:
@@ -133,7 +142,7 @@ def places():
             out += sorted(e.path for e in os.scandir(base) if e.is_dir())
         except OSError:
             pass
-    return out + ["/"]
+    return out + (["/Applications"] if sys.platform == "darwin" else []) + ["/"]
 
 
 def browse(path):

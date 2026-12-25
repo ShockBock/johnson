@@ -1,7 +1,8 @@
 import { add, sub, mul, mad, norm, mix, smooth, qmul, qrot, qaxis, qbetween, qnorm } from "../engine/math.js";
 import { KIND } from "../engine/renderer.js";
 import { LIMB, TURN, sample, frames, put, limbOf, turnOf } from "./poses.js";
-import { drawBody, PARTS, STANDING } from "./rig.js";
+import { atEase } from "./stance.js";
+import { drawBody, PARTS } from "./rig.js";
 
 // The originals' gorier deaths. Four play the moves made for them; the rest are worked out here.
 const FPS = 11;
@@ -60,9 +61,10 @@ class Piece {
     this.vel = this.vel[2] < -1.2 ? [this.vel[0] * 0.65, this.vel[1] * 0.65, this.vel[2] * -0.36] : [this.vel[0] * Math.exp(-10 * dt), this.vel[1] * Math.exp(-10 * dt), 0];
     this.rate *= Math.exp(-12 * dt);
     if (this.long) {   // come to lie along the ground
-      const d = qrot(this.turn, this.long), flat = norm([d[0] + 1e-4, d[1], 0]);
+      const d = qrot(this.turn, this.long), [x, y] = this.pos, l = Math.hypot(d[0], d[1]) + 1e-4, a = d[0] / l * 0.25, b = d[1] / l * 0.25;
+      const flat = norm([d[0] + 1e-4, d[1], l * (world.floor(x + a, y + b) - world.floor(x - a, y - b)) / 0.5]);
       this.turn = qnorm(qmul(qbetween(d, norm(mix(d, flat, 1 - Math.exp(-14 * dt)))), this.turn));
-      this.still = Math.abs(d[2]) < 0.02 && Math.hypot(...this.vel) < 0.05;
+      this.still = Math.abs(d[2] - flat[2]) < 0.02 && Math.hypot(...this.vel) < 0.05;
     } else this.still = Math.hypot(...this.vel) < 0.05;
   }
 
@@ -117,7 +119,7 @@ export class Death {
       return p;
     }
     if (kind === "shock") {                          // stiff as a board, all a-tremble
-      const p = [...STANDING], j = () => rand(-0.16, 0.16);
+      const p = [...atEase(this.who.sheet.sex)], j = () => rand(-0.16, 0.16);
       for (const [s, side] of [["L", 1], ["R", -1]]) {
         put(p, LIMB["upper" + s], norm([j(), side, 0.15 + j()])); put(p, LIMB["fore" + s], norm([j(), side * 0.45, 0.9 + j()]));
         put(p, LIMB["thigh" + s], norm([j() * 0.5, side * 0.32, -1])); put(p, LIMB["shin" + s], norm([j() * 0.5, side * 0.2, -1]));
@@ -127,11 +129,11 @@ export class Death {
       return p;
     }
     if (kind === "melt") {
-      const p = blendArms([...STANDING], smooth(t / 0.5));
+      const p = blendArms([...atEase(this.who.sheet.sex)], smooth(t / 0.5));
       put(p, TURN.chest, qmul(qaxis([1, 0, 0], Math.sin(t * 5) * 0.12 * this.#sway()), turnOf(p, "chest")));
       return p;
     }
-    return [...STANDING];
+    return [...atEase(this.who.sheet.sex)];
   }
 
   #sway() { return 1 - smooth((this.t - 1.8) / 1); }   // what melts comes to rest
@@ -252,7 +254,7 @@ export class Death {
       const pose = who.anim.pose ?? this.pose(), standing = who.stance < 0.5 && who.fall < 0.3;
       if (standing) {   // the boots stay where they were
         this.look.hide.add("boots");
-        const apart = [...STANDING];
+        const apart = [...atEase(this.who.sheet.sex)];
         for (const [s, side] of [["L", 1], ["R", -1]]) { put(apart, LIMB["thigh" + s], norm([side * 0.06, side * 0.16, -1])); put(apart, LIMB["shin" + s], [0, 0, -1]); put(apart, TURN["foot" + s], qaxis([0, 0, 1], side * 0.35)); }
         put(apart, TURN.pelvis, [0, 0, 0, 1]);
         apart[2] = 0.984;   // both soles on the ground

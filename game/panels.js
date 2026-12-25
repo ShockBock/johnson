@@ -2,7 +2,8 @@ import { PLACES, chanceColor, SKILL } from "./rules.js";
 import { ITEMS, CATEGORIES } from "./items.js";
 import { Batch } from "../engine/renderer.js";
 import { Camera } from "../engine/camera.js";
-import { drawBody, STANDING } from "./rig.js";
+import { drawBody } from "./rig.js";
+import { atEase } from "./stance.js";
 import { joints } from "./poses.js";
 import { clockText, hourOf, atHour, onDay, dayOf, weekday } from "./sun.js";
 import { BUFFS, applyBuff } from "./buffs.js";
@@ -31,11 +32,12 @@ export function calledShot(game, body, close, pick) {
   const { width, height, turn } = FIGURE, sharp = Math.ceil((window.devicePixelRatio || 1) * 1.6);
   const camera = Object.assign(new Camera(), { fwd: [-1, 0, 0], right: [0, 1, 0], up: [0, 0, 1], focus: [0, 0, 0.88], zoom: 142, width, height });
   const batch = new Batch(), canvas = el("canvas", { width: width * sharp, height: height * sharp });
-  drawBody(batch, STANDING, { pos: [0, 0, 0], yaw: turn, colors: body.colors });
+  const pose = atEase(body.sheet.sex);
+  drawBody(batch, pose, { pos: [0, 0, 0], yaw: turn, colors: body.colors });
   const big = Object.assign(new Camera(), camera, { zoom: camera.zoom * sharp, width: canvas.width, height: canvas.height });
   canvas.getContext("2d").putImageData(game.renderer.wire(batch, big, [0, 0.9, 0]), 0, 0);
 
-  const at = joints(STANDING);
+  const at = joints(pose);
   const NS = "http://www.w3.org/2000/svg", lines = document.createElementNS(NS, "svg");
   lines.setAttribute("viewBox", `0 0 ${width} ${height}`);
   const columns = SIDES.map((places, right) => el(".column" + (right ? ".right" : ""), {}, ...places.map(([place, [a, b], up], row) => {
@@ -138,7 +140,19 @@ export function devMenu(game, close) {
     el("h3", {}, "Chadificator"),
     el(".places.one.glass", {}, ...BUFFS.map(b => el("button", { onclick: become(b) }, el("span", {}, b.name), el("span", {}, `level ${b.level}, skills +${b.skills}%`)))),
     el("button.word", { onclick: () => game.open(() => itemKinds(game, again)) }, "ADD ITEM"),
+    el("button.word", { onclick: () => game.open(() => jukebox(game, again)) }, "JUKEBOX"),
     said, el("button.word", { onclick: back }, "BACK"));
+}
+
+/** Pick any track there is, or go back to the music of the place. */
+function jukebox(game, back) {
+  const { music } = game.sounds, rows = [[null, "Location music"], ...music.tracks], list = el(".finds.glass", { tabIndex: -1 });
+  const mark = () => buttons.forEach((b, i) => { const on = music.picked === rows[i][0]; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  const buttons = rows.map(([name, title]) => el("button", { onclick: () => { music.pick(name); mark(); } }, title));
+  list.append(...buttons, ...(music.tracks.length ? [] : [el("p", {}, music.old ? "Exit game on the title page, then start it again." : "No music in the Fallout 2 folder.")]));
+  mark();
+  setTimeout(() => list.querySelector(".on")?.scrollIntoView({ block: "nearest" }));
+  return panel("JUKEBOX", back, {}, list, el("button.word", { onclick: back }, "BACK"));
 }
 
 function itemKinds(game, back) {

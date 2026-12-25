@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { MOVES } from "../game/moves.js";
 import { sample, joints, THIGH, SHIN, UPPER, FORE } from "../game/poses.js";
 import { deathFor, Death } from "../game/deaths.js";
-import { sunAt, clockText } from "../game/sun.js";
+import { sunAt, clockText, LAMPS } from "../game/sun.js";
 import { World } from "../engine/world.js";
 import { Particles } from "../engine/particles.js";
 import { Character } from "../game/character.js";
@@ -109,4 +109,12 @@ test("after a messy death nothing of the body moves again, even when hit", () =>
     run(150);
     assert.equal(look(), before, kind);
   }
+});
+
+test("lamps in vaults light tiles evenly enough, and never those under the sun", () => {
+  const { fill, key, from } = LAMPS.lamps, light = n => fill.map((f, c) => f + key[c] * Math.max(0, n[0] * from[0] + n[1] * from[1] + n[2] * from[2]));
+  assert.ok(Math.abs(Math.hypot(...from) - 1) < 1e-2);
+  // Walls to the south and west and floors: none dark, and none with a cast that would muddy the green
+  for (const n of [[0, -1, 0], [-1, 0, 0], [0, 0, 1]]) { const l = light(n); assert.ok(Math.min(...l) > 0.5 && Math.max(...l) < 1.1); assert.ok(Math.max(...l) / Math.min(...l) < 1.1, `${n}: ${l}`); }
+  for (const h of [0, 6, 12]) assert.equal(sunAt(h).lamps, undefined);
 });

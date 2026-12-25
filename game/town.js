@@ -1,5 +1,7 @@
 import { World, WALL } from "../engine/world.js";
 import { rng } from "../engine/math.js";
+import { dressWalls } from "./facades.js";
+import { layGround, YARD_ZONE, ALLEY_ZONE, WALK_ZONE, ROAD_ZONE } from "./ground.js";
 
 const NARROWEST = 6;   // the least a room may measure, in cells
 const ARTERIAL = 7, LOCAL = 4, SIDEWALK = 3;   // widths of roads, and of the sidewalk on either side, in cells
@@ -7,7 +9,8 @@ const GROUND = 172, ROAD = 128, WALK = 186, ALLEY = 160, FLOOR = 200, YARD = 166
 const MARGIN = 2, SHORTEST = 20, SPREAD = 11;   // cells round the edge of the map, in the shortest side of a block, and the most added to it
 const LOWER = [WALL.low, WALL.waist, WALL.waist, WALL.chest];
 
-/** Build a town of roofless single-storey buildings. Returns {world, spawn: [x, y], people: [{x, y, kind, yaw}], buildings, roads: {x, y}, each [from, to][]}. */
+/** Build a town of roofless single-storey buildings. Returns {world, spawn: [x, y], people: [{x, y, kind, yaw}], buildings, roads: {x, y}, each [from, to][],
+ * tiles for the full-height walls (see facades.js), ground: tiles for the ground (see ground.js)}. */
 export function makeTown(seed, size = 140) {
   const R = rng(seed), world = new World(size, size);
   const room = new Int32Array(size * size);   // 0 outdoors, otherwise a room number unique in the town
@@ -35,6 +38,7 @@ export function makeTown(seed, size = 140) {
     world.road[c] = road ? 1 : 0;
     world.shade[c] = road ? ROAD : on(roadsX, i, SIDEWALK) || on(roadsY, j, SIDEWALK) ? WALK : ALLEY;
   }
+  world.sink();
   const split = (x0, y0, x1, y1) => {
     const w = x1 - x0, h = y1 - y0, wide = w >= h;
     if (Math.max(w, h) < 26 || (Math.max(w, h) < 30 && R.chance(0.35))) { lots.push([x0, y0, x1, y1]); return; }
@@ -169,8 +173,14 @@ export function makeTown(seed, size = 140) {
     const i = R.int(1, size - 2), j = R.int(1, size - 2), c = world.cell(i, j);
     const byDoor = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => world.between(i, j, a, b)?.kind === "door");
     if (world.crate[c] || byDoor || !farFromSpawn(i, j, 4) || ([ROAD, WALK].includes(world.shade[c]) && R.chance(0.6))) continue;
-    attempt(() => { world.crate[c] = R.pick([WALL.low, WALL.waist, WALL.waist, WALL.chest]); }, () => { world.crate[c] = 0; }, 1);
+    const height = R.pick([WALL.low, WALL.waist, WALL.waist, WALL.chest]);
+    if (!world.level(i, j)) continue;   // not on a curb or a slope
+    attempt(() => { world.crate[c] = height; }, () => { world.crate[c] = 0; }, 1);
   }
+  const tiles = dressWalls(world, room, buildings, seed);
+  const inLot = new Uint8Array(size * size);
+  for (const [x0, y0, x1, y1] of lots) fill(x0, y0, x1, y1, (i, j) => { inLot[world.cell(i, j)] = 1; });
+  const ground = layGround(world, (i, j) => { const c = world.cell(i, j); return world.road[c] ? ROAD_ZONE : inLot[c] ? YARD_ZONE : world.shade[c] === WALK ? WALK_ZONE : ALLEY_ZONE; }, room, { x: roadsX, y: roadsY }, seed);
   world.build();
 
   // People: bystanders and friends near the start, and bands of hostiles farther off
@@ -196,7 +206,7 @@ export function makeTown(seed, size = 140) {
     bands++;
     for (const p of people.slice(from)) p.band = bands;
   }
-  return { world, spawn: [si + 0.5, sj + 0.5], people, buildings, room, roads: { x: roadsX, y: roadsY } };
+  return { world, spawn: [si + 0.5, sj + 0.5], people, buildings, room, tiles, ground, roads: { x: roadsX, y: roadsY } };
 }
 
 const count = seen => seen.reduce((a, b) => a + b, 0);

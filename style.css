@@ -141,6 +141,7 @@ button.word:disabled { color: #7a6a44; }
 .finds { height: 260px; width: 340px; overflow-y: scroll; padding: 4px; scrollbar-color: var(--light) var(--glass); }
 .finds button { display: block; width: 100%; padding: 4px 6px; text-align: left; }
 .finds button:hover, .finds button:focus-visible { background: #0c3a0c; }
+.finds .on { color: #ffff80; }
 .finds p { padding: 6px; color: var(--dim); }
 
 .amount input[type=range] { width: 160px; padding: 0; accent-color: var(--gold); }

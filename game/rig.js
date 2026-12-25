@@ -1,6 +1,6 @@
 import { add, sub, mul, mad, dot, cross, norm, mix, lerp, qrot } from "../engine/math.js";
 import { KIND } from "../engine/renderer.js";
-import { UPPER, FORE, joints, turnOf, armed, reachFor, sample } from "./poses.js";
+import { UPPER, FORE, joints, turnOf, armed, reachFor } from "./poses.js";
 import { secondHand } from "./animate.js";
 import { drawWeapon, MODELS } from "./weapons.js";
 
@@ -14,7 +14,6 @@ export const between = (list, s) => {
 };
 
 const BLOOD = [0.5, 0.02, 0.02], GAP = [0.16, 0.01, 0.01];
-export const STANDING = sample("idle", 0);
 /** The parts a body can come apart into. */
 export const PARTS = ["head", "chest", "pelvis", "armL", "armR", "legL", "legR", "boots"];
 

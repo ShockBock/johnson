@@ -39,7 +39,7 @@ export function person(kind, random = Math.random) {
   }
   if (wear) bag.worn = bag.add(item(wear));
   for (const [what, chance, from, to] of k.extras) if (random() < chance) bag.add(item(what), int(from, to));
-  return { colors: k.colors ?? TARGET, side: k.side, bag, sheet: new Sheet({ name: k.name, base: k.base, points: 0, extra, hpBonus: k.hp ?? 0 }) };
+  return { colors: k.colors ?? TARGET, side: k.side, bag, sheet: new Sheet({ name: k.name, sex: random() < 0.5 ? "Male" : "Female", base: k.base, points: 0, extra, hpBonus: k.hp ?? 0 }) };
 }
 
 /** What a new player starts with. */

@@ -28,13 +28,12 @@ export async function loadTiles(renderer, urls) {
   const layers = Object.fromEntries(sets.map(({ url }, i) => [url.split("/").at(-1).replace(".json", ""), i]));
   const picture = async url => createImageBitmap(await fetched(url, "blob"), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
   const maps = await Promise.all(["albedo", "normal", "roughness", "metallic"].map(k => Promise.all(sets.map(({ url, info }) => picture(new URL(info.textures[k], url))))));
-  renderer.setTileMaps(...maps);
-  const tiles = new Tiles();
+  const tiles = new Tiles(renderer, renderer.makeTileMaps(...maps));
   await Promise.all(sets.flatMap(({ url, info }) => Object.entries(info.assets).map(async ([name, a]) => {
     tiles.assets[name] = { ...a, parts: readGlb(await fetched(new URL(a.file, url), "arrayBuffer")).map(({ cell, material, data }) => {
       const mesh = `${name}.${cell}.${material}`, glass = material.endsWith("_glass");
       renderer.addTile(mesh, data, layers[material.replace("_glass", "")], glass);
-      return { mesh, at: a.cells[cell] };
+      return { mesh, at: a.cells[cell], data, layer: layers[material.replace("_glass", "")], glass };
     }) };
   })));
   return tiles;
@@ -42,11 +41,52 @@ export async function loadTiles(renderer, urls) {
 
 const TURNS = [[1, 0], [0, 1], [-1, 0], [0, -1]];   // cosine and sine of quarter turns
 
+const POST = 0.2;   // how much of a wall a post takes up
+
+/** What is left of a wall when the 0.2 m at its left or right end, seen from the front, is cut off. For the shape of `data` see readGlb. */
+export function cutEnd(data, right) {
+  const out = [], s = right ? 1 : -1, over = p => s * p[1] - (0.5 - POST);
+  for (let k = 0; k < data.length; k += 36) {
+    const corners = [0, 12, 24].map(c => data.subarray(k + c, k + c + 12)), kept = [];
+    corners.forEach((p, c) => {
+      const q = corners[(c + 1) % 3], a = over(p), b = over(q);
+      if (a <= 0) kept.push(p);
+      if (a * b < 0) { const t = a / (a - b); kept.push(p.map((v, n) => v + (q[n] - v) * t)); }
+    });
+    for (let c = 2; c < kept.length; c++) out.push(...kept[0], ...kept[c - 1], ...kept[c]);
+  }
+  return new Float32Array(out);
+}
+
+/** Is an asset a flat square, so that it can be drawn as ground that leans? */
+const isSquare = a => a.cells.length === 1 && a.vertices[0] === 4;
+
 export class Tiles {
   assets = {};
-  /** Put a tile with its first cell's middle at x, y, z, after some quarter turns to the left, and squeezed to a part of its height. */
-  add(batch, name, x, y, z, turns, kind, tint = [1, 1, 1], tall = 1) {
+  #short = new Set();
+  constructor(renderer, maps) { this.renderer = renderer; this.maps = maps; }
+  /** Is this a flat square? Then it goes in the list of ground, by square(). */
+  isSquare(name) { return isSquare(this.assets[name]); }
+  /** Add a flat square to a list of ground (see Renderer.setWorld): its cell, and the heights of its corners [north-west, north-east, south-west, south-east]. */
+  square(list, name, i, j, heights) {
+    const a = this.assets[name], [{ data, layer }] = a.parts;
+    a.uv ??= [-1, 1].flatMap(s => { for (let k = 0; ; k += 12) if (data[k] * s > 0 && data[k + 1] * s > 0) return [data[k + 6], data[k + 7]]; });   // of the south-west and north-east corner
+    list.push(i, j, layer, ...a.uv, ...heights);
+  }
+  /**
+   * Put a tile with its first cell's middle at x, y, z, after some quarter turns to the left, and squeezed to a part of its height.
+   * short: a wall without its south or west end, where a post stands.
+   */
+  add(batch, name, x, y, z, turns, kind, tint = [1, 1, 1], tall = 1, short = false) {
     const [c, s] = TURNS[turns & 3];
-    for (const { mesh, at: [a, b] } of this.assets[name].parts) batch.add(mesh, [c, s, 0], [-s, c, 0], [0, 0, tall], [x + c * a - s * b, y + s * a + c * b, z], tint, kind);
+    for (const { mesh: whole, at: [a, b], data, layer, glass } of this.assets[name].parts) {
+      let mesh = whole;
+      if (short) {
+        const right = (turns & 3) === 1 || (turns & 3) === 2;
+        mesh += right ? ".left" : ".right";
+        if (!this.#short.has(mesh)) { this.renderer.addTile(mesh, cutEnd(data, right), layer, glass); this.#short.add(mesh); }
+      }
+      batch.add(mesh, [c, s, 0], [-s, c, 0], [0, 0, tall], [x + c * a - s * b, y + s * a + c * b, z], tint, kind);
+    }
   }
 }

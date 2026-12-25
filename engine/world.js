@@ -4,6 +4,13 @@ export const THICK = 0.2;                                  // wall thickness
 export const WALL = { low: 0.5, waist: 1.0, chest: 1.5, full: 2.0 };
 export const SILL = 1.0, WINDOW_TOP = 1.75, LINTEL = 1.85, JAMB = 0.1;
 export const DROP = 0.1, CURB = 0.2;                       // how far roads lie below the sidewalk, and how wide its edge is, as in johnson_prompt_demo.blend
+export const STEP = 0.1;                                   // heights of the ground are whole numbers of these
+const GUTTER = 0.08, ROUND = 0.32;                         // width of the gutter, and radius of the corner of a block, as in the curb tiles
+/** Which side of a cell the road is on, as the curb tiles call it, by which of its corners lie a step lower: north-west, north-east, south-west, south-east. */
+export const CURBS = {
+  "0011": "S", "1100": "N", "1010": "W", "0101": "E", "1011": "SW", "0111": "SE", "1110": "NW", "1101": "NE",
+  "0010": "SW inner", "0001": "SE inner", "1000": "NW inner", "0100": "NE inner"
+};
 const GAP = 0.1;                                           // between a crate and the sides of its cell
 const HEADROOM = 1.8;                                      // boxes starting above this don't block walking
 export const BODY = 0.24;                                  // half-width kept clear around a character
@@ -27,7 +34,11 @@ export class World {
     this.hz = new Array((w + 1) * (h + 1)).fill(null);
     this.crate = new Float32Array(w * h);          // height of the box filling a cell, 0 for none
     this.shade = new Uint8Array(w * h).fill(150);  // ground grey
-    this.road = new Uint8Array(w * h);             // 1 for cells that lie DROP lower
+    this.road = new Uint8Array(w * h);             // 1 for cells that are road
+    // The ground, at the corners of the cells: corner (i, j) is the south-west one of cell (i, j)
+    this.height = new Int8Array((w + 1) * (h + 1));   // in STEPs. Those of a cell differ by one at most
+    this.dirt = new Uint8Array((w + 1) * (h + 1));    // 1 for open ground, 0 for paving, or asphalt on a road
+    this.cracked = new Uint8Array((w + 1) * (h + 1)); // 1 for cracked desert, 0 for smooth, where all corners of a cell are open ground
     this.solid = new Uint8Array(w * h);            // 1 for rock, as high as a wall. Walls on such a cell are part of it
     this.taken = new Uint8Array(w * h);            // 1 where a prop leaves no room to walk
   }
@@ -35,16 +46,63 @@ export class World {
   at(i, j) { return j * (this.w + 1) + i; }
   cell(i, j) { return j * this.w + i; }
   inside(i, j) { return i >= 0 && j >= 0 && i < this.w && j < this.h; }
-  /** Height of the ground at a point. */
-  floor(x, y) { const i = Math.floor(x), j = Math.floor(y); return this.inside(i, j) && this.road[this.cell(i, j)] ? -DROP : 0; }
+  /** What one of the lists by corner holds for a cell: [north-west, north-east, south-west, south-east]. */
+  corners(list, i, j) { const a = this.at(i, j), b = a + this.w + 1; return [list[b], list[b + 1], list[a], list[a + 1]]; }
+  /** Are all corners of a cell as high? */
+  level(i, j) { const a = this.at(i, j), b = a + this.w + 1, z = this.height[a]; return this.height[a + 1] === z && this.height[b] === z && this.height[b + 1] === z; }
+  /** The lowest corner of a cell, in metres: walls and crates stand on that. */
+  base(i, j) { return this.inside(i, j) ? Math.min(...this.corners(this.height, i, j)) * STEP : 0; }
+  /** Put every corner that touches a road a step lower than the rest. */
+  sink() {
+    for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) if (this.road[this.cell(i, j)]) { const a = this.at(i, j), b = a + this.w + 1; this.height[a] = this.height[a + 1] = this.height[b] = this.height[b + 1] = -1; }
+  }
+  /** Which side of a cell its curb is on (see CURBS), or null if it has none: it is level, a road, or open ground, which slopes. */
+  curb(i, j) {
+    if (this.level(i, j) || this.road[this.cell(i, j)] || this.corners(this.dirt, i, j).every(Boolean)) return null;
+    const z = this.corners(this.height, i, j), top = Math.max(...z);
+    return CURBS[z.map(v => top - v).join("")] ?? null;
+  }
+  /** Height of the ground at a point: that of the tiles that are drawn there, but for rubble and dents. */
+  floor(x, y) {
+    const i = Math.floor(x), j = Math.floor(y);
+    if (!this.inside(i, j)) return 0;
+    if (this.level(i, j)) return this.height[this.at(i, j)] * STEP;
+    const z = this.corners(this.height, i, j), [nw, ne, sw, se] = z, u = x - i, v = y - j, side = this.curb(i, j);
+    if (!side) return STEP * (u >= v ? sw + (se - sw) * u + (ne - se) * v : sw + (nw - sw) * v + (ne - nw) * u);   // two triangles, that meet along the line from south-west to north-east
+    const top = Math.max(...z) * STEP, from = { W: u, E: 1 - u, S: v, N: 1 - v };   // how far in from each side
+    if (side.length === 1) {
+      const d = from[side];
+      if (d < GUTTER) return top - STEP;
+      const [a, b, c, e] = this.corners(this.dirt, i, j), broken = side === "S" || side === "N" ? (u < 0.5 ? a && c : b && e) : v < 0.5 ? c && e : a && b;
+      return broken ? top - STEP * (1 - d) : top;   // where the curb is broken off the ground slopes
+    }
+    const a = from[side[0]], b = from[side[1]], inner = side.length > 2;
+    const d = inner ? Math.max(a, b) : a < ROUND && b < ROUND ? ROUND - Math.hypot(ROUND - a, ROUND - b) : Math.min(a, b);
+    return d < GUTTER ? top - STEP : top;
+  }
   /** The heights the ground has within r of a point. */
   floors(x, y, r) { return [...new Set([[-r, -r], [r, -r], [-r, r], [r, r]].map(([a, b]) => this.floor(x + a, y + b)))]; }
   /** Where a ray comes down on the ground, in units of d, or Infinity. */
   land(o, d) {
     if (d[2] >= 0) return Infinity;
-    const t = -o[2] / d[2], low = (-DROP - o[2]) / d[2];
-    if (t >= 0 && !this.floor(o[0] + d[0] * t, o[1] + d[1] * t)) return t;
-    return low >= 0 ? low : Infinity;
+    // Only between the highest and the lowest ground can it come down, so go through the cells it passes over there
+    const end = (this.lowest - o[2]) / d[2], x = t => o[0] + d[0] * t, y = t => o[1] + d[1] * t;
+    if (end < 0) return Infinity;
+    const under = t => o[2] + d[2] * t <= this.floor(x(t), y(t)) + 1e-9, next = (p, v) => v > 0 ? (Math.floor(p) + 1 - p) / v : v < 0 ? (Math.ceil(p) - 1 - p) / v : Infinity;
+    for (let t = Math.max(0, (this.highest - o[2]) / d[2]); t < end;) {
+      const to = Math.min(end, t + Math.max(1e-6, Math.min(next(x(t), d[0]), next(y(t), d[1])))), mid = (t + to) / 2, i = Math.floor(x(mid)), j = Math.floor(y(mid));
+      if (under(t)) return t;
+      if (!this.inside(i, j) || this.level(i, j)) {
+        const at = ((this.inside(i, j) ? this.height[this.at(i, j)] * STEP : 0) - o[2]) / d[2];
+        if (at <= to) return Math.max(t, at);
+      } else for (let k = 1, a = t; k <= 24; k++) {
+        let b = t + (to - t) * k / 24;
+        if (under(b)) { for (let n = 0; n < 20; n++) { const c = (a + b) / 2; if (under(c)) b = c; else a = c; } return b; }
+        a = b;
+      }
+      t = to;
+    }
+    return end;
   }
   edge(dir, i, j) { return i < 0 || j < 0 || i > this.w || j > this.h ? null : (dir === "v" ? this.v : this.hz)[this.at(i, j)]; }
   /**
@@ -75,18 +133,21 @@ export class World {
   /** Turn edges and crates into boxes, used for both drawing and collision. */
   build() {
     const out = this.boxes = [];
+    if (this.height.every(z => !z)) this.sink();   // nobody has shaped the ground
+    this.lowest = Math.min(0, this.height.reduce((a, b) => Math.min(a, b))) * STEP;
+    this.highest = Math.max(0, this.height.reduce((a, b) => Math.max(a, b))) * STEP;   // the ground around the map is at 0
     for (let j = 0; j <= this.h; j++) for (let i = 0; i <= this.w; i++) {
       for (const dir of ["v", "h"]) {
         const e = this.edge(dir, i, j);
         if (!e || this.#rock(i, j)) continue;
-        const base = this.floor(i, j);
+        const base = this.base(i, j);
         // Start past a post. One at the other end stands on the next cell
-        const t0 = this.#crossing(i, j) ? THICK : 0, t1 = 1, post = dir === "v" ? this.#crossing(i, j + 1) : this.#crossing(i + 1, j);
+        const t0 = this.#crossing(i, j) ? THICK : 0, t1 = 1;
         const along = dir === "v" ? j : i, line = dir === "v" ? i : j;
-        const n0 = line, n1 = line + THICK;
+        const n0 = line, n1 = line + THICK, tall = e.height === WALL.full;   // tall: part of a full-height wall
         const put = (a, b, z0, z1) => out.push(dir === "v"
-          ? { x0: n0, x1: n1, y0: along + a, y1: along + b, z0: z0 + base, z1: z1 + base, wall: true, run: "y" }
-          : { x0: along + a, x1: along + b, y0: n0, y1: n1, z0: z0 + base, z1: z1 + base, wall: true, run: "x" });
+          ? { x0: n0, x1: n1, y0: along + a, y1: along + b, z0: z0 + base, z1: z1 + base, wall: true, tall, run: "y" }
+          : { x0: along + a, x1: along + b, y0: n0, y1: n1, z0: z0 + base, z1: z1 + base, wall: true, tall, run: "x" });
         if (e.boxes) for (const [a, b, z0, z1] of e.boxes) put(Math.max(a, t0), b, z0, z1);
         else if (e.kind === "window") {
           put(t0, t1, 0, SILL);
@@ -95,16 +156,16 @@ export class World {
           put(t0, t1, WINDOW_TOP, e.height);
         } else if (e.kind === "door") {
           put(t0, JAMB, 0, LINTEL);   // a post makes the jamb by itself
-          if (!post) put(1 - JAMB, t1, 0, LINTEL);
+          put(1 - JAMB, t1, 0, LINTEL);
           put(t0, t1, LINTEL, e.height);
         } else put(t0, t1, 0, e.height);
       }
       const post = !this.#rock(i, j) && this.#crossing(i, j);
-      const under = this.floor(i, j);
-      if (post) out.push({ x0: i, x1: i + THICK, y0: j, y1: j + THICK, z0: under, z1: under + post.height, wall: true, post: true, run: post.run });
+      const under = this.base(i, j);
+      if (post) out.push({ x0: i, x1: i + THICK, y0: j, y1: j + THICK, z0: under, z1: under + post.height, wall: true, tall: post.height === WALL.full, post: true, run: post.run });
     }
     for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) {
-      const height = this.crate[this.cell(i, j)], z0 = this.floor(i, j);
+      const height = this.crate[this.cell(i, j)], z0 = this.base(i, j);
       if (!height) continue;
       const corner = this.#crossing(i, j), x0 = i + (corner || this.edge("v", i, j) ? THICK : GAP), y0 = j + (corner || this.edge("h", i, j) ? THICK : GAP);   // up against a wall
       out.push({ x0, y0, z0, x1: x0 + 1 - 2 * GAP, y1: y0 + 1 - 2 * GAP, z1: z0 + height, wall: true, crate: true });

@@ -4,7 +4,16 @@ import { rng } from "../engine/math.js";
 
 const NARROWEST = 6;    // the least a room or corridor may measure, in cells
 const ROCK = 24;        // cells of rock round the vault
-const LEAVES = { sluice: ["leaf_1_1", "leaf_1_2", "leaf_2_1", "leaf_2_2"], armored: ["leaf_armored"], lifting: ["lifting"] };
+const DOORS = {          // the wall around each kind of door, and what moves in it
+  lifting: ["vault_wall_door_sluice", "vault_door_lifting"], armored: ["vault_wall_door_sluice", "vault_door_leaf_armored"], elevator: ["elevator_doorway", "elevator_door_left", "elevator_door_right"]
+};
+const SHAFT = [4, 3];    // cells an elevator takes up, as in Vault 13: behind its doorway the car on 2 by 2, and machinery on the far walls
+const MACHINES = { h: ["duct", "conduits", "hood", "plain"], v: ["angle_meter", "control", "junction"] };   // from west to east, and from south to north
+// What stands in a shaft, as boxes [x from, to, y from, to, z from, to] from its near corner: the lip around the doorway, the car with its roof, and the ducts on the far wall
+const LIP = [[1.2, 1.3, -0.17, 0, 0, 1.95], [2.7, 2.8, -0.17, 0, 0, 1.95], [1.3, 2.7, -0.17, 0, 1.85, 1.95]];
+const CAR = [[1.14, 2.86, 1.815, 1.86, 0, 1.92], [1.14, 1.185, 0.205, 1.815, 0, 1.92], [2.815, 2.86, 0.205, 1.815, 0, 1.92], [1.185, 1.3, 0.205, 0.25, 0, 1.92], [2.7, 2.815, 0.205, 0.25, 0, 1.92], [1.3, 2.7, 0.205, 0.25, 1.85, 1.92],
+  [1.14, 2.86, 0.205, 1.86, 1.92, 2.1], [1.34, 2.66, 0.405, 1.66, 2.1, 2.24]];
+const DUCTS = [[0.34, 0.72, 2.8, 3, 0.86, 1.86], [2.34, 2.82, 2.61, 2.87, 0, 1.44], [2.34, 2.82, 2.61, 3, 1.44, 1.84]];
 const WINDOWS = [5, 3, 2];
 const BROWN = [1.25, 1, 0.8], WHITE = [1, 1, 1];
 
@@ -12,7 +21,7 @@ const BROWN = [1.25, 1, 0.8], WHITE = [1, 1, 1];
 const WALLS = {
   corridor: ["standard", "standard", "standard", "double", "ventilation", "junction_box"], entrance: ["double", "double", "standard", "ventilation"], airlock: ["double", "technical_panel"],
   quarters: ["standard", "standard", "double", "ventilation"], command: ["standard", "technical_panel", "junction_box", "double"], lab: ["standard", "technical_panel", "ventilation"],
-  reactor: ["technical_panel", "junction_box", "ventilation", "double"], elevator: ["technical_panel", "double"], storage: ["double", "standard", "junction_box"], any: ["standard", "standard", "double", "ventilation"]
+  reactor: ["technical_panel", "junction_box", "ventilation", "double"], storage: ["double", "standard", "junction_box"], any: ["standard", "standard", "double", "ventilation"]
 };
 const GRIDS = ["quarters", "hall", "reactor", "lounge"], COLUMNS = ["corridor", "hall", "reactor"];
 
@@ -37,23 +46,23 @@ function plan(R) {
   const lane = [deep, deep + wide + middle];
   const halls = add("corridor", 0, lane[0], length, lane[0] + wide);
   halls.rects.push([0, lane[1], length, lane[1] + wide]);
-  for (const y of [0, lane[1] + wide]) for (let x = 0; x < length; x += unit) link(halls, add("quarters", x, y, x + unit, y + deep), "sluice");
+  for (const y of [0, lane[1] + wide]) for (let x = 0; x < length; x += unit) link(halls, add("quarters", x, y, x + unit, y + deep), "lifting");
   const m0 = lane[0] + wide, m1 = lane[1], spare = length - 3 * wide, first = spare >= 2 * wide ? R.int(wide, spare - wide) : spare;
   const gap = x => halls.rects.push([x, m0, x + wide, m1]);
-  link(halls, add("washroom", 0, m0, first, m1), "sluice");
+  link(halls, add("washroom", 0, m0, first, m1), "lifting");
   gap(first);
   const elevator = add("elevator", first + wide, m0, first + 2 * wide, m1);
-  link(halls, elevator, "lifting");
+  link(halls, elevator, "elevator");
   gap(first + 2 * wide);
-  if (spare > first) link(halls, add("storage", first + 3 * wide, m0, length, m1), "sluice");
+  if (spare > first) link(halls, add("storage", first + 3 * wide, m0, length, m1), "lifting");
 
   // The way in
   const y = R.pick(lane), long = R.int(11, 15), entrance = add("entrance", -long, y, 0, y + wide), airlock = add("airlock", -long - wide, y, -long, y + wide);
-  link(halls, entrance, "sluice");
+  link(halls, entrance, "lifting");
   link(entrance, airlock, "armored");
   const sides = R.chance(0.5) ? ["guards", "clinic"] : ["clinic", "guards"];
-  link(entrance, add(sides[0], -R.int(7, 10), y - R.int(6, 7), 0, y), "sluice", "window");
-  link(entrance, add(sides[1], -R.int(7, 10), y + wide, 0, y + wide + R.int(6, 7)), "sluice", "window");
+  link(entrance, add(sides[0], -R.int(7, 10), y - R.int(6, 7), 0, y), "lifting", "window");
+  link(entrance, add(sides[1], -R.int(7, 10), y + wide, 0, y + wide + R.int(6, 7)), "lifting", "window");
 
   // Work
   const x1 = length + R.int(24, 32), top = lane[0], low = top + wide, rooms = [];
@@ -69,12 +78,12 @@ function plan(R) {
   const size = a => { const [x0, y0, x2, y2] = a.rects[0]; return (x2 - x0) * (y2 - y0); };
   rooms.sort((a, b) => size(b) - size(a));
   ["hall", "command", "lab", "armory", "storage"].forEach((kind, i) => { if (rooms[i]) rooms[i].kind = kind; });
-  for (const a of rooms) link(halls, a, "sluice", ...(["armory", "storage"].includes(a.kind) ? [] : a.kind === "hall" ? ["sluice", "window"] : ["window"]));
+  for (const a of rooms) link(halls, a, "lifting", ...(["armory", "storage"].includes(a.kind) ? [] : a.kind === "hall" ? ["lifting", "window"] : ["window"]));
   const up = R.int(0, 3), down = R.int(up ? 0 : 1, 3), x2 = x1 + R.int(8, 10), lounge = add("lounge", x1, top - up, x2, low + down);
   link(halls, lounge, "open");
   const big = R.int(10, 12), from = R.int(top - up - big + 7, low + down - 7), reactor = add("reactor", x2, from, x2 + big, from + big), control = add("control", x2, from + big, x2 + R.int(7, big), from + big + R.int(6, 7));
   link(lounge, reactor, "armored");
-  link(reactor, control, "sluice", "window");
+  link(reactor, control, "lifting", "window");
   return { areas, links, airlock };
 }
 
@@ -91,6 +100,12 @@ function turn(R, areas) {
   const at = [0, 1].map(k => Math.min(...rects.map(r => r[k])) - ROCK);
   for (const r of rects) for (let k = 0; k < 4; k++) r[k] -= at[k & 1];
   return [2, 3].map(k => Math.max(...rects.map(r => r[k])) + ROCK);
+}
+
+/** The shaft in the block set aside for it, with corridors all round: its door is always to the south, where the camera sees it. The rest is rock. */
+function dig(elevator) {
+  const [r] = elevator.rects, x = r[0] + Math.floor((r[2] - r[0] - SHAFT[0]) / 2);
+  r.splice(0, 4, x, r[1], x + SHAFT[0], r[1] + SHAFT[1]);
 }
 
 /* ---- things in the rooms ---- */
@@ -140,8 +155,9 @@ const cellsOf = a => a.rects.flatMap(([x0, y0, x1, y1]) => Array.from({ length: 
  * tiles: {name, x, y, turns, kind, tint}[] to draw}. The world's doors have {name, leaves} for theirs.
  */
 export function makeVault(seed) {
-  const R = rng(seed), { areas, links, airlock } = plan(R), [w, h] = turn(R, areas), world = new World(w, h), area = new Uint8Array(w * h);
+  const R = rng(seed), { areas, links, airlock } = plan(R), [w, h] = turn(R, areas), elevator = areas.find(a => a.kind === "elevator"), world = new World(w, h), area = new Uint8Array(w * h);
   const areaAt = (i, j) => world.inside(i, j) ? area[world.cell(i, j)] : 0, shuffle = list => { for (let i = list.length - 1; i > 0; i--) { const k = R.int(0, i); [list[i], list[k]] = [list[k], list[i]]; } return list; };
+  dig(elevator);
   for (const a of areas) for (const [x0, y0, x1, y1] of a.rects) for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) area[world.cell(i, j)] = a.id;
   for (let c = 0; c < w * h; c++) world.solid[c] = area[c] ? 0 : 1;
 
@@ -168,20 +184,20 @@ export function makeVault(seed) {
   };
   const TURNS = { h: 3, v: 2 };   // a south wall and a west wall
   const put = (name, [dir, i, j], n = 1, kind = dir === "h" ? KIND.wallX : KIND.wallY) =>   // a tile's first cell is at the left, seen from the front
-    tiles.push({ name: "vault_" + name, x: i + 0.5, y: j + (dir === "v" ? n - 0.5 : 0.5), turns: TURNS[dir], kind, tint: WHITE });
+    tiles.push({ name, x: i + 0.5, y: j + (dir === "v" ? n - 0.5 : 0.5), turns: TURNS[dir], kind, tint: WHITE });
   const cut = (e, n, more, kind, boxes, mid) => {
     for (let k = 0; k < n; k++) world.setEdge(...step(e, k), { kind, boxes: boxes(k), mid });
     for (let k = -more; k < n + more; k++) (k >= 0 && k < n ? used : pockets).add(String(step(e, k)));
   };
 
   for (const { a, b, how } of links.filter(l => l.how !== "open" && l.how !== "window")) {
-    const more = how === "armored" ? 2 : 1, spots = stretches(borders.get(pair(a, b)), 2, more);
+    const more = how === "armored" ? 2 : 1, [ex, ey] = elevator.rects[0], spots = how === "elevator" ? [["h", ex + 1, ey]] : stretches(borders.get(pair(a, b)), 2, more);
     if (!spots.length) continue;   // no room for a second door
     const [dir, i, j] = R.pick(spots), e = [dir, i, j];
     cut(e, 2, more, "door", k => [k ? [0.7, 1, 0, LINTEL] : [0, 0.3, 0, LINTEL], [0, 1, LINTEL, WALL.full]], dir === "v" ? [i + 0.1, j + 1] : [i + 1, j + 0.1]);
-    put(how === "lifting" ? "wall_door_lifting" : "wall_door_sluice", e, 2);
+    put(DOORS[how][0], e, 2);
     for (let k = 0; k < 2; k++) for (const back of [0, 1]) { const [, x, y] = step(e, k); keep[world.cell(x - (dir === "v" ? back : 0), y - (dir === "h" ? back : 0))] = 1; }
-    world.doors.push({ dir, i, j, open: 0, name: how, leaves: LEAVES[how].map(l => "vault_door_" + l) });
+    world.doors.push({ dir, i, j, open: 0, name: how, leaves: DOORS[how].slice(1) });
   }
   for (const { a, b } of links.filter(l => l.how === "window")) {
     for (const n of WINDOWS) {
@@ -189,37 +205,42 @@ export function makeVault(seed) {
       if (!spots.length) continue;
       const e = R.pick(spots), above = [[0, 1, 0, SILL], [0, 1, WINDOW_TOP, WALL.full]];
       cut(e, n, 0, "window", k => k === 0 ? [[0, 0.7, 0, WALL.full], [0.7, 1, 0, SILL], [0.7, 1, WINDOW_TOP, WALL.full]] : k === n - 1 ? [[0.3, 1, 0, WALL.full], [0, 0.3, 0, SILL], [0, 0.3, WINDOW_TOP, WALL.full]] : above);
-      put("window_" + n, e, n);
+      put("vault_window_" + n, e, n);
       break;
     }
   }
 
-  // Buttons for the elevator, on both sides of its door
-  for (const d of world.doors.filter(d => d.name === "lifting")) for (const back of [0, 1]) {
-    const v = d.dir === "v", [i, j] = v ? [d.i - back, d.j + 2] : [d.i + 2, d.j - back], out = back ? 0.85 : 0.35, x = i + (v ? out : 0.5), y = j + (v ? 0.5 : out);
-    tiles.push({ name: "vault_button", x, y, turns: TURNS[d.dir] + (back ? 0 : 2), kind: KIND.solid, tint: WHITE });
+  // The elevator: its car, of which only the roof opens up around the player, no room to walk beside it, and a button in the corridor
+  {
+    const [x0, y0, x1, y1] = elevator.rects[0], x = x0 + 3.5, y = y0 - 0.15;
+    put("elevator_car", ["h", x0 + 1, y0], 2, KIND.solid); put("elevator_car_roof", ["h", x0 + 1, y0], 2, KIND.wall);
+    for (const [a, b, c, d, z0, z1] of [...LIP, ...CAR, ...DUCTS]) world.props.push({ x0: x0 + a, x1: x0 + b, y0: y0 + c, y1: y0 + d, z0, z1 });
+    for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) if (i === x0 || i === x1 - 1 || j === y1 - 1) world.taken[world.cell(i, j)] = 1;
+    tiles.push({ name: "vault_button", x, y, turns: TURNS.h, kind: KIND.solid, tint: WHITE });
     world.props.push({ x0: x - 0.1, x1: x + 0.1, y0: y - 0.1, y1: y + 0.1, z0: 0, z1: 1.16 });
-    claim(areas[areaAt(i, j) - 1], [[i, j]]);
+    claim(areas[areaAt(x0 + 3, y0 - 1) - 1], [[x0 + 3, y0 - 1]]);
   }
 
   // The walls that are left. Their good side is that toward the camera, so the room in front says what they look like
   const kindAt = (i, j) => areas[areaAt(i, j) - 1]?.kind;
   const front = ([dir, i, j]) => dir === "v" ? [i - 1, j] : [i, j - 1], plain = e => world.edge(...e) && !used.has(String(e)) && !world.post(e[1], e[2]);
+  const machine = e => kindAt(...front(e)) === "elevator" && `elevator_wall_${MACHINES[e[0]][e[0] === "h" ? e[1] - elevator.rects[0][0] : e[2] - elevator.rects[0][1]]}`;   // the wall that belongs there, if it is a far wall of the shaft
   const rock = e => world.solid[world.cell(e[1], e[2])] ? "_rock" : "", wallKindOf = e => rock(e) ? KIND.wall : undefined;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const c = world.cell(i, j), solid = world.solid[c], V = world.edge("v", i, j), H = world.edge("h", i, j), post = world.post(i, j);
-    if (!solid) tiles.push({ name: "vault_floor", x: i + 0.5, y: j + 0.5, turns: R.int(0, 3), kind: KIND.solid, tint: kindAt(i, j) === "quarters" ? BROWN : WHITE });
+    if (!solid) tiles.push({ name: kindAt(i, j) === "elevator" ? "elevator_floor" : "vault_floor", x: i + 0.5, y: j + 0.5, turns: R.int(0, 3), kind: KIND.solid, tint: kindAt(i, j) === "quarters" ? BROWN : WHITE });
     const more = solid ? "_rock" : "", kind = solid ? KIND.wall : undefined;
-    if (V && H) { put("wall_angle_internal" + more, ["v", i, j], 1, solid ? KIND.wall : wallKind({ run: post.run })); continue; }
-    if (post) put("wall_angle_external" + (V || H ? "" : more), ["v", i, j], 1, solid ? KIND.wall : wallKind({ run: post.run }));
-    if (post && V) put("wall_short" + more, ["v", i, j], 1, kind);
-    if (post && H) put("wall_short_left" + more, ["h", i, j], 1, kind);
+    if (V && H) { put((machine(["v", i, j]) || "vault_wall_angle_internal") + more, ["v", i, j], 1, solid ? KIND.wall : wallKind({ run: post.run })); continue; }
+    if (post) put("vault_wall_angle_external" + (V || H ? "" : more), ["v", i, j], 1, solid ? KIND.wall : wallKind({ run: post.run }));
+    if (post && V) put("vault_wall_short" + more, ["v", i, j], 1, kind);
+    if (post && H) put((machine(["h", i, j]) || "vault_wall_short_left") + more, ["h", i, j], 1, kind);
     if (solid && !V && !H && !post) tiles.push({ name: "caves_solid" + R.pick(["", "_2", "_3", "_4"]), x: i + 0.5, y: j + 0.5, turns: R.int(0, 3), kind: KIND.wall, tint: WHITE });
     for (const e of [V && ["v", i, j], H && ["h", i, j]]) {
       if (!e || !plain(e)) continue;
+      if (machine(e)) { put(machine(e) + more, e, 1, kind); continue; }
       const [fi, fj] = front(e), before = kindAt(fi, fj), cell = world.cell(fi, fj);
       if (COLUMNS.includes(before) && (e[0] === "v" ? j : i) % 5 === 2 && !keep[cell] && !taken(fi, fj) && !world.edge("v", fi, fj) && !world.edge("h", fi, fj) && !world.post(fi, fj) && claim(areas[areaAt(fi, fj) - 1], [[fi, fj]])) {
-        put("wall_column" + more, e, 1, kind);
+        put("vault_wall_column" + more, e, 1, kind);
         for (const [from, to, half, z0, z1] of [[0, 0.42, 0.25, 0, 0.22], [0, 0.26, 0.25, 0.22, 0.5], [0, 0.17, 0.25, 0.5, 1.66], [0, 0.37, 0.34, 1.66, WALL.full]]) world.props.push({ z0, z1,
           ...(e[0] === "v" ? { x0: i - to, x1: i - from, y0: j + 0.5 - half, y1: j + 0.5 + half } : { x0: i + 0.5 - half, x1: i + 0.5 + half, y0: j - to, y1: j - from }) });
         used.add(String(e));
@@ -228,11 +249,11 @@ export function makeVault(seed) {
       const next = step(e, 1);
       if (GRIDS.includes(before) && R.chance(0.3) && plain(next) && rock(next) === rock(e) && areaAt(...front(next)) === areaAt(fi, fj)) {   // a pair, left and right as seen from the front
         const [left, right] = e[0] === "h" ? [e, next] : [next, e];
-        put("wall_grid_left" + more, left, 1, wallKindOf(e)); put("wall_grid_right" + more, right, 1, wallKindOf(e));
+        put("vault_wall_grid_left" + more, left, 1, wallKindOf(e)); put("vault_wall_grid_right" + more, right, 1, wallKindOf(e));
         used.add(String(e)); used.add(String(next));
         continue;
       }
-      put("wall_" + (before ? R.pick(WALLS[before] ?? WALLS.any) : "standard") + more, e, 1, kind);
+      put("vault_wall_" + (before ? R.pick(WALLS[before] ?? WALLS.any) : "standard") + more, e, 1, kind);
     }
   }
 

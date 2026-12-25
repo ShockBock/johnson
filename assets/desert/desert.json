@@ -1,0 +1,698 @@
+{
+ "units": "meters, z up",
+ "textures": {
+  "albedo": "desert_albedo.webp",
+  "normal": "desert_normal.webp",
+  "roughness": "desert_roughness.webp",
+  "metallic": "desert_metallic.webp"
+ },
+ "materials": ["desert"],
+ "assets": {
+  "desert_1000": {
+   "file": "desert_1000.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg1000.frm",
+   "corners": "1110"
+  },
+  "desert_1001": {
+   "file": "desert_1001.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg1001.frm",
+   "corners": "1100"
+  },
+  "desert_1002": {
+   "file": "desert_1002.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg1002.frm",
+   "corners": "1010"
+  },
+  "desert_1003": {
+   "file": "desert_1003.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg1003.frm",
+   "corners": "1010"
+  },
+  "desert_2000": {
+   "file": "desert_2000.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg2000.frm",
+   "corners": "0101"
+  },
+  "desert_2001": {
+   "file": "desert_2001.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg2001.frm",
+   "corners": "0011"
+  },
+  "desert_2002": {
+   "file": "desert_2002.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg2002.frm",
+   "corners": "0011"
+  },
+  "desert_2003": {
+   "file": "desert_2003.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg2003.frm",
+   "corners": "1111"
+  },
+  "desert_3000": {
+   "file": "desert_3000.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg3000.frm",
+   "corners": "1111"
+  },
+  "desert_3001": {
+   "file": "desert_3001.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg3001.frm",
+   "corners": "0011"
+  },
+  "desert_4000": {
+   "file": "desert_4000.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg4000.frm",
+   "corners": "1111"
+  },
+  "desert_4001": {
+   "file": "desert_4001.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg4001.frm",
+   "corners": "1111"
+  },
+  "desert_4002": {
+   "file": "desert_4002.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg4002.frm",
+   "corners": "1111"
+  },
+  "desert_4003": {
+   "file": "desert_4003.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg4003.frm",
+   "corners": "1111"
+  },
+  "desert_4004": {
+   "file": "desert_4004.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg4004.frm",
+   "corners": "1111"
+  },
+  "desert_4005": {
+   "file": "desert_4005.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg4005.frm",
+   "corners": "1111"
+  },
+  "desert_4006": {
+   "file": "desert_4006.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg4006.frm",
+   "corners": "1111"
+  },
+  "desert_4007": {
+   "file": "desert_4007.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg4007.frm",
+   "corners": "1111"
+  },
+  "desert_4008": {
+   "file": "desert_4008.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg4008.frm",
+   "corners": "1111"
+  },
+  "desert_5000": {
+   "file": "desert_5000.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg5000.frm",
+   "corners": "0000"
+  },
+  "desert_5001": {
+   "file": "desert_5001.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg5001.frm",
+   "corners": "0000"
+  },
+  "desert_5002": {
+   "file": "desert_5002.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg5002.frm",
+   "corners": "0000"
+  },
+  "desert_5003": {
+   "file": "desert_5003.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg5003.frm",
+   "corners": "0000"
+  },
+  "desert_5004": {
+   "file": "desert_5004.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg5004.frm",
+   "corners": "0000"
+  },
+  "desert_5005": {
+   "file": "desert_5005.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg5005.frm",
+   "corners": "0000"
+  },
+  "desert_5006": {
+   "file": "desert_5006.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg5006.frm",
+   "corners": "0000"
+  },
+  "desert_5007": {
+   "file": "desert_5007.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg5007.frm",
+   "corners": "0000"
+  },
+  "desert_5008": {
+   "file": "desert_5008.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg5008.frm",
+   "corners": "0000"
+  },
+  "desert_6000": {
+   "file": "desert_6000.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg6000.frm",
+   "corners": "0001"
+  },
+  "desert_6001": {
+   "file": "desert_6001.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg6001.frm",
+   "corners": "0001"
+  },
+  "desert_6002": {
+   "file": "desert_6002.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg6002.frm",
+   "corners": "0011"
+  },
+  "desert_6003": {
+   "file": "desert_6003.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg6003.frm",
+   "corners": "0010"
+  },
+  "desert_6004": {
+   "file": "desert_6004.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg6004.frm",
+   "corners": "0101"
+  },
+  "desert_6005": {
+   "file": "desert_6005.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg6005.frm",
+   "corners": "1010"
+  },
+  "desert_6006": {
+   "file": "desert_6006.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg6006.frm",
+   "corners": "1010"
+  },
+  "desert_6007": {
+   "file": "desert_6007.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg6007.frm",
+   "corners": "0101"
+  },
+  "desert_6008": {
+   "file": "desert_6008.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg6008.frm",
+   "corners": "1100"
+  },
+  "desert_6009": {
+   "file": "desert_6009.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg6009.frm",
+   "corners": "1100"
+  },
+  "desert_6010": {
+   "file": "desert_6010.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg6010.frm",
+   "corners": "1100"
+  },
+  "desert_6011": {
+   "file": "desert_6011.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg6011.frm",
+   "corners": "1000"
+  },
+  "desert_7000": {
+   "file": "desert_7000.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg7000.frm",
+   "corners": "0100"
+  },
+  "desert_7001": {
+   "file": "desert_7001.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg7001.frm",
+   "corners": "1010"
+  },
+  "desert_7002": {
+   "file": "desert_7002.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg7002.frm",
+   "corners": "0100"
+  },
+  "desert_7003": {
+   "file": "desert_7003.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edg7003.frm",
+   "corners": "1011"
+  },
+  "desert_s000": {
+   "file": "desert_s000.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edgs000.frm",
+   "corners": "1100"
+  },
+  "desert_s001": {
+   "file": "desert_s001.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edgs001.frm",
+   "corners": "1100"
+  },
+  "desert_s002": {
+   "file": "desert_s002.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edgs002.frm",
+   "corners": "1101"
+  },
+  "desert_s003": {
+   "file": "desert_s003.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edgs003.frm",
+   "corners": "0101"
+  },
+  "desert_s004": {
+   "file": "desert_s004.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "edgs004.frm",
+   "corners": "0101"
+  }
+ }
+}

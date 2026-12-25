@@ -1,0 +1,320 @@
+{
+ "units": "meters, z up",
+ "textures": {
+  "albedo": "elevator_albedo.webp",
+  "normal": "elevator_normal.webp",
+  "roughness": "elevator_roughness.webp",
+  "metallic": "elevator_metallic.webp"
+ },
+ "materials": {
+  "elevator": {
+   "alpha": "opaque"
+  },
+  "caves": {
+   "set": "../caves/caves.json"
+  }
+ },
+ "assets": {
+  "elevator_floor": {
+   "file": "elevator_floor.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ]
+  },
+  "elevator_wall_plain": {
+   "file": "elevator_wall_plain.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [20],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "elevator_wall_duct": {
+   "file": "elevator_wall_duct.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [142],
+   "collision": [
+    [
+     [0.3, -0.3, 0, 0.5, 0.5, 2.0],
+     [0.5, -0.16, 0.86, 0.7, 0.22, 1.86]
+    ]
+   ]
+  },
+  "elevator_wall_conduits": {
+   "file": "elevator_wall_conduits.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [56],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "elevator_wall_hood": {
+   "file": "elevator_wall_hood.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [250],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0],
+     [0.63, -0.16, 0, 0.89, 0.32, 1.44],
+     [0.5, -0.16, 1.44, 0.89, 0.32, 1.84]
+    ]
+   ]
+  },
+  "elevator_wall_junction": {
+   "file": "elevator_wall_junction.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [104],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "elevator_wall_control": {
+   "file": "elevator_wall_control.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [160],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "elevator_wall_meter": {
+   "file": "elevator_wall_meter.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [104],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.3, 2.0]
+    ]
+   ]
+  },
+  "elevator_wall_angle_meter": {
+   "file": "elevator_wall_angle_meter.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [120],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0],
+     [-0.5, 0.3, 0, 0.3, 0.5, 2.0]
+    ]
+   ]
+  },
+  "elevator_doorway": {
+   "file": "elevator_doorway.glb",
+   "cells": [
+    [0, 0],
+    [0, 1]
+   ],
+   "vertices": [164, 164],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, -0.2, 2.0],
+     [0.3, -0.2, 1.85, 0.5, 0.5, 2.0],
+     [0.5, -0.3, 0, 0.67, -0.2, 1.95],
+     [0.5, -0.2, 1.85, 0.67, 0.5, 1.95]
+    ],
+    [
+     [0.3, 0.2, 0, 0.5, 0.5, 2.0],
+     [0.3, -0.5, 1.85, 0.5, 0.2, 2.0],
+     [0.5, 0.2, 0, 0.67, 0.3, 1.95],
+     [0.5, -0.5, 1.85, 0.67, 0.2, 1.95]
+    ]
+   ]
+  },
+  "elevator_door_left": {
+   "file": "elevator_door_left.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [24],
+   "collision": [
+    [
+     [0.388, -0.22, 0, 0.412, 0.5, 1.87]
+    ]
+   ],
+   "door": {
+    "in": "elevator_doorway",
+    "cell": 0,
+    "opens": [0, -0.72, 0]
+   }
+  },
+  "elevator_door_right": {
+   "file": "elevator_door_right.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [24],
+   "collision": [
+    [
+     [0.388, -0.5, 0, 0.412, 0.22, 1.87]
+    ]
+   ],
+   "door": {
+    "in": "elevator_doorway",
+    "cell": 1,
+    "opens": [0, 0.72, 0]
+   }
+  },
+  "elevator_car": {
+   "file": "elevator_car.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [344],
+   "collision": [
+    [
+     [-1.36, -0.36, 0, -1.315, 1.36, 1.92],
+     [-1.315, -0.36, 0, 0.295, -0.315, 1.92],
+     [-1.315, 1.315, 0, 0.295, 1.36, 1.92],
+     [0.25, -0.315, 0, 0.295, -0.2, 1.92],
+     [0.25, 1.2, 0, 0.295, 1.315, 1.92],
+     [0.25, -0.2, 1.85, 0.295, 1.2, 1.92]
+    ]
+   ],
+   "size": [2, 2]
+  },
+  "elevator_car_roof": {
+   "file": "elevator_car_roof.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [312],
+   "collision": [
+    [
+     [-1.36, -0.36, 1.92, 0.295, 1.36, 2.1],
+     [-1.16, -0.16, 2.1, 0.095, 1.16, 2.24]
+    ]
+   ],
+   "size": [2, 2]
+  },
+  "elevator_wall_plain_rock": {
+   "file": "elevator_wall_plain_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [32],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "elevator_wall_duct_rock": {
+   "file": "elevator_wall_duct_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [154],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.3, 0.5, 2.0],
+     [0.3, -0.3, 0, 0.5, 0.5, 2.0],
+     [0.5, -0.16, 0.86, 0.7, 0.22, 1.86]
+    ]
+   ]
+  },
+  "elevator_wall_conduits_rock": {
+   "file": "elevator_wall_conduits_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [68],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "elevator_wall_hood_rock": {
+   "file": "elevator_wall_hood_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [262],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0],
+     [0.63, -0.16, 0, 0.89, 0.32, 1.44],
+     [0.5, -0.16, 1.44, 0.89, 0.32, 1.84]
+    ]
+   ]
+  },
+  "elevator_wall_junction_rock": {
+   "file": "elevator_wall_junction_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [116],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "elevator_wall_control_rock": {
+   "file": "elevator_wall_control_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [172],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "elevator_wall_meter_rock": {
+   "file": "elevator_wall_meter_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [116],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.3, 0.5, 2.0],
+     [0.3, -0.5, 0, 0.5, 0.3, 2.0]
+    ]
+   ]
+  },
+  "elevator_wall_angle_meter_rock": {
+   "file": "elevator_wall_angle_meter_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [132],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  }
+ }
+}

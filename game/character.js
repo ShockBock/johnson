@@ -27,7 +27,9 @@ export class Character {
   death = null;          // how they are dying, if it is out of the ordinary (see Death)
   muzzle = [0, 0, 1.4]; hand = [0, 0, 1];
   action = null;         // the attack being made (see Combat)
+  lean = [0, 0];         // how much the ground under a body that lies rises, to the east and to the north
   sneaking = false;
+  manner = Math.random();   // no two stand quite alike
   hurts = new Set();     // "eyes", "arm", "leg"
   dead = false;
 
@@ -124,7 +126,7 @@ export class Character {
     if (aiming) this.running = false;
 
     this.#walk(dt, aiming, turns);
-    this.pos[2] = approach(this.pos[2], world.floor(this.pos[0], this.pos[1]), dt * STEP);
+    this.#settle(dt, world);
 
     if (aiming) {
       const dx = this.aimPoint[0] - this.pos[0], dy = this.aimPoint[1] - this.pos[1], d = Math.hypot(dx, dy);
@@ -141,6 +143,18 @@ export class Character {
 
   /** Jump aside from something that missed. */
   dodge() { if (this.up && !this.busy && this.stance < 0.5 && this.throwing == null) this.anim.play(moveWith(this.weapon, "dodge"), { hurt: true }); }
+
+  // Stand on the ground, or lie along it
+  #settle(dt, world) {
+    const [x, y] = this.pos, c = Math.cos(this.yaw), s = Math.sin(this.yaw), at = (a, b) => world.floor(x + a * c - b * s, y + a * s + b * c);
+    let z = world.floor(x, y), lean = [0, 0];
+    if (this.dead || this.fall > 0.3 || this.stance > 1.5) {
+      const head = at(0.6, 0), feet = at(-0.6, 0), along = (head - feet) / 1.2, across = (at(0, 0.25) - at(0, -0.25)) / 0.5;
+      if (along || across) { lean = [along * c - across * s, along * s + across * c]; z = Math.max(z, (head + feet) / 2); }
+    }
+    this.pos[2] = approach(this.pos[2], z, dt * STEP);
+    this.lean = this.lean.map((v, i) => approach(v, lean[i], dt));
+  }
 
   #turn(to, dt) {
     const rate = this.stance > 1.3 ? 4.5 : 12, a = angleTo(this.yaw, to);
@@ -231,8 +245,10 @@ export class Character {
 
   draw(batch) {
     if (!this.anim.pose) this.anim.update(this, 0);
-    const { muzzle, hand } = drawBody(batch, this.anim.pose, this, this.death?.look);
-    this.muzzle = muzzle; this.hand = hand;
+    const [a, b] = this.lean, rise = v => a * v[0] + b * v[1], tilt = v => [v[0], v[1], v[2] + rise(v)], put = p => [p[0], p[1], p[2] + rise([p[0] - this.pos[0], p[1] - this.pos[1]])];
+    const to = a || b ? { add: (mesh, x, y, z, o, ...rest) => batch.add(mesh, tilt(x), tilt(y), tilt(z), put(o), ...rest), next: () => batch.next?.() } : batch;
+    const { muzzle, hand } = drawBody(to, this.anim.pose, this, this.death?.look);
+    this.muzzle = put(muzzle); this.hand = put(hand);
     this.death?.draw(batch);
   }
 }

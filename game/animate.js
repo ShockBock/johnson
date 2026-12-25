@@ -1,6 +1,7 @@
 import { add, mad, norm, mix, lerp, clamp, smooth, qrot, qmul, qinv, qaxis, qbetween } from "../engine/math.js";
 import { TURN, LIMB, THIGH, SHIN, UPPER, FORE, joints, sample, blend, frames, strikesAt, has, takeArms, takeLegs, turnPart, turnOf, limbOf, put, armed, reachFor } from "./poses.js";
 import { MODELS } from "./weapons.js";
+import { stand, brace, stride } from "./stance.js";
 
 const FPS = 10;                 // Fallout's own for most of its critters
 const FADE = 0.11;              // seconds to go from one move to another
@@ -60,7 +61,8 @@ export class Animator {
 
   // [name of what is going on, pose]
   #choose(c) {
-    const w = c.weapon, at = (move, f, loop) => sample(move, f, loop), idle = moveWith(w, "idle");
+    const w = c.weapon, at = (move, f, loop) => sample(move, f, loop), idle = moveWith(w, "idle"), { sex } = c.sheet;
+    const rest = pose => stand(pose, sample(idle, 0), sex, MODELS[w?.model ?? "bare"].set, c.manner);
     if (c.death) return ["death " + c.death.phase, c.death.pose(c)];
     if (c.fall > 0) {
       const back = c.fallBack ? "back" : "front";
@@ -81,26 +83,27 @@ export class Animator {
         pose = burst ? at(move, c.burstAge * FPS * 1.5, true) : at(move, strikesAt(move) + c.shotAge * FPS);
         key = "shoot";
       } else pose = at(aim, aim === idle ? 0 : c.aim * (frames(aim) - 1));
+      pose = aim === idle ? rest(pose) : blend(rest(pose), brace(pose, sex), shooting ? 1 : smooth(c.aim));
       if (walk) { const legs = blend(pose, walk, c.moving); takeLegs(pose, legs); }
       this.#point(c, pose, !!moveWith(w, "aim"));
       return [key, pose];
     }
-    if (g) return ["do " + g.move, at(g.move, g.t)];
-    if (walk) return ["go", blend(at(idle, 0), walk, c.moving)];
+    if (g) return ["do " + g.move, g.move.endsWith("put_out") ? rest(at(g.move, g.t)) : at(g.move, g.t)];
+    if (walk) return ["go", blend(rest(at(idle, 0)), walk, c.moving)];
     // At ease people stand still, but for a fidget now and then
     const t = this.#fidget * FPS * 0.8;
     if (t >= frames(idle)) this.#fidget = -1;
-    return ["idle", at(idle, this.#fidget > 0 ? t : 0, true)];
+    return ["idle", rest(at(idle, this.#fidget > 0 ? t : 0, true))];
   }
 
   // Legs go the way the body moves, backwards when that is behind it
   #walk(c) {
     let a = c.moveDir, phase = c.gait;
     if (Math.abs(a) > Math.PI / 2 + 0.1) { a -= Math.sign(a) * Math.PI; phase = -phase; }
-    const move = moveWith(c.weapon, "walk"), pose = sample(move, phase * frames(move), true);
+    const move = moveWith(c.weapon, "walk"), { sex } = c.sheet, pose = stride(sample(move, phase * frames(move), true), sex);
     let out = pose;
     if (c.runBlend > 0.01) {
-      const run = sample("run", phase * frames("run"), true);
+      const run = stride(sample("run", phase * frames("run"), true), sex, true);
       if (move !== "walk") takeArms(run, pose);          // a weapon is carried as when walking
       out = blend(pose, run, c.runBlend);
     }
