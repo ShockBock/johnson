@@ -44,7 +44,7 @@ test("town walls: what is drawn is what is solid", () => {
 test("town walls: concrete, brick and all kinds of plaster are used", () => {
   const used = new Set();
   for (const { tiles } of towns) for (const t of tiles) used.add(t.name);
-  const spare = Object.keys(assets).filter(n => !used.has(n)).sort();
+  const spare = Object.keys(assets).filter(n => !used.has(n) && !n.startsWith("red_brick_upper_")).sort();   // towns have no upper storeys yet
   // Those need rooms or gateways of their own, or lie between tiles that are cut to fit
   assert.deepEqual(spare, ["goth_conc_gate", "goth_conc_inner_corner", "goth_conc_inner_short", "goth_conc_inner_short_left", "goth_conc_wall_curve", "goth_conc_wall_curve_in"]);
 });

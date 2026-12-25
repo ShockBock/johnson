@@ -198,11 +198,13 @@ louder the nearer they are to the middle of the view.
 - `elevator_doorway` stands on the two middle cells of the near wall. Its surround stands out 0.17 m into the cells in front. `elevator_door_left` and `elevator_door_right` slide apart in it.
 - `elevator_car` is scenery of 2 by 2 cells. Put it on the same cell as the doorway, turned the same way: it stands right behind it. `elevator_car_roof` goes in the same place and is apart, so that the game can open it up.
 
-`assets/goth_conc/` and `assets/red_brick/` are a ruined pre-war city: 58 pieces in gothic concrete and plaster, and 10 in red brick with plaster behind. Together they stand in for every wall of the "nec" set in *Fallout 2*, and they fit each other. `game/facades.js`
+`assets/goth_conc/` and `assets/red_brick/` are a ruined pre-war city: 58 pieces in gothic concrete and plaster, and 20 in red brick with plaster behind, half of them for upper storeys. Together they stand in for every wall of the "nec" set in *Fallout 2*, and they fit each other. `game/facades.js`
 puts them on the full-height walls of towns; lower walls are still plain boxes. They follow the rules above, in the same kinds of file, with these differences:
 
 - The +x side of a wall is the outside, in concrete (`wall_`) or brick (`red_brick_`); the other is the plaster inside. `inner_` walls are plaster on both sides, some with
   wallpaper, some down to the slats. All `inner_paper` pieces have the same edges, so they go next to each other in any order.
+- Every `red_brick_` piece has a `red_brick_upper_` one for the storeys above, for example `red_brick_upper_wall`: brick down to the floor, without the pale and burgundy plinth but with the gray rail. It has the same shape, cells
+  and collision boxes, and goes 2 m higher, on top of the one below. The towns in the game don't use these yet.
 - `goth_conc.json` and `red_brick.json` say under `nec` which classic walls an asset stands for.
 - Their colors are fitted to the classic walls as the game draws them, on average between 9 AM and 3 PM: `LIGHT` in `tools/goth_faces.py`. Change that, not the tint in the game.
 - `corner_`, `red_brick_corner` and `inner_corner` are outside corners, both walls in one cell. Those with a name have an ornament. Eagle, herald, sentinel and winged are new,

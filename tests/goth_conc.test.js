@@ -71,6 +71,18 @@ test("city tiles: whole walls stand where the engine's do and close up edge to e
   }
 });
 
+test("city tiles: every red brick tile has one for upper storeys, with the same cells and boxes, a rail and no plinth", () => {
+  const ground = names.filter(n => n.startsWith("brick_") && !n.startsWith("brick_upper_"));
+  assert.equal(ground.length, 10); assert.equal(names.filter(n => n.startsWith("brick_upper_")).length, 10);
+  for (const name of ground) {
+    const a = asset(name), b = asset(name.replace("brick_", "brick_upper_"));
+    assert.deepEqual(b.cells, a.cells, name); assert.deepEqual(b.collision, a.collision, name); assert.deepEqual(b.nec, [], name);
+  }
+  for (const [name, plinth] of [["brick_wall", 0.5], ["brick_upper_wall", 0.47]]) {
+    near(profile(all[name][0], 0.5, 0.15, true), plinth, name + " foot"); near(profile(all[name][0], 0.5, 0.585, true), 0.5, name + " rail"); near(profile(all[name][0], 0.5, 1.2, true), 0.47, name + " bricks");
+  }
+});
+
 /** How far out a side of a tile is, at one end of it and this height. */
 function profile(m, y, z, front) {
   const edge = [...new Map(m.points.filter(p => Math.abs(p[1] - y) < 1e-4 && p[0] > 0.4 === front).map(p => [p[2].toFixed(4), p])).values()].sort((a, b) => a[2] - b[2]);
@@ -78,7 +90,7 @@ function profile(m, y, z, front) {
   return a[0] + (b[0] - a[0]) * (z - a[2]) / (b[2] - a[2]);
 }
 test("city tiles: tiles that go next to each other have the same profile there", () => {
-  for (const kind of [/^wall_(panel|panel_2|panel_rust|timber|speaker|window_\w+|grille|slit|plain|plain_2|cracked|doorway)$/, /^brick_(wall|wall_2|window_\w+|doorway)$/, /^inner_(wall|wall_2|paper|lath|lath_[234]|window|window_lath|doorway|doorway_lath|paper_\w+)$/]) {
+  for (const kind of [/^wall_(panel|panel_2|panel_rust|timber|speaker|window_\w+|grille|slit|plain|plain_2|cracked|doorway)$/, /^brick_(wall|wall_2|window_\w+|doorway)$/, /^brick_upper_(wall|wall_2|window_\w+|doorway)$/, /^inner_(wall|wall_2|paper|lath|lath_[234]|window|window_lath|doorway|doorway_lath|paper_\w+)$/]) {
     const list = names.filter(n => kind.test(n)); assert.ok(list.length > 4, kind);
     // Not right at a step, where a hair's breadth decides
     for (const front of [true, false]) for (const z of [0.09, 0.29, 0.71, 1.13, 1.55, 1.81, 1.95]) {

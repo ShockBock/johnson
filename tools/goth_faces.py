@@ -20,6 +20,7 @@ HEIGHTS = 0.13 + 0.195 * np.arange(9)
 LIGHT = {"outside": [(0.76, 0.77, 0.83), (0.75, 0.77, 0.82), (0.80, 0.81, 0.87), (0.83, 0.83, 0.90), (0.80, 0.81, 0.87), (0.78, 0.79, 0.85), (0.77, 0.78, 0.83), (0.80, 0.80, 0.85), (0.87, 0.87, 0.91)],
          "brick": [(2.42, 2.17, 2.23), (1.37, 1.24, 1.29), (0.98, 0.78, 0.71), (0.90, 1.08, 1.25), (1.34, 1.27, 1.20), (1.35, 1.16, 1.06), (1.71, 1.45, 1.29), (1.98, 1.73, 1.62), (0.96, 1.07, 1.15)],
          "inside": [(2.69, 2.81, 3.11), (2.01, 2.05, 2.18), (1.64, 1.66, 1.73), (1.49, 1.50, 1.56), (1.41, 1.42, 1.47), (1.31, 1.32, 1.38), (1.33, 1.34, 1.40), (1.26, 1.27, 1.33), (1.08, 1.10, 1.14)]}
+LIGHT["upper"] = [(1.30, 1.21, 1.15)] * 4 + LIGHT["brick"][4:]           # brick all the way down. From CUT up the same, as those parts share their maps
 COPING = (0.88, 0.89, 0.94)              # the same on all walls. Also for the ornaments, and what has no height
 RUST, RUST_DARK, SOOT, IRON = (184, 88, 34), (98, 50, 27), (28, 26, 23), (78, 78, 74)
 
@@ -41,7 +42,13 @@ PLANKS = [[(-0.288, 0.445), (-0.022, 0.445), (-0.030, 0.62), (-0.012, 0.79), (-0
 PLANK = (-0.046, 0.034)                                    # how deep its front lies, and how thick it is
 FLAT = [(-FAR, FAR, -FAR, FAR, -0.020, 0), (-FAR, FAR, -FAR, 0.20, 0.0, 0.012), (-FAR, FAR, 1.86, FAR, 0.0, 0.014)]
 BRICKS = [(-FAR, FAR, -FAR, FAR, -0.030, 0), (-FAR, FAR, -FAR, 0.55, -0.018, 0.012), (-FAR, FAR, -FAR, 0.30, 0.0, 0.014), (-FAR, FAR, 0.545, 0.625, 0.0, 0.016), (-FAR, FAR, 1.86, FAR, 0.0, 0.014)]
-BRICK_WINDOW = BRICKS + [(-0.37, 0.37, 0.27, 1.82, -0.004, 0.012), (-0.30, 0.30, 0.625, 1.75, -0.065, 0.024)]
+FRAMED = [(-0.37, 0.37, 0.27, 1.82, -0.004, 0.012), (-0.30, 0.30, 0.625, 1.75, -0.065, 0.024)]
+BRICK_WINDOW = BRICKS + FRAMED
+# Upper storeys: no plinth, only the rail that ran along the top of it. Above CUT, in the mortar between two rows of bricks, they are the same as the ground floor
+RAIL = (0.545, 0.625)
+UPPER = [(-FAR, FAR, -FAR, FAR, -0.030, 0), (-FAR, FAR, *RAIL, 0.0, 0.016), (-FAR, FAR, 1.86, FAR, 0.0, 0.014)]
+UPPER_WINDOW = UPPER + FRAMED
+CUT = 375 / 384
 INSIDE = [(-FAR, FAR, -FAR, FAR, -0.012, 0), (-FAR, FAR, 1.86, FAR, 0.0, 0.012)]
 NICHE = INSIDE + [(-0.30, 0.30, 0.4375, 1.75, -0.070, 0.075)]
 SLIT_IN = INSIDE + [(-0.17, 0.17, 0.20, 1.80, 0.0, 0.012), (-0.055, 0.055, 0.34, 1.70, -0.060, 0.022)]
@@ -114,7 +121,7 @@ class Face:
     def __init__(self, shape, seed, width=1.0, inside=False):
         self.w, self.seed, n = width, seed, int(round(width * N))
         self.u = ((np.arange(n) + 0.5) / N - width / 2)[None]; self.v = ((np.arange(2 * N) + 0.5) / N)[:, None]
-        self.lo = relief(shape, self.u, self.v); self.h = self.lo.copy(); self.inside, self.bricks, self.flat = inside, 0.0, False      # bricks: where the wall is of brick
+        self.lo = relief(shape, self.u, self.v); self.h = self.lo.copy(); self.inside, self.bricks, self.flat, self.upper = inside, 0.0, False, False      # bricks: where the wall is of brick
         self.mid = smooth(0.03, 0.16, width / 2 - np.abs(self.u))                                # 0 at the edges, where all faces are the same
         self.tone = self.n(1, 2.2, 14, 1.3); self.grain = self.n(2, 40, 190, 0.4); self.streak = self.n(3, 5, 80, 0.9, 0.10); self.flake = self.n(4, 7, 120, 1.15)
         a, b, c = (PLASTER, PLASTER_PALE, PLASTER_DEEP) if inside else (CONCRETE, PALE, DEEP)
@@ -162,7 +169,9 @@ class Face:
     def light(self):
         if self.flat: return np.array(COPING)
         at = lambda kind: np.dstack([np.interp(self.v, HEIGHTS, k) for k in np.array(LIGHT[kind]).T]); m = np.asarray(self.bricks)[..., None]
-        k = at("inside") if self.inside else at("outside") * (1 - m) + at("brick") * m; top = smooth(1.850, 1.862, self.v)[..., None]; return k * (1 - top) + np.array(COPING) * top
+        wall = at("brick")
+        if self.upper: rail = (smooth(RAIL[0] - 0.004, RAIL[0] + 0.004, self.v) * smooth(RAIL[1] + 0.004, RAIL[1] - 0.004, self.v))[..., None]; wall = wall * rail + at("upper") * (1 - rail)
+        k = at("inside") if self.inside else at("outside") * (1 - m) + wall * m; top = smooth(1.850, 1.862, self.v)[..., None]; return k * (1 - top) + np.array(COPING) * top
 
     def finish(self):
         """Wear, dirt and painted shadows, and the maps themselves."""
@@ -170,7 +179,7 @@ class Face:
         edge = np.maximum(0, self.h - blur(self.h, 0.007)) / 0.007; ao = np.exp(-1.5 * deep)
         wear = smooth(0.09, 0.34, edge) * smooth(-0.8, 0.9, self.n(8, 9, 120, 0.8))
         self.h -= wear * 0.0015; self.paint(self.pale, wear * 0.75 * (1 - self.metal))
-        dirt = np.clip(smooth(0.10, 0.75, deep) * 0.75 + smooth(0.32, 0.0, self.v) * smooth(-1.2, 1.4, self.n(12, 5, 60, 1.0)) * (0.1 if self.inside else 0.5), 0, 1)
+        dirt = np.clip(smooth(0.10, 0.75, deep) * 0.75 + smooth(0.32, 0.0, self.v) * smooth(-1.2, 1.4, self.n(12, 5, 60, 1.0)) * (0.1 if self.inside or self.upper else 0.5), 0, 1)
         self.paint((46, 41, 34), dirt * 0.8, 0.93)
         if self.inside: self.paint(PLASTER_PALE, smooth(0.55, 0.0, self.v) * smooth(-0.2, 1.8, self.streak) * 0.25)          # rubbed pale toward the floor
         if not self.inside: self.col *= (1 - 0.34 * smooth(-0.2, 2.0, self.streak + 0.5 * self.tone) * smooth(0.2, 1.7, self.v))[..., None]
@@ -300,12 +309,12 @@ def plain(seed, rusty=True, broken=False):
     return F.cracks(1.4 if seed % 2 else 0.6)
 
 
-def rows_of(F, v0, v1, rows, per, gap, tall_edge=0.010, jitter=0.0):
-    """Bricks or blocks: how deep inside its own, and a number for each. They go on into the next tile."""
-    y = (F.v - v0) / (v1 - v0) * rows; j = np.floor(y); x = (F.u + 0.5) * per + 0.5 * (j % 2) + 0.12 * np.sin(j * 2.3); i = np.floor(x)
+def rows_of(F, v0, v1, rows, per, gap, first=0):
+    """Bricks or blocks: how deep inside its own, and a number for each. They go on into the next tile. first: the number of the lowest row."""
+    y = (F.v - v0) / (v1 - v0) * rows + first; j = np.floor(y); x = (F.u + 0.5) * per + 0.5 * (j % 2) + 0.12 * np.sin(j * 2.3); i = np.floor(x)
     fx, fy = x - i, y - j; d = np.minimum(np.minimum(fx, 1 - fx) / per, np.minimum(fy, 1 - fy) * (v1 - v0) / rows) - gap
     d = d + 0.0030 * F.n(30, 9, 90, 0.9); rng = np.random.default_rng(7); table = rng.uniform(0, 1, (64, 64)); own = np.random.default_rng(7 + F.seed).uniform(0, 1, (64, 64))
-    jj, ii = np.clip(j, 0, 63).astype(int), (i.astype(int) % per); whole = (i + 1 - 0.5 * (j % 2) - 0.12 * np.sin(j * 2.3)) / per; left = whole - 1 / per
+    jj, ii = (np.clip(j - first, 0, 63).astype(int) + first) % 64, (i.astype(int) % per); whole = (i + 1 - 0.5 * (j % 2) - 0.12 * np.sin(j * 2.3)) / per; left = whole - 1 / per
     inner = (left > 0.001) & (whole < 0.999); key = np.where(inner, own[jj % 64, ii], table[jj % 64, ii]); key2 = np.where(inner, own[(jj + 31) % 64, ii], table[(jj + 31) % 64, ii])
     return d, key, key2, inner
 
@@ -315,8 +324,8 @@ def blocks(seed=13):
     F.h += m * (0.010 + 0.014 * key) - on * 0.010 + m * (key2 - 0.5) * (F.u * 0.02); F.col *= (1 + (key - 0.5) * 0.28 * on)[..., None]; F.paint(SOOT, on * smooth(0.004, -0.004, d) * 0.8); return F.cracks(0.6)
 
 
-def brickwork(F, gone=0.0):
-    d, key, key2, inner = rows_of(F, 0.625, 1.86, 7, 3, 0.006); on = smooth(0.618, 0.628, F.v) * smooth(1.862, 1.852, F.v); m = smooth(0, 0.010, d) * on; lost = (key2 < gone) & inner
+def brickwork(F, gone=0.0, v0=0.625, v1=1.86, rows=7, first=0):
+    d, key, key2, inner = rows_of(F, v0, v1, rows, 3, 0.006, first); on = smooth(v0 - 0.007, v0 + 0.003, F.v) * smooth(v1 + 0.002, v1 - 0.008, F.v); m = smooth(0, 0.010, d) * on; lost = (key2 < gone) & inner
     F.h += m * np.where(lost, -0.022, 0.008 + 0.012 * key) - on * 0.012 + m * F.flake * 0.0012
     tone = (rgb((112, 62, 44)) + (rgb((168, 104, 80)) - rgb((112, 62, 44))) * key[..., None]) * (0.9 + 0.2 * key2[..., None]); wash = smooth(-0.4, 1.8, F.n(31, 4, 90, 0.9))
     F.col += (np.where(lost[..., None], rgb((60, 44, 36)), tone) - F.col) * (m * 0.96)[..., None]; F.paint((166, 142, 128), m * wash * 0.55 * ~lost); F.paint((58, 38, 32), m * smooth(0.4, 2.0, F.streak) * 0.6)
@@ -326,22 +335,27 @@ def brickwork(F, gone=0.0):
     F.h += on * grit * 0.0002 - pores * 0.0022 - chips * 0.005; F.paint((40, 24, 20), pores * 0.7); F.paint((190, 124, 98), chips * 0.6); F.col *= (1 + 0.035 * grit * on)[..., None]; return F
 
 
-def brick(seed, shape=BRICKS, width=1.0, gone=0.0, face=None):
-    F = Face(shape, seed, width); F.bricks = np.ones_like(F.h); coping(F); brickwork(F, gone); band = smooth(0.295, 0.305, F.v) * smooth(0.552, 0.540, F.v); F.paint((122, 88, 78), band * 0.8); F.paint((92, 62, 56), band * smooth(0.42, 0.54, F.v) * 0.7)
+def rail(F): F.groove(F.v - 0.548, 0.008, 0.006); F.paint((118, 114, 106), smooth(0.543, 0.552, F.v) * smooth(0.632, 0.622, F.v) * 0.8); return F
+
+
+def brick(seed, shape=BRICKS, width=1.0, gone=0.0, upper=False):
+    F = Face(shape, seed, width); F.bricks = np.ones_like(F.h); F.upper = upper; coping(F); brickwork(F, gone)
+    if upper: return rail(brickwork(F, gone, 0.0, RAIL[0], 3, -3))
+    band = smooth(0.295, 0.305, F.v) * smooth(0.552, 0.540, F.v); F.paint((122, 88, 78), band * 0.8); F.paint((92, 62, 56), band * smooth(0.42, 0.54, F.v) * 0.7)
     low = smooth(0.305, 0.29, F.v); F.paint((146, 122, 112), low * 0.75); F.h += low * F.n(32, 8, 70, 0.9) * 0.0022; F.groove(F.v - 0.300, 0.004, 0.005)
     ragged = low * smooth(0.05, 0.0, F.v - 0.055 - 0.030 * F.n(33, 5, 60, 0.8)); F.h -= ragged * 0.012; F.paint((160, 148, 134), ragged * smooth(-0.3, 1.2, F.n(34, 12, 90, 0.9)) * 0.6); F.paint(SOOT, ragged * smooth(0.0, -1.6, F.n(34, 12, 90, 0.9)) * 0.7)
-    F.groove(F.v - 0.548, 0.008, 0.006); F.paint((118, 114, 106), smooth(0.543, 0.552, F.v) * smooth(0.632, 0.622, F.v) * 0.8); return F
+    return rail(F)
 
 
-def brick_blind(seed=22):
-    F = brick(seed, BRICK_WINDOW); m = smooth(0, 0.004, F.box(-0.37, 0.37, 0.27, 1.82)); F.h = F.h * (1 - m) + F.lo * m; F.bricks = 1 - m; F.paint((92, 91, 85), m, 0.85); F.paint((124, 121, 111), m * smooth(0.2, 2.0, F.flake) * 0.5)
+def brick_blind(seed=22, upper=False):
+    F = brick(seed, UPPER_WINDOW if upper else BRICK_WINDOW, upper=upper); m = smooth(0, 0.004, F.box(-0.37, 0.37, 0.27, 1.82)); F.h = F.h * (1 - m) + F.lo * m; F.bricks = 1 - m; F.paint((92, 91, 85), m, 0.85); F.paint((124, 121, 111), m * smooth(0.2, 2.0, F.flake) * 0.5)
     F.groove(F.box(-0.345, 0.345, 0.29, 1.80), 0.006, 0.004); low = F.box(-0.29, 0.29, 0.32, 0.52); F.h -= 0.016 * smooth(0, 0.010, low); F.groove(F.box(-0.24, 0.24, 0.36, 0.48), 0.008, 0.008)
     F.raise_(F.box(-0.40, 0.40, 0.548, 0.615), 0.010, 0.008); return panes(F, (200, 204, 198), ROWS[1:], dim=0.45).cracks(0.3)
 
 
-def round_window(seed=23):
+def round_window(seed=23, upper=False):
     """A great round window, 1.3 m across, over two tiles: a stone rim, and in it an iron frame that holds a small pane in the middle. What is behind it is hard to tell."""
-    F = brick(seed, BRICKS, 2.0); x, y = F.u, F.v - ROUND; r, a = np.hypot(x, y), np.arctan2(y, x); at = lambda rows: np.interp(r, [q[0] for q in rows[::-1]], [q[1] for q in rows[::-1]]); within = lambda rows, soft=0.004: smooth(rows[0][0] + soft, rows[0][0] - soft, r) * smooth(rows[-1][0] - soft, rows[-1][0] + soft, r)
+    F = brick(seed, UPPER if upper else BRICKS, 2.0, upper=upper); x, y = F.u, F.v - ROUND; r, a = np.hypot(x, y), np.arctan2(y, x); at = lambda rows: np.interp(r, [q[0] for q in rows[::-1]], [q[1] for q in rows[::-1]]); within = lambda rows, soft=0.004: smooth(rows[0][0] + soft, rows[0][0] - soft, r) * smooth(rows[-1][0] - soft, rows[-1][0] + soft, r)
     on = smooth(0.659, 0.655, r); F.bricks = 1 - on; inner = r < RIM[-1][0]; F.lo = np.where(r < RIM[0][0], at(RIM), F.lo); F.lo = np.where(inner, at(CONE), F.lo)
     for rows in (FRAME, HUB, PANE): F.lo = np.where((r <= rows[0][0]) & (r >= rows[-1][0]), np.maximum(F.lo, at(rows)), F.lo)
     bars = np.zeros_like(F.lo)
@@ -483,7 +497,9 @@ FACES = {
     "plaster_2": lambda: plaster(25), "papered": papered, **{"papered_%d" % k: functools.partial(papered, 62 + k, k) for k in (2, 3, 4, 5)}, "lath_1": lambda: lath(26, 1), "lath_2": lambda: lath(27, 2), "lath_3": lambda: lath(28, 3), "lath_4": lambda: lath(29, 4), "niche": niche, "slit_in": slit_in, "window_in": inside_window, "lath_window": lath_window,
     "core": core, "bend": bend, "bend_in": bend_in, "end_concrete": lambda: end("concrete", 60), "end_brick": lambda: end("brick", 61), "end_plaster": lambda: end("plaster", 62), "top": lambda: Face([(-FAR, FAR, -FAR, FAR, 0, 0)], 63),
 }
-PARTS = {"red_brick": ("brick", "brick_2", "round", "dark", "brick_blind", "plaster", "plaster_2", "niche", "core", "end_concrete", "end_brick", "top")}
+UPSTAIRS = {"brick": lambda: brick(20, UPPER, upper=True), "brick_2": lambda: brick(21, UPPER, gone=0.22, upper=True), "round": lambda: round_window(upper=True), "brick_blind": lambda: brick_blind(upper=True), "end_brick": lambda: brick(61, [(-FAR, FAR, -FAR, FAR, 0, 0)], upper=True)}
+FACES.update({"upper_" + n: make for n, make in UPSTAIRS.items()})        # only what is below CUT gets on the maps
+PARTS = {"red_brick": (*("upper_" + n for n in UPSTAIRS), "brick", "brick_2", "round", "dark", "brick_blind", "plaster", "plaster_2", "niche", "core", "end_concrete", "end_brick", "top")}
 PARTS["goth_conc"] = [n for n in FACES if n not in PARTS["red_brick"] or n in ("plaster", "plaster_2", "niche", "core", "end_concrete", "top")]
 FACES = {n: FACES[n] for n in PARTS[SET]}                                 # only what this tile-set needs
 WIDE = {"round": 2.0, "bend": 1.5, "bend_in": 1.5}

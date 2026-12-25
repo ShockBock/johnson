@@ -155,6 +155,150 @@
     ]
    ],
    "nec": ["nec200", "nec201"]
+  },
+  "red_brick_upper_wall": {
+   "file": "red_brick_upper_wall.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [82],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": []
+  },
+  "red_brick_upper_wall_2": {
+   "file": "red_brick_upper_wall_2.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [82],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": []
+  },
+  "red_brick_upper_window_frosted": {
+   "file": "red_brick_upper_window_frosted.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [206],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": []
+  },
+  "red_brick_upper_window_broken": {
+   "file": "red_brick_upper_window_broken.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [364],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 1.0],
+     [0.3, -0.5, 1.0, 0.5, -0.3, 1.75],
+     [0.3, 0.3, 1.0, 0.5, 0.5, 1.75],
+     [0.3, -0.5, 1.75, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": []
+  },
+  "red_brick_upper_round_window": {
+   "file": "red_brick_upper_round_window.glb",
+   "cells": [
+    [0, 0],
+    [0, 1]
+   ],
+   "vertices": [575, 575],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0],
+     [0.5, 0.29, 0.87, 0.7, 0.5, 1.29]
+    ],
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0],
+     [0.5, -0.5, 0.87, 0.7, -0.29, 1.29]
+    ]
+   ],
+   "nec": []
+  },
+  "red_brick_upper_doorway": {
+   "file": "red_brick_upper_doorway.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [196],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, -0.4, 1.85],
+     [0.3, 0.4, 0, 0.5, 0.5, 1.85],
+     [0.3, -0.5, 1.85, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": []
+  },
+  "red_brick_upper_corner": {
+   "file": "red_brick_upper_corner.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [130],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0],
+     [-0.5, 0.3, 0, 0.3, 0.5, 2.0]
+    ]
+   ],
+   "nec": []
+  },
+  "red_brick_upper_broken_left": {
+   "file": "red_brick_upper_broken_left.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [481],
+   "collision": [
+    [
+     [0.3, -0.12, 0, 0.5, 0.5, 2.0],
+     [0.3, -0.3, 0, 0.5, -0.12, 0.9]
+    ]
+   ],
+   "nec": []
+  },
+  "red_brick_upper_broken_right": {
+   "file": "red_brick_upper_broken_right.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [476],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.12, 2.0],
+     [0.3, 0.12, 0, 0.5, 0.3, 0.9]
+    ]
+   ],
+   "nec": []
+  },
+  "red_brick_upper_post": {
+   "file": "red_brick_upper_post.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [36],
+   "collision": [
+    [
+     [0.3, 0.3, 0, 0.5, 0.5, 2.0]
+    ]
+   ],
+   "nec": []
   }
  }
 }

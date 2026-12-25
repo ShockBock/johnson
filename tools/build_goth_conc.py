@@ -19,7 +19,7 @@ from mathutils.geometry import tessellate_polygon
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import goth_faces as faces, goth_sculpts as sculpts
-from goth_faces import ALCOVE, BRICK_WINDOW, BRICKS, CURVE, BASE, FLAT, INSIDE, NICHE, PANEL, PANELS, PPM, ROWS, SET, SLIT, SLIT_IN, TIMBER, relief
+from goth_faces import ALCOVE, BRICK_WINDOW, BRICKS, CURVE, BASE, FLAT, INSIDE, NICHE, PANEL, PANELS, PPM, CUT, ROWS, SET, SLIT, SLIT_IN, TIMBER, UPPER, UPPER_WINDOW, UPSTAIRS, relief
 from tiles import ROOT, SIZE, Nodes, assemble, done, export, finish_blend, game_material, link, manifest, only, say, write_maps
 
 OUT = os.environ.get("GOTH_OUT", os.path.join(ROOT, "assets", SET))
@@ -38,17 +38,23 @@ THIN = int(0.2 * PPM)                                     # pixels across the en
 SPOT = {}                                                 # face: its left, bottom, width in pixels, and the width it stands for
 
 
+LOW = {}                                                  # the same for what is below CUT on upper storeys, by the face it goes with
+
+
 def lay_out():
-    """Rows of faces at the bottom, with the ends of walls beside them. Above, two squares for the ornaments and a column of odd ones."""
+    """Rows of faces at the bottom, with the ends of walls beside them. Above, two squares for the ornaments and a column of odd ones, or the feet of upper storeys."""
     x = y = 0
     for name in faces.FACES:
-        if name.startswith("end") or name == "top" or name.startswith("bend"): continue
+        if name.startswith(("end", "bend", "upper_")) or name == "top": continue
         w = int(faces.WIDE.get(name, 1) * PPM) + 2 * PAD
         if x + w > SIZE - THIN - 2 * PAD: x, y = 0, y + 2 * PPM + 2 * PAD
         SPOT[name] = (x + PAD, y + PAD, w - 2 * PAD); x += w
     top = y + 2 * PPM + 2 * PAD; assert top < SIZE - THIN
     for k, name in enumerate(n for n in faces.FACES if n.startswith("end")): SPOT[name] = (SIZE - THIN - PAD, k * (2 * PPM + 2 * PAD) + PAD, THIN)
-    if "bend" not in faces.FACES: SPOT["top"] = (PAD, top + PAD, PPM); return top, 0
+    if "bend" not in faces.FACES:
+        SPOT["top"] = (PAD, top + PAD, PPM); x, y = 0, top + THIN + 2 * PAD; assert y + round(CUT * PPM) + 2 * PAD <= SIZE
+        for name in UPSTAIRS: w = SPOT[name][2]; LOW[name] = (x + PAD, y + PAD, w); x += w + 2 * PAD
+        assert x <= SIZE; return top, 0
     bend = int(1.5 * PPM); square = min(SIZE - top, (SIZE - bend - 2 * PAD) // 2) // 2 * 2; right = 2 * square + PAD
     for k, name in enumerate(("bend", "bend_in")): SPOT[name] = (right, top + k * (2 * PPM + 2 * PAD) + PAD, bend)
     SPOT["top"] = (right, top + 2 * (2 * PPM + 2 * PAD) + PAD, PPM); return top, square
@@ -71,12 +77,12 @@ def on_iron(u, v): return on_map("core", 0.27 + u % 0.21, v % 2)
 def fill_picture(maps, fine):
     out = {k: np.zeros((SIZE, SIZE, n)) for k, n in (("albedo", 3), ("normal", 3), ("roughness", 1), ("metallic", 1))}; out["albedo"] += 0.2; out["normal"] += (0.5, 0.5, 1); out["roughness"] += 0.85
     for name, m in maps.items():
-        x, y, w = SPOT[name]
+        low = name.startswith("upper_"); x, y, w = LOW[name[6:]] if low else SPOT[name]
         for k, a in m.items():
             if k == "normal": a = a * 0.5 + 0.5
-            if name.startswith("end"): c = a.shape[1] // 2; a = a[:, c - w // 2:c - w // 2 + w]
+            if name.endswith("end_brick") or name.startswith("end"): c = a.shape[1] // 2; a = a[:, c - w // 2:c - w // 2 + w]
             if name == "top": a = a[:THIN]
-            a = np.pad(a, ((PAD, PAD), (PAD, PAD), (0, 0)), "wrap" if name == "top" else "edge"); out[k][y - PAD:y - PAD + a.shape[0], x - PAD:x - PAD + a.shape[1]] = a
+            a = np.pad(a, ((PAD, PAD), (PAD, PAD), (0, 0)), "wrap" if name == "top" else "edge"); a = a[:round(CUT * PPM) + 2 * PAD] if low else a; out[k][y - PAD:y - PAD + a.shape[0], x - PAD:x - PAD + a.shape[1]] = a
     for n, m in enumerate(fine):
         for k, a in m.items(): out[k][TOP:TOP + SQUARE, n * SQUARE:(n + 1) * SQUARE] = a
     return {k: a[::-1] for k, a in out.items()}
@@ -194,6 +200,9 @@ O = {n: (n, s) for n, s in (("panels", PANELS), ("panels_2", PANELS), ("stained"
      ("window_in", INSIDE), ("lath_window", INSIDE), ("bend", CURVE), ("bend_in", BASE))}
 
 
+O.update({"upper_" + n: (n, UPPER_WINDOW if n == "brick_blind" else UPPER) for n in UPSTAIRS})      # on upper storeys
+
+
 def straight(out, inn, ends="concrete", **k): return lambda: Wall(O[out], O[inn], ends, **k).finish()
 
 
@@ -238,6 +247,23 @@ def doorway(out, inn, ends, trim):
             brick_box(bm, (0.45, a, t, 0.512, b, t + 0.045), of_beam, "-x-y+y"); brick_box(bm, (0.29, a, 0, 0.512, b, 0.014), of_beam, "-z-y+y")
         return bm
     return make
+
+
+def upper(make):
+    """The same wall for an upper storey: what is below CUT gets its place on the maps from LOW."""
+    def lifted():
+        bm = make(); uv = bm.loops.layers.uv[0]
+        def face_of(f):
+            u, v = (sum(l[uv].uv[k] for l in f.loops) / len(f.loops) * SIZE for k in (0, 1))
+            return next((n for n in LOW for x, y, w in [SPOT[n]] if x <= u <= x + w and y <= v <= y + 2 * PPM), None)
+        cut = [f for f in bm.faces if face_of(f) and min(v.co.z for v in f.verts) < CUT - 1e-4 and max(v.co.z for v in f.verts) > CUT + 1e-4]
+        bmesh.ops.bisect_plane(bm, geom=[*{v for f in cut for v in f.verts}, *{e for f in cut for e in f.edges}, *cut], plane_co=(0, 0, CUT), plane_no=(0, 0, 1), dist=1e-5)
+        for f in bm.faces:
+            name = face_of(f)
+            if name and max(v.co.z for v in f.verts) < CUT + 1e-4:
+                for l in f.loops: l[uv].uv += Vector((LOW[name][0] - SPOT[name][0], LOW[name][1] - SPOT[name][1])) / SIZE
+        return bm
+    return lifted
 
 
 def crisp(bm):
@@ -290,10 +316,10 @@ def curve(out, inn, spans):
 def scaled(face, k): return face[0], [(u0 * k if abs(u0) < 5 else u0, u1 * k if abs(u1) < 5 else u1, v0, v1, h, s) for u0, u1, v0, v1, h, s in face[1]]
 
 
-def round_window(side):
+def round_window(side, out="round"):
     """Half of the round window. Its rim and frame stand on the wall, before a shallow dark cone."""
     def make():
-        bm = Wall(O["round"], O["plaster" if side < 0 else "plaster_2"], "brick", spans=(2.0, 1.0), shift=side * 0.5).finish(); uv = bm.loops.layers.uv.verify(); n = 14
+        bm = Wall(O[out], O["plaster" if side < 0 else "plaster_2"], "brick", spans=(2.0, 1.0), shift=side * 0.5).finish(); uv = bm.loops.layers.uv.verify(); n = 14
         def quad(q, face="round", way=1):
             f = bm.faces.new(q); f.normal_update()
             if f.normal.x * way < 0: f.normal_flip()
@@ -362,8 +388,8 @@ def timber():
 EDGE = ((0.10, 2.2), (0.10, 1.93), (0.03, 1.78), (0.15, 1.60), (0.09, 1.42), (0.21, 1.24), (0.17, 1.02), (0.30, 0.84), (0.24, 0.62), (0.36, 0.42), (0.33, 0.24), (0.44, 0.10), (0.43, -0.2))
 
 
-def broken(out, inn, ends, way, seed):
-    """A wall that has come down, with way (1: right, -1: left) the side it is missing from."""
+def broken(out, inn, ends, way, seed, lumps=11):
+    """A wall that has come down, with way (1: right, -1: left) the side it is missing from. lumps: of rubble at its foot; none upstairs, where there may be nothing under them."""
     def make():
         rng = np.random.default_rng(seed); bm = Wall(O[out], O[inn], ends).finish(); layer = bm.loops.layers.uv.verify()
         bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
@@ -379,7 +405,7 @@ def broken(out, inn, ends, way, seed):
             for l in f.loops: l[cl].uv = on_core((l.vert.co.x - 0.1) * 1.0, min(max(l.vert.co.z, 0.0), 1.99))
         bm = boolean(bm, cut, "INTERSECT"); bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(abs(v.co.z) < 1e-4 for v in f.verts)], context="FACES"); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
         layer = bm.loops.layers.uv.verify(); assert len(bm.faces) > 12
-        for k in range(11):                                                                # lumps at its foot
+        for k in range(lumps):                                                             # lumps at its foot
             size = rng.uniform(0.028, 0.085); spread = rng.uniform(0, 1); c = Vector((0.40 + rng.normal(0, 0.10), min(max(way * (0.20 + 0.28 * spread), -0.44), 0.44), size * 0.42)); p = rng.normal(size=(9, 3)); p /= np.linalg.norm(p, axis=1)[:, None]
             vs = [bm.verts.new(c + Vector((q * (1, 1, 0.75) * size).tolist())) for q in p]; hull = bmesh.ops.convex_hull(bm, input=vs)
             loose = [g for g in hull["geom_interior"] if isinstance(g, bmesh.types.BMVert)]; bmesh.ops.delete(bm, geom=loose, context="VERTS"); shift = rng.uniform(0, 1.6)
@@ -581,14 +607,18 @@ def meshes_of(orn):
         "panel": straight("panels", "plaster"), "panel_2": straight("panels_2", "plaster_2"), "stained": straight("stained", "plaster"), "timber": timber, "amber": straight("amber", "niche"), "frost": straight("frost", "niche"), "red": straight("red", "niche"),
         "grille": straight("grille", "plaster"), "slit": straight("slit", "slit_in"), "window": window("frost", "niche", "concrete", {(5, True), (6, False)}), "plain": straight("plain", "plaster_2"), "plain_2": straight("plain_2", "plaster"), "cracked": straight("cracked", "lath_1"), "blocks": straight("blocks", "plaster"),
         "curve": curve(O["bend"], scaled(O["plaster_2"], 1.5), (1.0, 1.0)), "curve_in": curve(scaled(O["plaster"], 1.5), O["bend_in"], (1.0, 1.0)), "doorway": doorway("plain_2", "plaster", "concrete", "stone"),
-        "brick": straight("brick", "plaster", "brick"), "brick_2": straight("brick_2", "plaster_2", "brick"), "brick_blind": straight("brick_blind", "niche", "brick"), "brick_window": window("brick_blind", "niche", "brick", {(6, True)}), "brick_doorway": doorway("brick", "plaster", "brick", "metal"), "round_left": round_window(-1), "round_right": round_window(1),
         "inner": straight("plaster", "plaster_2", "plaster"), "inner_2": straight("plaster_2", "plaster", "plaster"), "inner_paper": straight("papered", "papered", "plaster"), **{"inner_paper_%d" % k: straight("papered_%d" % k, "papered_%d" % b, "plaster") for k, b in ((2, 3), (3, 2), (4, 5), (5, 4))}, "inner_paper_window": hatch("papered_2", "papered_5"), "inner_paper_doorway": doorway("papered_2", "papered_3", "plaster", None), "inner_lath_1": straight("lath_1", "plaster_2", "plaster"), "inner_lath_2": straight("lath_2", "lath_1", "plaster"), "inner_lath_3": straight("lath_3", "plaster", "plaster"),
         "inner_lath_4": straight("lath_4", "lath_3", "plaster"), "inner_window": hatch("window_in", "window_in"), "inner_window_lath": hatch("lath_window", "lath_window"), "inner_doorway": doorway("plaster", "plaster_2", "plaster", None), "inner_doorway_lath": doorway("lath_4", "lath_4", "plaster", "bare"),
-        "inner_short": straight("plaster", "plaster_2", "plaster", u1=0.3), "inner_short_left": straight("plaster", "plaster_2", "plaster", u0=-0.3), "corner": corner("plain_2", "plaster", "concrete"), "corner_panel": corner("panels", "plaster", "concrete"), "corner_blocks": corner("blocks", "plaster", "concrete"), "brick_corner": corner("brick", "plaster", "brick"),
-        "inner_corner": corner("plaster", "plaster_2", "plaster"), "post": post("concrete", "plaster"), "post_brick": post("brick", "brick"), "post_plaster": post("plaster", "plaster"),
+        "inner_short": straight("plaster", "plaster_2", "plaster", u1=0.3), "inner_short_left": straight("plaster", "plaster_2", "plaster", u0=-0.3), "corner": corner("plain_2", "plaster", "concrete"), "corner_panel": corner("panels", "plaster", "concrete"), "corner_blocks": corner("blocks", "plaster", "concrete"),
+        "inner_corner": corner("plaster", "plaster_2", "plaster"), "post": post("concrete", "plaster"), "post_plaster": post("plaster", "plaster"),
     }
-    for kind, (o, i, e) in {"broken": ("panels", "plaster", "concrete"), "brick_broken": ("brick", "plaster", "brick"), "inner_broken": ("plaster", "plaster_2", "plaster")}.items():
+    for kind, (o, i, e) in {"broken": ("panels", "plaster", "concrete"), "inner_broken": ("plaster", "plaster_2", "plaster")}.items():
         for k, (side, way) in enumerate((("left", -1), ("right", 1))): m["%s_%s" % (kind, side)] = broken(o, i, e, way, 5 + k + len(kind))
+    brick = lambda u: {
+        "brick": straight(u + "brick", "plaster", "brick"), "brick_2": straight(u + "brick_2", "plaster_2", "brick"), "brick_blind": straight(u + "brick_blind", "niche", "brick"), "brick_window": window(u + "brick_blind", "niche", "brick", {(6, True)}), "brick_doorway": doorway(u + "brick", "plaster", "brick", "metal"),
+        "round_left": round_window(-1, u + "round"), "round_right": round_window(1, u + "round"), "brick_corner": corner(u + "brick", "plaster", "brick"), "post_brick": post("brick", "brick"),
+        **{"brick_broken_" + side: broken(u + "brick", "plaster", "brick", way, 17 + k, 0 if u else 11) for k, (side, way) in enumerate((("left", -1), ("right", 1)))}}
+    m.update(brick("")); m.update({"upper_" + n: upper(make) for n, make in brick("upper_").items()})
     place = lambda base, name, at: lambda: join(crisp(m[base]()), rot(orn[name].copy(), at))
     for name in CORNERS: m["corner_" + name] = place(CORNERS[name][0], name, ON_CORNER)
     m["alcove"] = alcove; m["speaker"] = place("alcove", "speaker", ON_WALL); m["post_cable"] = place("post", "cable", ON_CORNER)
@@ -625,6 +655,7 @@ LISTS = {"goth_conc": {
     "wall": ("051 052 053 058 059 060 061 062 154 155 156", "brick"), "wall_2": ("", "brick_2"), "window_frosted": ("054 066", "brick_blind"), "window_broken": ("162 163", "brick_window"), "round_window": ("055 056 057 063 064 065", [("round_left", 0, 0), ("round_right", 1, 0)]),
     "doorway": ("158 159 160 161", "brick_doorway"), "corner": ("050 067 068 152 153 157", "brick_corner"), "broken_left": ("133 136", "brick_broken_left"), "broken_right": ("134 135", "brick_broken_right"), "post": ("200 201", "post_brick"),
 }}
+LISTS["red_brick"].update({"upper_" + n: ("", "upper_" + k if isinstance(k, str) else [("upper_" + m, *at) for m, *at in k]) for n, (_, k) in LISTS["red_brick"].items()})      # each once more, for upper storeys
 ASSETS = {SET + "_" + n: (s, [(k, 0, 0)] if isinstance(k, str) else k) for n, (s, k) in LISTS[SET].items()}
 
 SOLID = [(X0, -0.5, 0, X1, 0.5, H)]
@@ -645,6 +676,7 @@ def boxes():
     for n in ("broken", "brick_broken", "inner_broken"): c[n + "_right"] = [(X0, -0.5, 0, X1, 0.12, H), (X0, 0.12, 0, X1, 0.30, 0.9)]; c[n + "_left"] = [(X0, -0.12, 0, X1, 0.5, H), (X0, -0.30, 0, X1, -0.12, 0.9)]
     ring = [(-0.5 + 0.8 * math.cos(a), -0.5 + 0.8 * math.sin(a), -0.5 + math.cos(a), -0.5 + math.sin(a)) for a in (math.pi / 2 * k / 6 for k in range(7))]
     c["curve"] = c["curve_in"] = [(min(p[0], q[0]), min(p[1], q[1]), 0, max(p[2], q[2]), max(p[3], q[3]), H) for p, q in zip(ring, ring[1:])]
+    c = {n: c[n.removeprefix("upper_")] if n.startswith("upper_") else b for n, b in c.items()}
     beam = [(0.21, -0.5, 1.80, 0.59, 0.5, H)]; c.update({"gate_1": beam, "gate_2": beam, "gate_0": [(0.19, -0.33, 0, 0.61, 0.33, 1.80), (0.21, -0.35, 1.80, 0.59, 0.5, 2.08)], "gate_3": [(0.19, -0.33, 0, 0.61, 0.33, 1.80), (0.21, -0.5, 1.80, 0.59, 0.35, 2.08)]}); return {n: [tuple(round(v, 3) for v in b) for b in q] for n, q in c.items()}
 
 
