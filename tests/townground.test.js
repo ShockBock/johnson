@@ -62,7 +62,7 @@ test("town ground: every cell outdoors has the tile that fits its corners, and n
     assert.equal(t.ground.length, room.filter(r => !r).length);
     for (let j = 0; j < world.h; j++) for (let i = 0; i < world.w; i++) {
       const g = tiles[world.cell(i, j)], at = `${seed}: ${i}, ${j} ${g?.name}`;
-      if (room[world.cell(i, j)]) { assert.equal(g, undefined); assert.ok(world.level(i, j) && world.floor(i + 0.5, j + 0.5) === 0, at); continue; }
+      if (room[world.cell(i, j)]) { assert.equal(g, undefined); assert.ok(world.level(i, j) && world.ground(i + 0.5, j + 0.5) === 0, at); continue; }
       const a = info[g.name], dirt = world.corners(world.dirt, i, j), z = world.corners(world.height, i, j), high = Math.max(...z), low = z.map(v => high - v).join("");
       assert.ok(Math.max(...z) - Math.min(...z) <= 1 && low !== "0110" && low !== "1001", at);
       if (dirt.every(Boolean)) { assert.equal(a.set, "desert", at); assert.equal(a.corners, world.corners(world.cracked, i, j).join(""), at); assert.deepEqual(g.heights, z.map(v => v * STEP)); continue; }
@@ -88,7 +88,7 @@ test("town ground: gutters, lines and damaged paving are where they belong", () 
     const whole = (g, side) => !!g && info[g.name].set === "curb" && info[g.name].corners === "0000" && (info[g.name].curb ?? "").split(" ")[0].includes(side);
     const crossing = (list, a) => list.some(([from, to]) => a >= from && a < to);
     for (const g of t.ground) {
-      const { name, i, j } = g, line = { road_06: [roads.y, j, roads.x, i], road_07: [roads.x, i, roads.y, j] }[name];
+      const { name, i, j } = g, line = { x: [roads.y, j, roads.x, i], y: [roads.x, i, roads.y, j] }[info[name].line];
       seen.add(name);
       for (const [gutter, a, b, side] of [["road_01", 0, 1, "S"], ["road_05", 0, -1, "N"], ["road_03", 1, 0, "W"], ["road_09", -1, 0, "E"]]) if (name === gutter) assert.ok(whole(at(i + a, j + b), side), `${seed}: ${name} ${i}, ${j}`);
       if (name === "road_04") assert.ok(info[at(i + 1, j + 1).name].curb === "SW");
@@ -97,6 +97,29 @@ test("town ground: gutters, lines and damaged paving are where they belong", () 
     }
   }
   for (const [name, a] of Object.entries(info)) if ((a.curb && !a.curb.includes("inner")) || a.set === "desert") assert.ok(seen.has(name), name + " is never used");
+});
+
+test("town ground: yellow lines fade out where paint or asphalt is gone, and are cut off only at crossings", () => {
+  const TO = { E: [1, 0], W: [-1, 0], N: [0, 1], S: [0, -1] }, ALONG = { x: "EW", y: "NS" }, BACK = { E: "W", W: "E", N: "S", S: "N" }, seen = new Set();
+  const n = { painted: 0, bare: 0, cut: 0, scuffed: 0 };
+  for (const seed of SEEDS) {
+    const t = town(seed), { world, roads } = t, tiles = byCell(t), on = (list, a, wide) => list.some(([from, to]) => wide ? to - from === 7 && a === from + 3 : a >= from && a < to);
+    const crossing = (i, j) => on(roads.x, i) && on(roads.y, j);
+    for (const { name, i, j } of t.ground) {
+      const { line, fades } = info[name], at = `${seed}: ${name} ${i}, ${j}`;
+      if (!line) { if (name === "road_02" && !crossing(i, j) && (on(roads.x, i, true) || on(roads.y, j, true))) n.bare++; continue; }
+      seen.add(name); n.painted++;
+      for (const side of ALONG[line]) {
+        const [a, b] = TO[side], inside = world.inside(i + a, j + b), next = inside && info[tiles[world.cell(i + a, j + b)].name];
+        if (fades === side) { assert.ok(inside && next.line !== line, at + " fades where the line goes on"); if (crossing(i + a, j + b)) n.scuffed++; }
+        else if (inside && next.line === line) assert.notEqual(next.fades, BACK[side], at + " meets a bare end");
+        else if (inside) { assert.ok(crossing(i + a, j + b), at + " is cut off"); n.cut++; }
+      }
+    }
+  }
+  assert.equal(seen.size, 10);
+  const share = n.bare / (n.bare + n.painted);
+  assert.ok(share > 0.15 && share < 0.6 && n.cut > 20 && n.scuffed > 20, JSON.stringify(n));
 });
 
 test("town ground: heights agree along the side shared by two cells, but for a curb and its gutter", () => {
@@ -127,7 +150,7 @@ test("town ground: floor() is the height of what is drawn", () => {
   const R = rng(5), off = {}, open = g => info[g.name].corners !== "0000";
   for (const t of [...SEEDS.slice(0, 10).map(town), ...[1, 2, 3, 4].map(ring)]) for (const g of t.ground) for (let n = 0; n < 4; n++) {
     const x = R(), y = R();
-    (off[g.name] ??= []).push(Math.abs(drawn(g, x, y) - t.world.floor(g.i + x, g.j + y)));
+    (off[g.name] ??= []).push(Math.abs(drawn(g, x, y) - t.world.ground(g.i + x, g.j + y)));
   }
   // Slabs that are loose, a grating, drains and splashes: what lies on the ground or is sunk in it does not count
   const ODD = ["curb_09", "curb_12", "curb_17", "curb_18", "curb_19", "curb_51"];
@@ -164,7 +187,7 @@ test("town ground: steps of a tenth of a metre stop nobody", () => {
         if (!world.road[c] || world.crate[c] || world.between(i, j, a, b)) continue;
         const from = [i + a + 0.5, j + b + 0.5], to = [i + 0.5, j + 0.5], path = findPath(world, from, to, []);
         tried++;
-        assert.deepEqual(path.at(-1), to, `${seed}: ${from} to ${to}`);
+        assert.deepEqual(path.at(-1).slice(0, 2), to, `${seed}: ${from} to ${to}`);
         assert.ok(world.clear(from, to, 0.24 - 1e-4) ? path.length === 2 : true, "straight across");
       }
     }
@@ -177,9 +200,9 @@ test("town ground: where a ray lands is on the ground", () => {
   for (const { world } of [...SEEDS.slice(0, 5).map(town), ring(1)]) for (let n = 0; n < 3000; n++) {
     const d = n % 2 ? cam.fwd : [R() - 0.5, R() - 0.5, -R() * 0.4 - 0.02], o = [R() * world.w, R() * world.h, 1.5], t = world.land(o, d), at = k => [0, 1, 2].map(a => o[a] + d[a] * k);
     const [x, y, z] = at(t), before = at(t - 1e-4);
-    assert.ok(z <= world.floor(x, y) + 1e-4 && z >= world.lowest - 1e-6, "not above it");
-    assert.ok(before[2] >= world.floor(before[0], before[1]) - 1e-4, "nor below it before");
+    assert.ok(z <= world.ground(x, y) + 1e-4 && z >= world.lowest - 1e-6, "not above it");
+    assert.ok(before[2] >= world.ground(before[0], before[1]) - 1e-4, "nor below it before");
     // It has not gone through a rise on the way
-    for (let k = 0; k < 40; k++) { const p = at(t * k / 40); assert.ok(p[2] >= world.floor(p[0], p[1]) - 1e-4); }
+    for (let k = 0; k < 40; k++) { const p = at(t * k / 40); assert.ok(p[2] >= world.ground(p[0], p[1]) - 1e-4); }
   }
 });

@@ -22,19 +22,24 @@ export function titleScreen({ status, newGame, link, settings, changes, exit }) 
   };
 }
 
+/** Sliders for how loud sound effects and music are. */
+export function volumes(sounds) {
+  const slider = (name, of, done = () => {}) => {
+    const percent = () => Math.round(of.volume * 100) + "%", value = el("span", {}, percent());
+    const input = el("input", { type: "range", min: 0, max: 100, value: of.volume * 100, "aria-label": name + " volume", oninput: () => { of.volume = input.value / 100; value.textContent = percent(); }, onchange: done, onkeydown: e => { if (e.key !== "Escape") e.stopPropagation(); } });
+    return el("label.volume", {}, el("b", {}, name), input, value);
+  };
+  return [slider("Sound effects", sounds, () => sounds.ui("message")), slider("Music", sounds.music)];
+}
+
 export function settingsScreen({ status, sounds, link, back }) {
-  const { music } = sounds, loud = () => Math.round(music.volume * 100) + "%", heard = el("span", {}, loud());
-  const tune = el("input", { type: "range", min: 0, max: 100, value: music.volume * 100, "aria-label": "Music volume", oninput: () => { music.volume = tune.value / 100; heard.textContent = loud(); } });
-  const percent = () => Math.round(sounds.volume * 100) + "%", value = el("span", {}, percent());
-  const slider = el("input", { type: "range", min: 0, max: 100, value: sounds.volume * 100, "aria-label": "Sound volume", oninput: () => { sounds.volume = slider.value / 100; value.textContent = percent(); }, onchange: () => sounds.ui("message") });
   return {
     root: el(".screen.title", {},
       el("h1.small", {}, "Settings"),
       el("nav", {},
         el("button", { onclick: link }, "Link to Fallout 2 folder"),
         el("p.note", {}, status.problem ?? status.path ?? "Not linked"),
-        el("label.volume", {}, "Sound", slider, value),
-        el("label.volume", {}, "Music", tune, heard),
+        ...volumes(sounds),
         el("button", { onclick: back }, "Back"))),
     key(code) { if (code === "Escape") back(); }
   };

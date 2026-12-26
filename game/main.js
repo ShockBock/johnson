@@ -1,9 +1,9 @@
 import { Renderer, Batch, KIND, GROUND, wallKind, mark } from "../engine/renderer.js";
 import { Camera } from "../engine/camera.js";
 import { Input } from "../engine/input.js";
-import { DROP } from "../engine/world.js";
+import { DROP, STOREY, FLIGHT } from "../engine/world.js";
 import { Particles } from "../engine/particles.js";
-import { mad, lerp, dist2d, clamp, smooth } from "../engine/math.js";
+import { mad, lerp, dist2d, apart, clamp, smooth } from "../engine/math.js";
 import { Character, STAND, CROUCH, PRONE, pathLength, cutPath } from "./character.js";
 import { Combat } from "./combat.js";
 import { Battle, RELOAD_AP } from "./battle.js";
@@ -13,6 +13,8 @@ import { apCost, canAim, chanceColor, isMelee, Sheet, SKILL } from "./rules.js";
 import { person, startingBag, PLAYER_COLORS } from "./people.js";
 import { makeTown } from "./town.js";
 import { makeVault } from "./vault.js";
+import { Cutaway } from "./cutaway.js";
+import { drawStoreys } from "./storeys.js";
 import { slideDoors } from "./doors.js";
 import { loadTiles } from "../engine/tiles.js";
 import { Hud } from "./hud.js";
@@ -27,12 +29,13 @@ import { calledShot, skilldex, optionsMenu } from "./panels.js";
 const OUTLINE = { player: [0, 0.88, 0], friendly: [0, 0.88, 0], neutral: [0.94, 0.94, 0], hostile: [0.94, 0, 0] };
 const STANCE_AP = 2, INVENTORY_AP = 4, LOOT_AP = 3, LOOT_REACH = 1.5, STOOP = 0.32, SKILL_USES = 3, EDGE = 6;
 const RED = "#ff0000", YELLOW = "#fcfc00", WHITE = "#ffffff";
-const SETS = { urban: ["goth_conc/goth_conc.json", "red_brick/red_brick.json", "desert/desert.json", "road/road.json", "curb/curb.json"], vault: ["caves/caves.json", "vault/vault.json", "elevator/elevator.json"] };   // of tiles
+const SETS = { urban: ["goth_conc/goth_conc.json", "red_brick/red_brick.json", "desert/desert.json", "road/road.json", "curb/curb.json", "wood_floor/wood_floor.json", "cement_floor/cement_floor.json"], vault: ["caves/caves.json", "vault/vault.json", "elevator/elevator.json"] };   // of tiles
 const WHY = { ap: "Not enough action points.", range: "Target out of range.", blocked: "Your aim is blocked.", ammo: "Out of ammo." };
 
 class Game {
   state = "title";         // "title", "create" or "play"
   grid = false;
+  showFps = true;
   cursor = "move";         // "move", "look" or "aim"
   paused = false;          // by the player, in real time
   offset = [0, 0, 0];      // camera panned away from the player
@@ -70,8 +73,10 @@ class Game {
     this.sounds.buttons(this.ui);
     this.state = "title";
     this.checkFallout2().then(() => this.toTitle(true));
-    let last = performance.now();
+    let last = performance.now(), since = last, frames = 0;
     const frame = now => {
+      frames++;
+      if (now - since >= 500) { this.hud.rate(Math.round(frames * 1000 / (now - since))); since = now; frames = 0; }
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       this.step(dt);
@@ -83,12 +88,14 @@ class Game {
   #fit() {
     const w = window.innerWidth, h = window.innerHeight, s = document.documentElement.style;
     s.setProperty("--page", Math.min(w / 640, h / 480));
-    s.setProperty("--bar", clamp(Math.min(w / 660, h / 520), 0.5, 1.6));
+    const bar = clamp(Math.min(w / 660, h / 520), 0.5, 1.6);
+    s.setProperty("--bar", bar);
+    s.setProperty("--clear", (w - 650 * bar) / 2 < 110 ? 84 * bar + "px" : "0px");   // the frame rate goes above the interface bar where there is no room beside it
   }
 
   /* ---- screens ---- */
 
-  #show(screen) { this.screen = screen; this.ui.replaceChildren(...[this.state === "play" && this.hud.root, this.state === "play" && this.hud.tip, screen?.root].filter(Boolean)); }
+  #show(screen) { this.screen = screen; this.ui.replaceChildren(...[this.state === "play" && this.hud.root, this.state === "play" && this.hud.tip, this.state === "play" && this.showFps && this.hud.fps, screen?.root].filter(Boolean)); }
 
   toTitle(first = false) {
     if (!first && this.state === "play") this.settle("urban");
@@ -141,7 +148,7 @@ class Game {
     this.arrive();
     this.#show(null);
     this.hud.lines.replaceChildren();
-    this.log(p.name === "None" ? "Welcome." : "Welcome, " + p.name + ".");
+    this.log(p.name === "None" ? "Welcome to Project Johnson." : "Welcome to Project Johnson, " + p.name + ".");
   }
 
   /** On to another place with the same character: "urban" or "vault". */
@@ -207,15 +214,17 @@ class Game {
     if (vault) this.sounds.prepareDoors();
     this.#draw();
     this.particles = new Particles();
-    this.particles.floor = (x, y) => this.world.floor(x, y);
+    this.particles.floor = (x, y, z) => this.world.floor(x, y, z);
+    this.particles.hides = p => this.hides(p);
     this.particles.strike = (p, step) => this.combat.strike(p, step);
     this.particles.splat = p => this.combat.drop(p);
     this.drops = [];
     this.combat = new Combat(this);
     this.battle.active = false; this.battle.order = [];
-    this.everyone = [this.player, ...place.people.map(d => { const { colors, ...rest } = person(d.kind); return new Character(d.x, d.y, d.yaw, colors, rest); })];
-    for (const c of this.everyone) c.pos[2] = this.world.floor(c.pos[0], c.pos[1]);
+    this.everyone = [this.player, ...place.people.map(d => { const { colors, ...rest } = person(d.kind); const c = new Character(d.x, d.y, d.yaw, colors, rest); c.pos[2] = d.z ?? 0; return c; })];
+    for (const c of this.everyone) c.pos[2] = this.world.floor(...c.pos);
     this.camera.focus = [...place.spawn, 0];
+    this.cutaway = new Cutaway(this.world, place.buildings ?? []);
     this.order = this.marker = this.target = null;
     history.replaceState(null, "", (vault ? "?vault=" : "?seed=") + seed);
   }
@@ -223,13 +232,18 @@ class Game {
   /** Hand all that doesn't move to the renderer. */
   #draw() {
     const { world, place, underground: vault } = this, batch = new Batch(), tiles = this.tiles[vault ? "vault" : "urban"];
-    if (tiles) for (const t of place.tiles) tiles.add(batch, t.name, t.x, t.y, 0, t.turns, t.kind, t.tint, 1, t.short);
+    const block = ({ storey: k, x, y, x0 = x, y0 = y }) => k ? world.storeys[k].block[world.cell(Math.floor(x0 + 1e-6), Math.floor(y0 + 1e-6))] : 0;   // what is shown or hidden together
+    if (tiles) for (const t of place.tiles) { batch.group = block(t); tiles.add(batch, t.name, t.x, t.y, t.z ?? 0, t.turns, t.kind, t.tint, 1, t.short, t.pillar); }
+    batch.group = 0;
+    drawStoreys(batch, world);
     for (const b of world.props) if (b.color) batch.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, b.color, b.glow ? KIND.glow : KIND.solid);
     if (!vault) for (const b of world.boxes) {
-      if (b.prop || (tiles && b.tall)) continue;
+      if (b.prop || b.slab || b.step || b.rail || (tiles && b.tall)) continue;
+      batch.group = block(b);
       const v = b.crate ? 0.75 : 0.9;
       batch.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, [v, v, v], wallKind(b));
     }
+    batch.group = 0;
     if (tiles && place.ground) {
       const { object } = batch, ground = [], covered = new Uint8Array(world.w * world.h);
       batch.object = GROUND;
@@ -239,6 +253,13 @@ class Game {
         else tiles.add(batch, g.name, g.i + 0.5, g.j + 0.5, g.z ?? g.heights[0], 0, KIND.solid);
       }
       batch.object = object;
+      // Indoors: on the ground whole tiles, above it on top of the slabs, as large as those are
+      const floors = new Map(place.floors.map(f => [f.storey * world.w * world.h + world.cell(f.i, f.j), f.name]));
+      for (const f of place.floors) if (!f.storey) { covered[world.cell(f.i, f.j)] = 1; tiles.square(ground, f.name, f.i, f.j, [0, 0, 0, 0]); }
+      for (const b of world.boxes) if (b.slab) {
+        const i = Math.floor(b.x0 + 1e-6), j = Math.floor(b.y0 + 1e-6), name = floors.get(b.storey * world.w * world.h + world.cell(i, j));
+        if (name) tiles.square(ground, name, i, j, [b.z1, b.z1, b.z1, b.z1], block(b), [b.x0 - i, b.y0 - j, b.x1 - i, b.y1 - j]);
+      }
       return this.renderer.setWorld(batch, world, DROP, false, tiles.maps, ground, covered);
     }
     for (const c of world.curbs()) batch.box(c.x0, c.y0, -DROP, c.x1, c.y1, 0.003, [0.8, 0.8, 0.8]);
@@ -304,8 +325,8 @@ class Game {
 
   /** Leave a thrown weapon on the ground. */
   drop(what, pos) {
-    const near = this.drops.find(d => dist2d(d.pos, pos) < 0.5), d = near ?? { name: "Ground", pos: [pos[0], pos[1], 0], bag: new Bag() };
-    if (!near) { this.world.resolve(d.pos); d.pos[2] = this.world.floor(d.pos[0], d.pos[1]); this.drops.push(d); }
+    const near = this.drops.find(d => apart(d.pos, pos, 1.5) < 0.5), d = near ?? { name: "Ground", pos: [...pos], bag: new Bag() };
+    if (!near) { d.pos[2] = this.world.floor(...d.pos); this.world.resolve(d.pos); this.drops.push(d); }
     d.bag.add(what);
   }
 
@@ -366,7 +387,7 @@ class Game {
   rest() {
     const p = this.player;
     if (this.battle.active) return this.log("You can't rest in combat.");
-    if (this.everyone.some(c => c.side === "hostile" && !c.dead && dist2d(c.pos, p.pos) < 30 && this.world.sees(c.eye, [p.pos[0], p.pos[1], 1]))) return this.log("You can't rest with hostiles in sight.");
+    if (this.everyone.some(c => c.side === "hostile" && !c.dead && dist2d(c.pos, p.pos) < 30 && this.world.sees(c.eye, [p.pos[0], p.pos[1], p.pos[2] + 1]))) return this.log("You can't rest with hostiles in sight.");
     const hours = Math.max(1, Math.ceil((p.sheet.maxHp - p.hp) / p.sheet.healing) * 3);
     p.hp = p.sheet.maxHp;
     this.uses = {};
@@ -409,25 +430,37 @@ class Game {
     };
   }
 
-  #bodies(except) { return this.everyone.filter(b => b !== except && b.up).map(b => [b.pos[0], b.pos[1]]); }
+  #bodies(except) { return this.everyone.filter(b => b !== except && b.up).map(b => b.pos); }
 
-  #ground() { const { o, d } = this.camera.ray(this.input.x, this.input.y); return mad(o, d, this.world.land(o, d)); }
+  /** Is a point on a storey that is not shown? */
+  hides(p) { return !this.cutaway.shows(this.world.blockAt(...p)); }
+
+  // The floor, stairs or ground under the cursor, as {t, point, flight}
+  #ground() { const { o, d } = this.camera.ray(this.input.x, this.input.y); return this.world.look(o, d, b => this.cutaway.shows(b)); }
+
+  // Where to walk for a click there. Stairs lead to their other end
+  #goal({ point, flight }) {
+    if (!flight) return point;
+    const { world } = this, [x, y, z] = this.player.pos, on = world.storeyAt(x, y, z) > flight.storey ? -1 : FLIGHT, [[i, j]] = world.steps(flight, on, on);
+    return [i + 0.5, j + 0.5, (flight.storey + (on > 0 ? 1 : 0)) * STOREY];
+  }
 
   // What is under the cursor: a body if there is one, else the ground
   #pick() {
     const { input, camera } = this;
     if (!input.inside) return null;
     const { o, d } = camera.ray(input.x, input.y);
+    const ground = this.#ground(), under = ground.t + 0.6;   // those under a floor that is shown can't be picked, unless they are in plain sight of the player
     let best = null, t = 1000;
     for (const b of this.everyone) {
       if (b === this.player || (b.dead && this.cursor === "aim")) continue;
-      const hit = b.raycast(o, d, t);
+      if (this.hides(b.pos)) continue;
+      const hit = b.raycast(o, d, b.visible && this.#seen.has(b) ? t : Math.min(t, under));
       if (hit) { best = { point: hit.point, body: b }; t = hit.t; }
     }
     if (best && this.cursor !== "aim" && !best.body.up) best.loot = best.body;
     if (best) return best;
-    const point = this.#ground();
-    return { point, loot: this.cursor === "aim" ? null : this.drops.find(d => dist2d(d.pos, point) < 0.45) };
+    return { ...ground, loot: this.cursor === "aim" ? null : this.drops.find(d => apart(d.pos, ground.point) < 0.45) };
   }
 
   // Go through the body or pile under the cursor, walking up to it first
@@ -445,7 +478,7 @@ class Game {
     if (!this.#walk(route, double)) return;
     if (!p.path.length) { this.looting = null; this.log("You can't get there."); }
   }
-  #lootReach(what) { const { pos } = this.player; return dist2d(pos, what.pos) < LOOT_REACH && this.world.sees([pos[0], pos[1], pos[2] + 1.2], [what.pos[0], what.pos[1], 0.3]); }
+  #lootReach(what) { const { pos } = this.player; return apart(pos, what.pos) < LOOT_REACH && this.world.sees([pos[0], pos[1], pos[2] + 1.2], [what.pos[0], what.pos[1], what.pos[2] + 0.3]); }
 
   #lootNow() {
     const what = this.looting, p = this.player, { battle } = this;
@@ -477,7 +510,7 @@ class Game {
     this.order = this.looting = null;
     if (double && p.path.length) { this.#run(); return; }   // the first click already set off
     if (!battle.playerMay || !p.up) return;
-    const route = p.route(this.world, this.#ground(), this.#bodies(p));
+    const route = p.route(this.world, this.#goal(this.#ground()), this.#bodies(p));
     if (route.length < 2) return;
     if (!this.#walk(route, double)) return;
     const end = p.path.at(-1);
@@ -537,11 +570,11 @@ class Game {
     if (battle.current || info.reason === "target" || !body) {
       if (info.reason !== "target") this.log(WHY[info.reason]);
       this.order = null;
-    } else if (info.reason === "ap") p.aimAt([body.pos[0], body.pos[1], 1.1], 0.3);
+    } else if (info.reason === "ap") p.aimAt([body.pos[0], body.pos[1], body.pos[2] + 1.1], 0.3);
     else if (isMelee(p.mode)) {
       if (!p.path.length || dist2d(o.goal ?? [1e9, 0], body.pos) > 0.5) {
         o.goal = [...body.pos];
-        const route = p.route(this.world, body.pos, this.everyone.filter(b => b !== p && b !== body && b.up).map(b => b.pos.slice(0, 2)));
+        const route = p.route(this.world, body.pos, this.everyone.filter(b => b !== p && b !== body && b.up).map(b => b.pos));
         if (route.length < 2) { this.order = null; return this.log("You can't get there."); }
         p.follow(route, !p.sneaking);
       }
@@ -584,6 +617,7 @@ class Game {
       this.#scroll(dt);
       this.hud.update();
     }
+    this.cutaway.update(dt, playing ? player.pos : null, camera.fwd);
     camera.update(dt);
     this.draw();
     if (playing) this.#cursorTip();
@@ -594,7 +628,7 @@ class Game {
     if (this.battle.active || (this.#fidget -= dt) > 0) return;
     const { camera } = this, playing = this.state === "play";
     const list = this.everyone.filter(c => {
-      if (!c.idle || (c === this.player && !playing)) return false;
+      if (!c.idle || (c === this.player && !playing) || this.hides(c.pos)) return false;
       const [x, y] = camera.project(c.pos);
       return x > 0 && y > 0 && x < camera.width && y < camera.height + 1.7 * camera.zoom;
     }), n = list.length, c = list[Math.floor(Math.random() * n)];
@@ -628,9 +662,9 @@ class Game {
     if ((this.#look -= dt) > 0) return;
     this.#look = 0.12;
     this.#seen.clear();
-    const p = this.player, r = this.camera.reach() + 2;
+    const p = this.player;
     if (this.battle.active) for (const c of this.everyone) {
-      if (c.dead || dist2d(c.pos, this.camera.focus) > r) continue;
+      if (c.dead) continue;   // those off the screen count too, or their outlines would pop up late when the view zooms out
       c.visible = c === p || c.spots.some(s => this.world.sees(p.eye, s));
       if (c.visible || dist2d(c.pos, p.pos) < 2 + p.sheet.stat(1)) this.#seen.add(c);
     }
@@ -647,6 +681,7 @@ class Game {
       this.offset[a] = clamp(this.offset[a], -5 - player.pos[a], (a ? this.world.h : this.world.w) + 5 - player.pos[a]);
       camera.focus[a] = lerp(camera.focus[a], player.pos[a] + this.offset[a], ease);
     }
+    camera.focus[2] = lerp(camera.focus[2], player.pos[2], 1 - Math.exp(-5 * dt));
   }
 
   #drawDoors(batch) {
@@ -665,7 +700,7 @@ class Game {
     const list = this.everyone;
     for (let i = 0; i < list.length; i++) for (let k = i + 1; k < list.length; k++) {
       const a = list[i], b = list[k], d = dist2d(a.pos, b.pos);
-      if (d >= 0.46 || !a.up || !b.up) continue;
+      if (d >= 0.46 || !a.up || !b.up || Math.abs(a.pos[2] - b.pos[2]) > 1) continue;
       const nx = d ? (b.pos[0] - a.pos[0]) / d : 1, ny = d ? (b.pos[1] - a.pos[1]) / d : 0, m = Math.min(0.03, 0.46 - d);
       b.pos[0] += nx * m; b.pos[1] += ny * m;
       this.world.resolve(b.pos);
@@ -679,9 +714,10 @@ class Game {
     batch.clear();
     r.decals.clear();
     r.marked.clear();
-    r.mist.clear();
+    r.blood.clear();
+    r.sprites.clear();
     for (const c of this.everyone) {
-      if (c === player && !playing) continue;
+      if ((c === player && !playing) || (c !== player && this.hides(c.pos) && !(playing && this.#seen.has(c) && c.visible))) continue;
       batch.next();
       c.draw(batch);
       if (playing && this.#seen.has(c) && !c.dead) {
@@ -690,30 +726,32 @@ class Game {
       }
     }
     for (const d of this.drops) {
+      if (this.hides(d.pos)) continue;
       const w = d.bag.entries.find(e => e.item.kind === "weapon")?.item;
       batch.next();
       if (w) drawWeapon(batch, w.model, [d.pos[0], d.pos[1], d.pos[2] + 0.05], [0.8, 0.6, 0], [0, 0, 1], [0.6, -0.8, 0]);
       else batch.box(d.pos[0] - 0.1, d.pos[1] - 0.1, d.pos[2], d.pos[0] + 0.1, d.pos[1] + 0.1, d.pos[2] + 0.12, [0.5, 0.45, 0.35]);
     }
     if (this.world.doors.length) this.#drawDoors(batch);
-    combat.draw(batch, r.decals);
-    this.particles.draw(batch, r.mist);
+    combat.dry(this.clock);
+    combat.draw(batch, r.decals, r.blood, r.sprites);
+    this.particles.draw(batch, r.sprites);
     if (playing) this.#overlays(batch);
 
     // Shake moves the camera for this frame only
     const focus = camera.focus, s = combat.shake ** 2 * 0.22;
-    camera.focus = [focus[0] + Math.sin(this.time * 71) * s, focus[1] + Math.sin(this.time * 93) * s, 0];
+    camera.focus = [focus[0] + Math.sin(this.time * 71) * s, focus[1] + Math.sin(this.time * 93) * s, focus[2]];
     r.render(camera, {
-      egg: playing ? [...player.pos, 1.75] : null, grid: this.grid && playing, time: this.time, sun: this.underground ? LAMPS : sunAt(hourOf(this.clock)),
-      flashes: combat.flashes.map(f => [...f.pos, f.power * (1 - f.age / f.life)])
+      egg: playing ? [...player.pos, 1.75] : null, foot: this.cutaway.level * STOREY - 0.15, shown: this.cutaway.list, grid: this.grid && playing, time: this.time, sun: this.underground ? LAMPS : sunAt(hourOf(this.clock)),
+      flashes: combat.flashes.map(f => [...f.pos, f.power * (1 - f.age / f.life)]), shocks: combat.rings
     });
     camera.focus = focus;
   }
 
   // The walk the cursor points at, worked out again when the cursor or the player has moved
   #walkPlan() {
-    const p = this.player, g = this.target.point, old = this.#plan;
-    if (old && dist2d(old.to, g) < 0.05 && dist2d(old.from, p.pos) < 0.05 && this.time - old.time < 1) return old;
+    const p = this.player, g = this.#goal(this.target), old = this.#plan;
+    if (old && apart(old.to, g, 0.05) < 0.05 && apart(old.from, p.pos, 0.05) < 0.05 && this.time - old.time < 1) return old;
     const route = p.route(this.world, g, this.#bodies(p));
     return this.#plan = { to: [...g], from: [...p.pos], time: this.time, route, cost: pathLength(route) * p.stepCost };
   }
@@ -739,7 +777,7 @@ class Game {
 
   #overlays(batch) {
     const { player: p, target, combat, camera, battle } = this;
-    const ring = (pos, size, color, inner = 0.8) => mark(this.renderer.decals, pos[0], pos[1], this.world.floor(pos[0], pos[1]), [size / 2, 0], [0, size / 2], color, inner);
+    const ring = (pos, size, color, inner = 0.8) => mark(this.renderer.decals, pos[0], pos[1], this.world.floor(pos[0], pos[1], (pos[2] ?? 0) + 0.1), [size / 2, 0], [0, size / 2], color, inner);
     if (this.marker) {
       const m = this.marker;
       m.age += 1 / 60;

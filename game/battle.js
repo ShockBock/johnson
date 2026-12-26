@@ -1,4 +1,4 @@
-import { dist2d } from "../engine/math.js";
+import { dist2d, apart } from "../engine/math.js";
 import { cutPath, pathLength } from "./character.js";
 import { isMelee, reach, weaponSkill } from "./rules.js";
 import { UNARMED } from "./weapons.js";
@@ -65,7 +65,7 @@ export class Battle {
   tryEnd() {
     if (!this.active) return;
     const p = this.game.player;
-    if (this.game.everyone.some(c => c.side === "hostile" && c.aware && !c.dead && this.game.world.sees(c.eye, [...p.pos.slice(0, 2), 1]))) this.game.log("You can't end combat with hostile creatures nearby.");
+    if (this.game.everyone.some(c => c.side === "hostile" && c.aware && !c.dead && this.game.world.sees(c.eye, [p.pos[0], p.pos[1], p.pos[2] + 1]))) this.game.log("You can't end combat with hostile creatures nearby.");
     else this.end();
   }
 
@@ -214,14 +214,14 @@ export class Battle {
     if (waiting && !this.turns && combat.judge(c, { body: foe }).seen.length && !isMelee(c.mode)) return true;   // stand and get the points back
 
     // Walk until there is a shot, or an arm's length away
-    const route = c.route(world, foe.pos, everyone.filter(o => o !== c && o !== foe && o.up).map(o => o.pos.slice(0, 2)));
+    const route = c.route(world, foe.pos, everyone.filter(o => o !== c && o !== foe && o.up).map(o => o.pos));
     const total = pathLength(route), close = isMelee(c.weapon.modes[0]);
     let want = close ? reach(c.sheet, c.weapon.modes[0]) - 0.25 : Math.min(reach(c.sheet, c.weapon.modes[0]) - 1, 12);
     if (!best && !waiting && !close) want = Math.min(want, Math.max(1.5, dist2d(foe.pos, c.pos) - 3));   // no shot worth taking from here
     let go = total;
     for (let d = 0; d < total; d += 0.4) {
       const at = cutPath(route, d).at(-1);
-      if (dist2d(at, foe.pos) <= want && world.sees([at[0], at[1], 1.4], [foe.pos[0], foe.pos[1], foe.stance > 0.5 ? 0.6 : 1.2])) { go = d; break; }
+      if (apart([at[0], at[1], at[2] ?? 0], foe.pos) <= want && world.sees([at[0], at[1], (at[2] ?? 0) + 1.4], [foe.pos[0], foe.pos[1], foe.pos[2] + (foe.stance > 0.5 ? 0.6 : 1.2)])) { go = d; break; }
     }
     if (farther && go < 0.5) go = Math.min(total, 3);
     if (this.turns) go = Math.min(go, c.ap / c.stepCost);

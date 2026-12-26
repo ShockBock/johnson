@@ -83,6 +83,20 @@ test("city tiles: every red brick tile has one for upper storeys, with the same 
   }
 });
 
+test("city tiles: broken red brick walls step along the mortar, without iron or slanting edges", () => {
+  for (const name of ["brick_broken_left", "brick_broken_right", "brick_upper_broken_left", "brick_upper_broken_right"]) {
+    const m = all[name][0], way = name.endsWith("right") ? 1 : -1, ends = new Set();
+    // Every face of the broken end, which starts where the wall's own end is not, is upright or level. Bricks on the ground lie beside the wall
+    for (const t of m.triangles) {
+      const [a, b, c] = t.map(k => m.points[k]); if ([a, b, c].some(p => p[0] < IN - 1e-4 || p[0] > 0.5 + 1e-4)) continue;
+      const u = b.map((v, k) => v - a[k]), v = c.map((w, k) => w - a[k]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], long = Math.hypot(...n); if (long < 1e-7) continue;
+      if (n[1] * way / long > 0.5) { assert.ok(n[1] * way / long > 0.999, name + " slants"); ends.add(a[1].toFixed(3)); }
+    }
+    assert.ok(ends.size >= 4, `${name} has steps: ${[...ends]}`);
+    assert.ok(m.lo[1] >= -0.5 - 1e-4 && m.hi[1] <= 0.5 + 1e-4, name + " stays on its cell");
+  }
+});
+
 /** How far out a side of a tile is, at one end of it and this height. */
 function profile(m, y, z, front) {
   const edge = [...new Map(m.points.filter(p => Math.abs(p[1] - y) < 1e-4 && p[0] > 0.4 === front).map(p => [p[2].toFixed(4), p])).values()].sort((a, b) => a[2] - b[2]);

@@ -24,6 +24,12 @@ Reference for the sound format read by `engine/acm.js`. ISC licence, copyright (
 HogLord69 (2026) *M.U.C.K.* [Computer program]. Available at: https://github.com/HogLord69/MUCK (Accessed: 24 December 2026).
 Used to view the maps listed under Level Design and 3D Models.
 
+Schlick, C. (1994) 'An inexpensive BRDF model for physically-based rendering', *Computer Graphics Forum*, 13(3), pp. 233–246. Available at: https://doi.org/10.1111/1467-8659.1330233.
+Source of the approximations used for the shine of wet blood in `engine/effects.js`.
+
+Walter, B., Marschner, S.R., Li, H. and Torrance, K.E. (2007) 'Microfacet models for refraction through rough surfaces', *Rendering Techniques 2007: Eurographics Symposium on Rendering*. Grenoble, France, 25–27 June, pp. 195–206. Available at: https://doi.org/10.2312/EGWR/EGSR07/195-206.
+Source of the model of how light is reflected by blood as it dries, in `engine/effects.js`.
+
 ## Level Design
 
 Black Isle Studios (1998) 'vault13.map', 'vault15.map' and 'vctyvlt.map', in *Fallout 2* [Video game]. Interplay Productions.
@@ -31,7 +37,7 @@ Reference for the rules by which `game/vault.js` lays out vaults. No map or part
 
 ## 3D Models
 
-All models and textures in `assets/vault/`, `assets/elevator/`, `assets/caves/`, `assets/goth_conc/`, `assets/red_brick/`, `assets/desert/`, `assets/road/` and `assets/curb/` are made from scratch by the scripts in `tools/`. These were looked at; nothing was copied from them.
+All models and textures in `assets/vault/`, `assets/elevator/`, `assets/caves/`, `assets/goth_conc/`, `assets/red_brick/`, `assets/desert/`, `assets/road/`, `assets/curb/`, `assets/wood_floor/` and `assets/cement_floor/` are made from scratch by the scripts in `tools/`. These were looked at; nothing was copied from them.
 
 Black Isle Studios (1998) 'depolvb.map', 'gecktunl.map' and 'klatoxcv.map', in *Fallout 2* [Video game]. Interplay Productions.
 Reference for the rock of the cave tiles.
@@ -41,6 +47,9 @@ Reference for the walls and ornaments of the gothic concrete and red brick tiles
 
 Black Isle Studios (1998) 'denbus1.map', 'desert2.map', 'newr1.map' and 'redment.map', and the floor tiles 'edg', 'road' and 'curb', in *Fallout 2* [Video game]. Interplay Productions.
 Reference for the desert, road and curb tiles: which tile goes where, and their colors.
+
+Black Isle Studios (1998) the floor tiles 'crbm004', 'crbm007', 'crbm013' and 'cmt1000' to 'cmt8000', in *Fallout 2* [Video game]. Interplay Productions.
+Reference for the wood and cement floor tiles: their pattern, wear and colors.
 
 Black Isle Studios (1998) 'vault13.map', in *Fallout 2* [Video game]. Interplay Productions.
 Reference for the colors, slabs, fittings and rising doors of the vault tiles, and for the elevator.

@@ -1,0 +1,116 @@
+{
+ "units": "meters, z up",
+ "textures": {
+  "albedo": "cement_floor_albedo.webp",
+  "normal": "cement_floor_normal.webp",
+  "roughness": "cement_floor_roughness.webp",
+  "metallic": "cement_floor_metallic.webp"
+ },
+ "materials": ["cement_floor"],
+ "assets": {
+  "cement_floor_1": {
+   "file": "cement_floor_1.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "cmt1000.frm"
+  },
+  "cement_floor_2": {
+   "file": "cement_floor_2.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "cmt2000.frm"
+  },
+  "cement_floor_3": {
+   "file": "cement_floor_3.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "cmt3000.frm"
+  },
+  "cement_floor_4": {
+   "file": "cement_floor_4.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "cmt4000.frm"
+  },
+  "cement_floor_5": {
+   "file": "cement_floor_5.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "cmt5000.frm"
+  },
+  "cement_floor_6": {
+   "file": "cement_floor_6.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "cmt6000.frm"
+  },
+  "cement_floor_7": {
+   "file": "cement_floor_7.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "cmt7000.frm"
+  },
+  "cement_floor_8": {
+   "file": "cement_floor_8.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "cmt8000.frm"
+  }
+ }
+}

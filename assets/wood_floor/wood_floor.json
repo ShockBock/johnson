@@ -1,0 +1,350 @@
+{
+ "units": "meters, z up",
+ "textures": {
+  "albedo": "wood_floor_albedo.webp",
+  "normal": "wood_floor_normal.webp",
+  "roughness": "wood_floor_roughness.webp",
+  "metallic": "wood_floor_metallic.webp"
+ },
+ "materials": ["wood_floor"],
+ "assets": {
+  "wood_floor_brown_1": {
+   "file": "wood_floor_brown_1.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm004.frm",
+   "color": "brown"
+  },
+  "wood_floor_brown_2": {
+   "file": "wood_floor_brown_2.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm004.frm",
+   "color": "brown"
+  },
+  "wood_floor_brown_3": {
+   "file": "wood_floor_brown_3.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm004.frm",
+   "color": "brown"
+  },
+  "wood_floor_brown_4": {
+   "file": "wood_floor_brown_4.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm004.frm",
+   "color": "brown"
+  },
+  "wood_floor_brown_5": {
+   "file": "wood_floor_brown_5.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm004.frm",
+   "color": "brown"
+  },
+  "wood_floor_brown_6": {
+   "file": "wood_floor_brown_6.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm004.frm",
+   "color": "brown"
+  },
+  "wood_floor_brown_7": {
+   "file": "wood_floor_brown_7.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm004.frm",
+   "color": "brown"
+  },
+  "wood_floor_brown_8": {
+   "file": "wood_floor_brown_8.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm004.frm",
+   "color": "brown"
+  },
+  "wood_floor_gray_1": {
+   "file": "wood_floor_gray_1.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm007.frm",
+   "color": "gray"
+  },
+  "wood_floor_gray_2": {
+   "file": "wood_floor_gray_2.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm007.frm",
+   "color": "gray"
+  },
+  "wood_floor_gray_3": {
+   "file": "wood_floor_gray_3.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm007.frm",
+   "color": "gray"
+  },
+  "wood_floor_gray_4": {
+   "file": "wood_floor_gray_4.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm007.frm",
+   "color": "gray"
+  },
+  "wood_floor_gray_5": {
+   "file": "wood_floor_gray_5.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm007.frm",
+   "color": "gray"
+  },
+  "wood_floor_gray_6": {
+   "file": "wood_floor_gray_6.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm007.frm",
+   "color": "gray"
+  },
+  "wood_floor_gray_7": {
+   "file": "wood_floor_gray_7.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm007.frm",
+   "color": "gray"
+  },
+  "wood_floor_gray_8": {
+   "file": "wood_floor_gray_8.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm007.frm",
+   "color": "gray"
+  },
+  "wood_floor_pale_1": {
+   "file": "wood_floor_pale_1.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm013.frm",
+   "color": "pale"
+  },
+  "wood_floor_pale_2": {
+   "file": "wood_floor_pale_2.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm013.frm",
+   "color": "pale"
+  },
+  "wood_floor_pale_3": {
+   "file": "wood_floor_pale_3.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm013.frm",
+   "color": "pale"
+  },
+  "wood_floor_pale_4": {
+   "file": "wood_floor_pale_4.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm013.frm",
+   "color": "pale"
+  },
+  "wood_floor_pale_5": {
+   "file": "wood_floor_pale_5.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm013.frm",
+   "color": "pale"
+  },
+  "wood_floor_pale_6": {
+   "file": "wood_floor_pale_6.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm013.frm",
+   "color": "pale"
+  },
+  "wood_floor_pale_7": {
+   "file": "wood_floor_pale_7.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm013.frm",
+   "color": "pale",
+   "broken": true
+  },
+  "wood_floor_pale_8": {
+   "file": "wood_floor_pale_8.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "crbm013.frm",
+   "color": "pale",
+   "broken": true
+  }
+ }
+}

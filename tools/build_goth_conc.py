@@ -260,7 +260,7 @@ def upper(make):
         bmesh.ops.bisect_plane(bm, geom=[*{v for f in cut for v in f.verts}, *{e for f in cut for e in f.edges}, *cut], plane_co=(0, 0, CUT), plane_no=(0, 0, 1), dist=1e-5)
         for f in bm.faces:
             name = face_of(f)
-            if name and max(v.co.z for v in f.verts) < CUT + 1e-4:
+            if name and max(v.co.z for v in f.verts) < CUT + 1e-4 and max(l[uv].uv.y for l in f.loops) * SIZE < SPOT[name][1] + CUT * PPM + 1:      # not the knocked out bricks, which look the same on both
                 for l in f.loops: l[uv].uv += Vector((LOW[name][0] - SPOT[name][0], LOW[name][1] - SPOT[name][1])) / SIZE
         return bm
     return lifted
@@ -388,8 +388,8 @@ def timber():
 EDGE = ((0.10, 2.2), (0.10, 1.93), (0.03, 1.78), (0.15, 1.60), (0.09, 1.42), (0.21, 1.24), (0.17, 1.02), (0.30, 0.84), (0.24, 0.62), (0.36, 0.42), (0.33, 0.24), (0.44, 0.10), (0.43, -0.2))
 
 
-def broken(out, inn, ends, way, seed, lumps=11):
-    """A wall that has come down, with way (1: right, -1: left) the side it is missing from. lumps: of rubble at its foot; none upstairs, where there may be nothing under them."""
+def broken(out, inn, ends, way, seed):
+    """A wall that has come down, with way (1: right, -1: left) the side it is missing from."""
     def make():
         rng = np.random.default_rng(seed); bm = Wall(O[out], O[inn], ends).finish(); layer = bm.loops.layers.uv.verify()
         bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
@@ -405,7 +405,7 @@ def broken(out, inn, ends, way, seed, lumps=11):
             for l in f.loops: l[cl].uv = on_core((l.vert.co.x - 0.1) * 1.0, min(max(l.vert.co.z, 0.0), 1.99))
         bm = boolean(bm, cut, "INTERSECT"); bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(abs(v.co.z) < 1e-4 for v in f.verts)], context="FACES"); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
         layer = bm.loops.layers.uv.verify(); assert len(bm.faces) > 12
-        for k in range(lumps):                                                             # lumps at its foot
+        for k in range(11):                                                                # lumps at its foot
             size = rng.uniform(0.028, 0.085); spread = rng.uniform(0, 1); c = Vector((0.40 + rng.normal(0, 0.10), min(max(way * (0.20 + 0.28 * spread), -0.44), 0.44), size * 0.42)); p = rng.normal(size=(9, 3)); p /= np.linalg.norm(p, axis=1)[:, None]
             vs = [bm.verts.new(c + Vector((q * (1, 1, 0.75) * size).tolist())) for q in p]; hull = bmesh.ops.convex_hull(bm, input=vs)
             loose = [g for g in hull["geom_interior"] if isinstance(g, bmesh.types.BMVert)]; bmesh.ops.delete(bm, geom=loose, context="VERTS"); shift = rng.uniform(0, 1.6)
@@ -423,6 +423,44 @@ def broken(out, inn, ends, way, seed, lumps=11):
             for l in tops[0].loops: l[layer].uv = on_iron(0.05, 0.05)
             bmesh.ops.recalc_face_normals(bm, faces=tops)
         for v in bm.verts: v.co.z = max(v.co.z, 0)
+        return bm
+    return make
+
+
+def joints(row):
+    """Where the mortar stands between the bricks of a row, along the wall, as rows_of() in goth_faces.py lays them."""
+    off = 0.5 * (row % 2) + 0.12 * math.sin(row * 2.3); return [u for u in ((i - off) / 3 - 0.5 for i in range(-1, 6)) if -0.45 < u < 0.45]
+
+
+def on_brick(a, b): return on_map("brick", (1 - 0.5 - 0.12 * math.sin(3 * 2.3)) / 3 - 0.5 + 0.020 + 0.293 * min(max(a, 0), 1), 0.625 + 3 * 1.235 / 7 + 0.018 + 0.140 * min(max(b, 0), 1))      # a and b from 0 to 1: all on one brick, without its mortar
+
+
+def knocked(out, inn, way, seed, loose=()):
+    """A red brick wall that has lost whole bricks, so that its end steps along the mortar. way: as in broken(). loose: bricks that lie by it, each (x, y, turn)."""
+    def make():
+        rng = np.random.default_rng(seed); bm = Wall(O[out], O[inn], "brick").finish(); bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        low, high, rail = 0.545 / 3, 1.235 / 7, (0.545, 0.627); rows = [(k, (k + 3) * low, (k + 4) * low) for k in (-3, -2, -1)] + [(k, 0.625 + k * high, 0.625 + (k + 1) * high) for k in range(7)]; steps, below = [], 9.0
+        for row, z0, z1 in rows:                                                       # each ends at the joint nearest to the slope, and hangs over the one below by half a brick at most
+            want = np.interp((z0 + z1) / 2, [e[1] for e in EDGE[::-1]], [e[0] for e in EDGE[::-1]]) + rng.uniform(-0.09, 0.09); ends = [way * u for u in joints(row)]
+            u = min([e for e in ends if e < below + 0.19] or ends, key=lambda e: abs(e - want)); below = u; steps.append([z0, z1, u - 0.010])      # the brick itself is whole
+            if row == -1: steps[-1][1] = rail[0]; steps.append([*rail, u - 0.010])
+            if row == 0: steps[-1][0] = rail[1]
+        steps[0][0], steps[-1][1] = -0.2, 2.2; line = [(way * u, z) for z0, z1, u in steps for z in (z0, z1)]; line = [(way * -0.7, -0.2), *line, (way * -0.7, 2.2)]
+        cut = bmesh.new(); layer = cut.loops.layers.uv.new("UVMap"); a, b = ([cut.verts.new((x, u, z)) for u, z in line] for x in (X0 - 0.01, X1 + 0.01)); n = len(line)
+        for k in range(n):
+            if (Vector(line[k]) - Vector(line[(k + 1) % n])).length > 1e-6: cut.faces.new([a[k], a[(k + 1) % n], b[(k + 1) % n], b[k]])
+        cut.faces.new(a); cut.faces.new(b[::-1]); bmesh.ops.remove_doubles(cut, verts=cut.verts, dist=1e-6); bmesh.ops.recalc_face_normals(cut, faces=cut.faces)
+        for f in cut.faces:
+            c = f.calc_center_median(); y0 = min(v.co.y for v in f.verts)
+            for l in f.loops:
+                x, y, z = l.vert.co
+                if abs(f.normal.y) > 0.5:                                                 # bricks right down to the floor, whatever the front has there
+                    u, v = on_end("brick", (x - X0 + 0.01) / 1.1, z); up = LOW["end_brick"] if c.z < CUT + 0.02 else SPOT["end_brick"]; l[layer].uv = u + (up[0] - SPOT["end_brick"][0]) / SIZE, v + (up[1] - SPOT["end_brick"][1]) / SIZE
+                else: l[layer].uv = on_brick((y - y0) / 0.34, (x - X0 + 0.01) / 0.22)
+        bm = boolean(bm, cut, "INTERSECT"); bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(abs(v.co.z) < 1e-4 for v in f.verts)], context="FACES"); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+        for x, y, turn in loose:
+            one = bmesh.new(); one.loops.layers.uv.new("UVMap"); brick_box(one, (-0.075, -0.155, 0, 0.075, 0.155, 0.150), lambda side, x, y, z: on_brick((y + 0.155) / 0.31 if side[1] != "y" else (x + 0.075) / 0.31, z / 0.15 if side[1] != "z" else (x + 0.075) / 0.15), "-z")
+            join(bm, rot(one, Matrix.Translation((x, way * y, 0)) @ Matrix.Rotation(math.radians(way * turn), 4, "Z")))
         return bm
     return make
 
@@ -617,7 +655,7 @@ def meshes_of(orn):
     brick = lambda u: {
         "brick": straight(u + "brick", "plaster", "brick"), "brick_2": straight(u + "brick_2", "plaster_2", "brick"), "brick_blind": straight(u + "brick_blind", "niche", "brick"), "brick_window": window(u + "brick_blind", "niche", "brick", {(6, True)}), "brick_doorway": doorway(u + "brick", "plaster", "brick", "metal"),
         "round_left": round_window(-1, u + "round"), "round_right": round_window(1, u + "round"), "brick_corner": corner(u + "brick", "plaster", "brick"), "post_brick": post("brick", "brick"),
-        **{"brick_broken_" + side: broken(u + "brick", "plaster", "brick", way, 17 + k, 0 if u else 11) for k, (side, way) in enumerate((("left", -1), ("right", 1)))}}
+        **{"brick_broken_" + side: knocked(u + "brick", "plaster", way, 17 + k, () if u else ((0.65, 0.32, 24), (0.11, 0.30, -58))) for k, (side, way) in enumerate((("left", -1), ("right", 1)))}}
     m.update(brick("")); m.update({"upper_" + n: upper(make) for n, make in brick("upper_").items()})
     place = lambda base, name, at: lambda: join(crisp(m[base]()), rot(orn[name].copy(), at))
     for name in CORNERS: m["corner_" + name] = place(CORNERS[name][0], name, ON_CORNER)

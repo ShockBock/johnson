@@ -9,6 +9,7 @@ import { clockText, hourOf, atHour, onDay, dayOf, weekday } from "./sun.js";
 import { BUFFS, applyBuff } from "./buffs.js";
 import { clamp } from "../engine/math.js";
 import { el } from "./dom.js";
+import { volumes } from "./title.js";
 
 /** A small window with a heading. key(code) handles keys while it is open. */
 function panel(title, close, keys, ...inner) {
@@ -89,24 +90,29 @@ const KEYS = [
 
 export function optionsMenu(game, close) {
   const act = f => () => { f(); game.open(() => optionsMenu(game, game.closePanel)); };
-  return panel("OPTIONS", close, { KeyO: close, KeyG: act(() => game.toggleGrid()), KeyT: act(() => game.toggleTurns()) },
+  return panel("OPTIONS", close, { KeyO: close, KeyT: act(() => game.toggleTurns()) },
     el(".columns", {},
       el(".buttons", {},
         el("button.word", { onclick: close }, "CONTINUE"),
         el("button.word", { onclick: act(() => game.toggleTurns()) }, "Combat: " + (game.battle.turns ? "turns" : "real time")),
-        el("button.word", { onclick: act(() => game.toggleGrid()) }, "Grid: " + (game.grid ? "on" : "off")),
-        el("button.word", { onclick: () => game.open(() => locationMenu(game, close)) }, "New location"),
+        el("button.word", { onclick: () => game.open(() => audioMenu(game, close)) }, "Audio"),
         el("button.word", { onclick: () => game.open(() => devMenu(game, close)) }, "Dev override"),
         el("button.word", { onclick: () => game.toTitle() }, "Quit to title")),
       el(".keys.glass", {}, ...KEYS.flatMap(([k, v]) => [el("b", {}, k), el("span", {}, v)]))));
 }
 
+export function audioMenu(game, close) {
+  const back = () => game.open(() => optionsMenu(game, close));
+  return panel("AUDIO", back, {}, ...volumes(game.sounds), el("button.word", { onclick: back }, "BACK"));
+}
+
 /** Where to go next. */
 export function locationMenu(game, close) {
+  const back = () => game.open(() => devMenu(game, close));
   const go = kind => () => { close(); game.travel(kind); };
-  return panel("NEW LOCATION", () => game.open(() => optionsMenu(game, close)), { Digit1: go("urban"), Digit2: go("vault") },
+  return panel("NEW LOCATION", back, { Digit1: go("urban"), Digit2: go("vault") },
     el(".places.one.glass", {}, el("button", { onclick: go("urban") }, el("span", {}, "1  Urban")), el("button", { onclick: go("vault") }, el("span", {}, "2  Vault"))),
-    el("button.word", { onclick: () => game.open(() => optionsMenu(game, close)) }, "CANCEL"));
+    el("button.word", { onclick: back }, "CANCEL"));
 }
 
 /* ---- dev override ---- */
@@ -133,14 +139,21 @@ export function devMenu(game, close) {
     say(`You are ${buff.name}.`);
   };
 
-  return panel("DEV OVERRIDE", back, {},
-    el("h3", {}, "Date and time"),
-    el(".amount", {}, date, day),
-    el(".amount", {}, time, shown),
+  const act = f => () => { f(); again(); }, on = v => v ? "on" : "off";
+  return panel("DEV OVERRIDE", back, { KeyG: act(() => game.toggleGrid()) },
+    el(".columns", {},
+      el(".buttons", {},
+        el("button.word", { onclick: () => game.open(() => locationMenu(game, close)) }, "New location"),
+        el("button.word", { onclick: act(() => game.toggleGrid()) }, "Grid: " + on(game.grid)),
+        el("button.word", { onclick: act(() => { game.showFps = !game.showFps; }) }, "Frame rate: " + on(game.showFps)),
+        el("button.word", { onclick: () => game.open(() => itemKinds(game, again)) }, "Add item"),
+        el("button.word", { onclick: () => game.open(() => jukebox(game, again)) }, "Jukebox")),
+      el(".part", {},
+        el("h3", {}, "Date and time"),
+        el(".amount", {}, date, day),
+        el(".amount", {}, time, shown))),
     el("h3", {}, "Chadificator"),
     el(".places.one.glass", {}, ...BUFFS.map(b => el("button", { onclick: become(b) }, el("span", {}, b.name), el("span", {}, `level ${b.level}, skills +${b.skills}%`)))),
-    el("button.word", { onclick: () => game.open(() => itemKinds(game, again)) }, "ADD ITEM"),
-    el("button.word", { onclick: () => game.open(() => jukebox(game, again)) }, "JUKEBOX"),
     said, el("button.word", { onclick: back }, "BACK"));
 }
 

@@ -1,8 +1,9 @@
-import { add, sub, mul, mad, norm, mix, smooth, qmul, qrot, qaxis, qbetween, qnorm } from "../engine/math.js";
+import { add, sub, mul, mad, norm, mix, smooth, clamp, qmul, qrot, qaxis, qbetween, qnorm } from "../engine/math.js";
 import { KIND } from "../engine/renderer.js";
 import { LIMB, TURN, sample, frames, put, limbOf, turnOf } from "./poses.js";
 import { atEase } from "./stance.js";
 import { drawBody, PARTS } from "./rig.js";
+import { flame, smoke, spark } from "./blasts.js";
 
 // The originals' gorier deaths. Four play the moves made for them; the rest are worked out here.
 const FPS = 11;
@@ -53,7 +54,7 @@ class Piece {
     this.vel[2] -= 9.81 * dt;
     const step = mul(this.vel, dt), hit = world.raycast(this.pos, step, 1);
     const under = step[2] < 0 && world.raycast(this.pos, [0, 0, -1], this.r - step[2]);   // the top of something?
-    const ground = under && under.axis === 2 ? under.box.z1 : world.floor(this.pos[0], this.pos[1]);
+    const ground = under && under.axis === 2 ? under.box.z1 : world.floor(...this.pos);
     if (hit && hit.axis !== 2) { this.vel[hit.axis] *= -0.4; this.pos = mad(this.pos, step, Math.max(0, hit.t - 0.05)); } else this.pos = add(this.pos, step);
     this.turn = qnorm(qmul(qaxis(this.spin, this.rate * dt), this.turn));
     if (this.pos[2] > ground + this.r) return;
@@ -62,7 +63,7 @@ class Piece {
     this.rate *= Math.exp(-12 * dt);
     if (this.long) {   // come to lie along the ground
       const d = qrot(this.turn, this.long), [x, y] = this.pos, l = Math.hypot(d[0], d[1]) + 1e-4, a = d[0] / l * 0.25, b = d[1] / l * 0.25;
-      const flat = norm([d[0] + 1e-4, d[1], l * (world.floor(x + a, y + b) - world.floor(x - a, y - b)) / 0.5]);
+      const flat = norm([d[0] + 1e-4, d[1], l * clamp(world.floor(x + a, y + b, this.pos[2]) - world.floor(x - a, y - b, this.pos[2]), -0.4, 0.4) / 0.5]);   // not over the edge of a floor
       this.turn = qnorm(qmul(qbetween(d, norm(mix(d, flat, 1 - Math.exp(-14 * dt)))), this.turn));
       this.still = Math.abs(d[2] - flat[2]) < 0.02 && Math.hypot(...this.vel) < 0.05;
     } else this.still = Math.hypot(...this.vel) < 0.05;
@@ -75,8 +76,8 @@ class Piece {
       const [X, Y, Z] = [x, y, z].map(v => qrot(this.turn, v)), from = add(this.pos, qrot(this.turn, sub(o, this.center)));
       for (const k of mesh === "sphere" ? [-0.4, 0, 0.4] : [0, 0.25, 0.5, 0.75, 1]) for (const [a, b] of [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]]) {
         const p = add(from, add(mul(Z, k), add(mul(X, a), mul(Y, b)))), i = Math.floor(p[0]), j = Math.floor(p[1]);
-        if (p[2] < world.floor(p[0], p[1]) - DEEP || !world.inside(i, j)) return true;
-        if (world.lookup[world.cell(i, j)].some(w => p[0] > w.x0 + IN && p[0] < w.x1 - IN && p[1] > w.y0 + IN && p[1] < w.y1 - IN && p[2] > w.z0 && p[2] < w.z1 - DEEP)) return true;
+        if (p[2] < world.floor(...p) - DEEP || !world.inside(i, j)) return true;
+        if (world.lookup[world.cell(i, j)].some(w => !w.rail && p[0] > w.x0 + IN && p[0] < w.x1 - IN && p[1] > w.y0 + IN && p[1] < w.y1 - IN && p[2] > w.z0 && p[2] < w.z1 - DEEP)) return true;
       }
       return false;
     });
@@ -141,7 +142,7 @@ export class Death {
   #body(p) { return drawBody({ add() {} }, p, this.who, { ...this.look, map: null }); }
   #detach(group, pose, vel, rate) { const p = new Piece(this.who, pose, group, { ...this.look, hide: this.look.hide.has("boots") ? new Set(["boots"]) : null }).throw(vel, rate); this.look.hide.add(group); this.pieces.push(p); return p; }
   #spray(game, pos, dir, n, speed = 3.5, color = BLOOD) {
-    for (let i = 0; i < n; i++) game.particles.add({ pos: mad(pos, some(), 0.06), vel: add(mul(dir, speed * rand(0.4, 1.2)), mul(some(), speed * 0.35)), size: rand(0.03, 0.08), gravity: 9.8, bounce: 0.05, life: rand(0.7, 1.6), color, splat: i % 3 === 0 });
+    for (let i = 0; i < n; i++) game.particles.add({ look: i % 8 ? "drop" : "gout", pos: mad(pos, some(), 0.06), vel: add(mul(dir, speed * rand(0.4, 1.2)), mul(some(), speed * 0.35)), size: i % 8 ? rand(0.006, 0.022) : rand(0.05, 0.12), gravity: 9.8, life: rand(0.7, 1.6), color: mul(color, rand(0.8, 1.3)), splat: i % 3 === 0 });
   }
 
   update(dt, game) {
@@ -182,11 +183,11 @@ export class Death {
       if (t < 1.4) {   // the bones show, and then only the outline
         Object.assign(this.look, flash ? { thin: 0.42, glow: true } : { thin: 1, glow: false });
         who.colors = flash ? { skin: [1, 1, 0.8], joint: [0.75, 0.9, 1], pad: [1, 1, 1] } : { skin: [0.04, 0.05, 0.09], joint: [0.02, 0.02, 0.04], pad: [0.05, 0.05, 0.08] };
-        if (tick(0.08)) game.combat.flashes.push({ pos: [who.pos[0], who.pos[1], 1.2], power: 0.8, age: 0, life: 0.07 });
+        if (tick(0.08)) game.combat.flashes.push({ pos: add(who.pos, [0, 0, 1.2]), power: 0.8, age: 0, life: 0.07 });
       } else {
         if (this.#once("ash")) {
           for (const p of PARTS) this.look.hide.add(p);
-          for (let i = 0; i < 110; i++) game.particles.add({ delay: rand(0, 0.25), pos: [who.pos[0] + rand(-0.2, 0.2), who.pos[1] + rand(-0.2, 0.2), rand(0.1, 1.7)], vel: mul(some(), 0.5), size: rand(0.04, 0.09), gravity: 5, life: rand(0.6, 1.3), color: mul(ASH, rand(0.6, 1.2)) });
+          for (let i = 0; i < 110; i++) game.particles.add({ delay: rand(0, 0.25), pos: add(who.pos, [rand(-0.2, 0.2), rand(-0.2, 0.2), rand(0.1, 1.7)]), vel: mul(some(), 0.5), size: rand(0.04, 0.09), gravity: 5, life: rand(0.6, 1.3), color: mul(ASH, rand(0.6, 1.2)) });
         }
         this.ash = smooth((t - 1.5) / 0.6);
       }
@@ -200,7 +201,7 @@ export class Death {
       this.look.map = p => p[2] > top ? [p[0], p[1], p[2] - top + Math.max(0.03, top * drop)] : [p[0] * wide, p[1] * wide, Math.max(0.015, p[2] * drop + (k > 0 ? Math.sin(p[1] * 9 + t * 4) * 0.02 * k * this.#sway() : 0))];
       Object.assign(this.look, { thin: 1 - 0.62 * k, skull: 1 - 0.12 * k });
       if (this.#once("puddle")) game.combat.stain(who.pos, 0.85, GOO, 2.6);
-      if (t < 2.9 && tick(0.07)) game.particles.add({ pos: [who.pos[0] + rand(-0.45, 0.45), who.pos[1] + rand(-0.45, 0.45), who.pos[2] + 0.05], vel: [0, 0, rand(0.3, 1.2)], size: rand(0.04, 0.1), grow: 0.8, gravity: 2, life: rand(0.4, 0.8), color: mul(GOO, rand(0.8, 1.3)) });
+      if (t < 2.9 && tick(0.07)) game.particles.add({ pos: [who.pos[0] + rand(-0.45, 0.45), who.pos[1] + rand(-0.45, 0.45), who.pos[2] + 0.05], vel: [0, 0, rand(0.3, 1.2)], look: "drop", size: rand(0.015, 0.045), grow: 0.8, gravity: 2, life: rand(0.4, 0.8), color: mul(GOO, rand(0.8, 1.3)) });
       this.busy = t < 2.9;
     } else this.#blast(game, tick);
     this.#tidy(game.world);
@@ -212,7 +213,7 @@ export class Death {
     }
     for (const p of this.pieces) {
       p.update(dt, game.world);
-      if (!p.still && (p.drip -= dt) < 0) { p.drip = 0.05; game.particles.add({ pos: [...p.pos], vel: mul(p.vel, 0.3), size: rand(0.03, 0.06), gravity: 9.8, life: 0.8, color: BLOOD, splat: Math.random() < 0.4 }); }
+      if (!p.still && (p.drip -= dt) < 0) { p.drip = 0.05; game.particles.add({ look: "drop", pos: [...p.pos], vel: mul(p.vel, 0.3), size: rand(0.008, 0.02), gravity: 9.8, life: 0.8, color: BLOOD, splat: Math.random() < 0.4 }); }
       if (p.still && !p.pooled) { p.pooled = true; game.combat.stain(p.pos, rand(0.12, 0.24), BLOOD, 1.2); }
     }
   }
@@ -229,7 +230,7 @@ export class Death {
 
   #burn(dt, game, tick) {
     const { who, t } = this, dance = 2.5;
-    const flames = n => { for (let i = 0; i < n; i++) game.particles.add({ pos: [who.pos[0] + rand(-0.2, 0.2), who.pos[1] + rand(-0.2, 0.2), rand(0.2, 1.7)], vel: [rand(-0.3, 0.3), rand(-0.3, 0.3), rand(1, 2.4)], size: rand(0.08, 0.17), grow: 0.6, life: rand(0.25, 0.55), color: [1, 0.72, 0.22], fade: [0.45, 0.12, 0.05], glow: 0.8 }); };
+    const flames = n => { for (let i = 0; i < n; i++) game.particles.add(flame(add(who.pos, [rand(-0.2, 0.2), rand(-0.2, 0.2), rand(0.2, 1.7)]), [rand(-0.3, 0.3), rand(-0.3, 0.3), rand(1, 2.4)], rand(0.1, 0.2))); if (Math.random() < 0.5) game.particles.add(spark(add(who.pos, [0, 0, 1.4]), [rand(-1, 1), rand(-1, 1), rand(1, 3)], { gravity: -0.5, drift: 2, drag: 1.5 })); };
     const black = smooth(t / dance);
     who.colors = { skin: mix(this.#colors.skin, CHAR, black), joint: mix(this.#colors.joint, mul(CHAR, 0.6), black), pad: mix(this.#colors.pad, CHAR, black) };
     if (t < dance) {
@@ -239,13 +240,13 @@ export class Death {
       who.yaw = this.heading;
       if (tick(0.03)) flames(4);
       if (this.#once("light")) game.combat.flashes.push({ body: who, pos: [...who.pos], power: 1.4, age: 0, life: dance + 1 });
-      for (const f of game.combat.flashes) if (f.body === who) f.pos = [who.pos[0], who.pos[1], 1.3];
+      for (const f of game.combat.flashes) if (f.body === who) f.pos = add(who.pos, [0, 0, 1.3]);
       return;
     }
-    if (this.#once("fall")) { this.fell = t; this.phase = "charred"; game.combat.stain(who.pos, 0.6, [0.2, 0.19, 0.18], 0.4); }
+    if (this.#once("fall")) { this.fell = t; this.phase = "charred"; game.combat.stain(who.pos, 0.6, [0.2, 0.19, 0.18], 0.4, { dry: 1 }); }
     const since = t - this.fell;
     this.busy = since < 0.8;
-    if (since < 9 && tick(0.12)) game.particles.add({ pos: [who.pos[0] + rand(-0.4, 0.5), who.pos[1] + rand(-0.3, 0.3), 0.2], vel: [0, 0, rand(0.3, 0.7)], size: rand(0.07, 0.13), grow: 1.6, gravity: -0.3, life: rand(0.8, 1.7), color: [0.3, 0.3, 0.3], fade: [0.5, 0.5, 0.5] });
+    if (since < 9 && tick(0.12)) game.particles.add(smoke(add(who.pos, [rand(-0.4, 0.5), rand(-0.3, 0.3), 0.2]), [0, 0, rand(0.3, 0.7)], rand(0.09, 0.16), { heat: since < 3 ? 0.6 : 0, cool: 0.3 }));
   }
 
   #blast(game, tick) {
@@ -267,12 +268,12 @@ export class Death {
         this.#detach(g, pose, add(add(mul(away, rand(1, 3.4)), [v[0] * 3, v[1] * 3, 0]), [0, 0, (power[g] ?? 5) * rand(0.8, 1.15)]));
       }
       this.look.hide.add("boots");
-      const mid = [who.pos[0], who.pos[1], 1];
+      const mid = add(who.pos, [0, 0, 1]);
       this.#spray(game, mid, [0, 0, 0.8], 120, 5);
-      game.combat.stain(who.pos, 0.9, BLOOD, 0.5);
-      for (let i = 0; i < 7; i++) game.combat.stain([who.pos[0] + rand(-1.7, 1.7) + away[0], who.pos[1] + rand(-1.7, 1.7) + away[1]], rand(0.1, 0.3), BLOOD, 0.8);
+      game.combat.stain(who.pos, 1.1, BLOOD, 0.3, { shape: "splat" });
+      for (let i = 0; i < 7; i++) game.combat.stain([who.pos[0] + rand(-1.7, 1.7) + away[0], who.pos[1] + rand(-1.7, 1.7) + away[1], who.pos[2]], rand(0.15, 0.45), BLOOD, 0.2, { shape: "splat", way: away });
     }
-    if (this.boots && t < 7 && tick(0.1)) for (const [, , , , o] of this.boots.items.filter(i => i[0] === "limb")) game.particles.add({ pos: [o[0], o[1], o[2] + 0.1], vel: [0, 0, rand(0.3, 0.7)], size: rand(0.04, 0.08), grow: 1.8, gravity: -0.3, life: rand(0.6, 1.4), color: [0.35, 0.35, 0.35], fade: [0.6, 0.6, 0.6] });
+    if (this.boots && t < 7 && tick(0.1)) for (const [, , , , o] of this.boots.items.filter(i => i[0] === "limb")) game.particles.add(smoke([o[0], o[1], o[2] + 0.1], [0, 0, rand(0.3, 0.7)], rand(0.04, 0.08), { thick: 0.3 }));
     this.busy = t < 2.5 && this.pieces.some(p => !p.still);
   }
 

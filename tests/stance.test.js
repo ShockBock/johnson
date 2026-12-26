@@ -60,7 +60,7 @@ test("people are of either sex", () => {
 
 test("mist is carried off by the air, gently, and other particles are not", () => {
   const P = new Particles(), add = more => P.add({ pos: [5, 5, 1], vel: [0, 0, 0], size: 0.1, life: 9, drag: 3, ...more });
-  add({ mist: 0.1, drift: 1 }); add({ mist: 0.1 });
+  add({ look: "puff", drift: 1 }); add({ look: "puff" });
   for (let k = 0; k < 120; k++) { P.update(1 / 60); assert.ok(Math.hypot(...P.list[0].vel) < 0.7); }
   const gone = p => Math.hypot(p.pos[0] - 5, p.pos[1] - 5, p.pos[2] - 1);
   assert.ok(gone(P.list[0]) > 0.15 && gone(P.list[0]) < 1.4, String(gone(P.list[0])));

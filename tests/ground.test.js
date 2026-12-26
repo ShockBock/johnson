@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 
-const SETS = Object.fromEntries(["desert", "road", "curb"].map(set => { const dir = new URL(`../assets/${set}/`, import.meta.url); return [set, { dir, info: JSON.parse(readFileSync(new URL(set + ".json", dir))) }]; }));
+const SETS = Object.fromEntries(["desert", "road", "curb", "wood_floor", "cement_floor"].map(set => { const dir = new URL(`../assets/${set}/`, import.meta.url); return [set, { dir, info: JSON.parse(readFileSync(new URL(set + ".json", dir))) }]; }));
 const assets = Object.fromEntries(Object.entries(SETS).flatMap(([set, { dir, info }]) => Object.entries(info.assets).map(([name, a]) => [name, { ...a, set, dir }])));
 const names = Object.keys(assets), PAN = 0.08, ROAD = -0.1;
 
@@ -27,10 +27,12 @@ const near = (a, b, what, eps = 1e-4) => assert.ok(Math.abs(a - b) < eps, `${wha
 test("ground tiles: one for each classic tile, and one 2K picture for each kind of map in each set", () => {
   const run = (a, b, digits, prefix) => Array.from({ length: b - a + 1 }, (_, k) => prefix + String(a + k).padStart(digits, "0") + ".frm");
   const want = { road: run(1, 39, 2, "road"), curb: run(1, 55, 2, "curb"),
-    desert: [...[[1000, 1003], [2000, 2003], [3000, 3001], [4000, 4008], [5000, 5008], [6000, 6011], [7000, 7003]].flatMap(([a, b]) => run(a, b, 4, "edg")), ...run(0, 4, 3, "edgs")] };
+    desert: [...[[1000, 1003], [2000, 2003], [3000, 3001], [4000, 4008], [5000, 5008], [6000, 6011], [7000, 7003]].flatMap(([a, b]) => run(a, b, 4, "edg")), ...run(0, 4, 3, "edgs")],
+    wood_floor: ["004", "007", "013"].flatMap(k => Array(8).fill(`crbm${k}.frm`)), cement_floor: Array.from({ length: 8 }, (_, k) => `cmt${k + 1}000.frm`) };
+  const called = { wood_floor: a => new RegExp(`^wood_floor_${a.color}_[1-8]$`), cement_floor: a => new RegExp(`^cement_floor_${a.classic[3]}$`) };
   for (const [set, { dir, info }] of Object.entries(SETS)) {
-    assert.deepEqual(Object.values(info.assets).map(a => a.classic).sort(), want[set].sort(), set);
-    for (const [name, a] of Object.entries(info.assets)) assert.equal(name, `${set}_${a.classic.replace(".frm", "").replace(set === "desert" ? "edg" : set, "")}`);
+    assert.deepEqual(Object.values(info.assets).filter(a => !a.fades).map(a => a.classic).sort(), want[set].sort(), set);
+    for (const [name, a] of Object.entries(info.assets)) if (a.fades) assert.match(name, new RegExp(`^${a.classic.replace("road", "road_").replace(".frm", "")}_fade_${a.fades.toLowerCase()}_[12]$`)); else if (called[set]) assert.match(name, called[set](a)); else assert.equal(name, `${set}_${a.classic.replace(".frm", "").replace(set === "desert" ? "edg" : set, "")}`);
     assert.deepEqual(Object.keys(info.textures).sort(), ["albedo", "metallic", "normal", "roughness"]);
     for (const file of Object.values(info.textures)) {
       const buf = readFileSync(new URL(file, dir)), kind = buf.toString("latin1", 12, 16);
@@ -41,13 +43,13 @@ test("ground tiles: one for each classic tile, and one 2K picture for each kind 
   }
 });
 
-test("ground tiles: desert and road are flat squares of four vertices, each with its own part of the maps", () => {
+test("ground tiles: all but curbs are flat squares of four vertices, each with its own part of the maps", () => {
   const used = {};
   for (const name of names.filter(n => assets[n].set !== "curb")) {
     const m = all[name], { set } = assets[name]; assert.equal(m.points.length, 4, name); assert.equal(m.triangles.length, 2, name);
     assert.deepEqual(m.points.map(p => p.map(v => Math.round(v * 1e4) / 1e4 + 0).join()).sort(), ["-0.5,-0.5,0", "-0.5,0.5,0", "0.5,-0.5,0", "0.5,0.5,0"], name); assert.ok(m.normals.every(n => n[2] > 0.999), name);
     for (const [k, p] of m.points.entries()) for (const [j, q] of m.points.entries()) if (p[0] > q[0]) assert.ok(m.uvs[k][0] > m.uvs[j][0], name + " mirrored");
-    near(Math.max(...m.uvs.map(u => u[0])) - Math.min(...m.uvs.map(u => u[0])), 256 / 2048, name);
+    near(Math.max(...m.uvs.map(u => u[0])) - Math.min(...m.uvs.map(u => u[0])), ({ wood_floor: 384, cement_floor: 640 }[set] ?? 256) / 2048, name);
     const at = m.uvs.map(u => u.map(v => v.toFixed(4)).join()).sort()[0]; assert.ok(!(used[set] ??= new Set()).has(at), name + " shares its picture"); used[set].add(at);
     assert.equal(assets[name].level ?? 0, set === "road" ? ROAD : 0);
   }
@@ -100,4 +102,18 @@ test("ground tiles: every tile has a collision mesh of boxes that fits it", () =
     near(area, 1, name + " is not covered", 1e-3); assert.ok(boxes.every(b => b[5] === 0 || b[5] === ROAD), name);
     if (a.curb) assert.ok(boxes.some(b => b[5] === ROAD && Math.min(b[3] - b[0], b[4] - b[1]) - PAN < 1e-3), name + " gutter");
   }
+});
+
+test("floor tiles: eight of each color of wood, each color from one classic tile", () => {
+  const colors = {};
+  for (const a of Object.values(SETS.wood_floor.info.assets)) (colors[a.color] ??= []).push(a.classic);
+  assert.deepEqual(Object.fromEntries(Object.entries(colors).map(([c, list]) => [c, [list.length, ...new Set(list)]])), { brown: [8, "crbm004.frm"], gray: [8, "crbm007.frm"], pale: [8, "crbm013.frm"] });
+  assert.deepEqual(Object.entries(SETS.wood_floor.info.assets).filter(([, a]) => a.broken).map(([name]) => name), ["wood_floor_pale_7", "wood_floor_pale_8"]);
+});
+
+test("road tiles: a yellow line can wear off toward either end, in two ways each", () => {
+  const { assets: road } = SETS.road.info, count = {};
+  for (const a of Object.values(road)) if (a.fades) { count[a.line + a.fades] = (count[a.line + a.fades] ?? 0) + 1; assert.equal(a.corners, "0000"); }
+  assert.deepEqual(count, { xE: 2, xW: 2, yN: 2, yS: 2 });
+  assert.deepEqual(Object.keys(road).filter(n => road[n].line && !road[n].fades), ["road_06", "road_07"]); assert.equal(road.road_06.line, "x"); assert.equal(road.road_07.line, "y");
 });

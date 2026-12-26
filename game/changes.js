@@ -10,7 +10,37 @@ const FO2 = "Black Isle Studios, 1998", MORGAN = "Morgan, 1998", CE = "Batalov, 
  */
 export const CHANGES = [
   {
-    commit: null, date: "2026-12-25", title: "Textured towns, vault elevators, stances and music",
+    commit: null, date: "2026-12-26", title: "Upper storeys, blood and explosions",
+    UI: [
+      "Click on stairs to go up or down, or on a floor to walk there by the stairs",
+      "Options: Audio, with the volumes of sound effects and music",
+      "New location and the grid have moved to the Dev override",
+      "Frame rate in the bottom left corner, which the Dev override can turn off"
+    ],
+    Graphics: [
+      "Storeys above you, and those of buildings in front of you, fade out of the way",
+      "Buildings shade the rooms below their upper floors",
+      ["Floors of wooden boards and cement tiles in town buildings", FO2],
+      "Yellow lines on roads wear off in places, and fade out where the asphalt is broken",
+      "Upper floors run on over the walls below, without their tops showing",
+      "Concrete buildings have the same ornament on every corner and storey",
+      "Outlines in combat no longer flicker when you zoom",
+      "Upper storeys of red brick buildings are brick all the way down, with a gray rail",
+      "Broken red brick walls have whole bricks knocked out, and no iron bars",
+      ["Blood splatters are glossy when fresh, mirror the sun and nearby blasts, and dry to a dull brown within an hour", "Walter et al., 2007; Schlick, 1994"],
+      "Blood flies in drops and sheets, splashes, and trickles down walls",
+      "New explosions: fireball, smoke, dust, sparks, embers, a shock wave and glowing scorch marks",
+      "New fire and smoke for flamers, rockets, guns and burning people",
+      "Plasma burns green and pulse grenades blue"
+    ],
+    Gameplay: [
+      "Buildings in towns have up to three storeys, joined by stairs",
+      "People and raiders live upstairs too, and enemies follow you up and down",
+      "Floors stop shots, sight and blasts"
+    ]
+  },
+  {
+    commit: "fec2b3f", date: "2026-12-25", title: "Textured towns, vault elevators, stances and music",
     UI: ["Dev override: jukebox", "Music volume in the settings", "The grid is off at first", "Ctrl+click is a right click on a Mac"],
     Graphics: [
       ["Full-height walls of buildings in towns are textured: dark concrete or red brick outside, stained plaster and wallpaper inside", FO2],

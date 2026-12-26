@@ -12,6 +12,8 @@ export const lerp = (a, b, t) => a + (b - a) * t;
 export const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
 export const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 export const dist2d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+/** How far apart two points are, where the first `slack` metres of height don't count. */
+export const apart = (a, b, slack = 0.5) => Math.hypot(a[0] - b[0], a[1] - b[1], Math.max(0, Math.abs(a[2] - b[2]) - slack));
 export const approach = (v, to, step) => v < to ? Math.min(to, v + step) : Math.max(to, v - step);
 /** Shortest signed turn from angle a to angle b. */
 export const angleTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));

@@ -30,6 +30,7 @@ export class Hud {
         el(".col.fight", {}, this.end, this.stop)));
     // The number beside the cursor
     this.tip = el(".tip");
+    this.fps = el(".fps", { "aria-hidden": "true" });
   }
 
   log(text) {
@@ -60,6 +61,9 @@ export class Hud {
     this.root.classList.toggle("fighting", b.active);
     set(this.state, g.paused ? "PAUSED" : turnBased ? (mine ? "YOUR TURN" : b.current.name.toUpperCase()) : p.sneaking ? "SNEAK" : "");
   }
+
+  /** Frames per second, in the bottom left corner. */
+  rate(n) { set(this.fps, n + " FPS"); }
 
   /** Show text by the cursor: {text, color} or null. */
   point(tip, x, y) {

@@ -35,6 +35,11 @@ button.word:disabled { color: #7a6a44; }
 .title .volume { display: flex; align-items: center; gap: 0.6em; font-size: max(24px, 5.6vh); color: var(--gold); }
 .title .volume input { width: 7em; accent-color: var(--gold); }
 .title .volume span { min-width: 2.6em; text-align: left; }
+.volume b { font-weight: normal; }
+.panel .volume { display: grid; grid-template-columns: 96px 170px 42px; gap: 10px; align-items: center; color: var(--gold); font: 15px/1 Gothic, sans-serif; letter-spacing: 0.6px; }
+.panel .volume input { accent-color: var(--gold); min-width: 0; }
+.panel .volume span { color: var(--green); font: 11px/1 Fallouty, monospace; letter-spacing: 0; text-align: right; }
+.part { display: grid; gap: 10px; align-content: start; }
 
 /* Change log */
 .panel.log { width: min(640px, calc(94vw / var(--bar))); height: calc(90vh / var(--bar)); display: flex; flex-direction: column; }
@@ -146,7 +151,7 @@ button.word:disabled { color: #7a6a44; }
 
 .amount input[type=range] { width: 160px; padding: 0; accent-color: var(--gold); }
 .amount input[type=date] { width: 150px; }
-.panel > h3 { margin: 4px 0 -2px; color: var(--gold); font: 15px/1 Gothic, sans-serif; letter-spacing: 0.6px; }
+.panel h3 { margin: 4px 0 -2px; color: var(--gold); font: 15px/1 Gothic, sans-serif; letter-spacing: 0.6px; }
 .amount .clock { min-width: 58px; text-align: right; }
 
 /* Aimed shots */
@@ -186,4 +191,5 @@ button.word:disabled { color: #7a6a44; }
 .wmode, .wcost { text-transform: uppercase; }
 .counters { display: grid; align-content: space-between; justify-items: center; color: #b9a67c; }
 .counters .num { font-size: 15px; min-width: 42px; text-align: center; }
+.fps { position: fixed; left: 8px; bottom: calc(var(--clear) + 7px); font: 16px/1 Fallouty, monospace; pointer-events: none; text-shadow: 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000; }
 .tip { position: fixed; left: 0; top: 0; font: 18px/1 Fallouty, monospace; pointer-events: none; text-shadow: 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000; }

@@ -177,12 +177,23 @@ ROAD = {"road01": ("0000", "gutter N"), "road02": ("0000", ""), "road03": ("0000
         "road08": ("0000", "grime"), "road09": ("0000", "gutter W"), **{"road%02d" % k: (c, "broken") for k, c in zip(range(10, 22), "0001 0011 0011 0010 1010 1010 1000 1100 1100 0100 0101 0101".split())},
         **{"road%02d" % k: (c, "worn") for k, c in zip(range(22, 34), "1110 1100 1100 1101 0101 0101 0111 0011 0011 1011 1010 1010".split())},
         "road34": ("0000", "hole"), "road35": ("0000", "ring"), "road36": ("0000", "pit"), "road37": ("0000", "two"), "road38": ("0000", "scrape"), "road39": ("0000", "crumbled")}
+# Where a yellow line wears off: road06_fade_e_1 is painted like road06 at its west side and bare like road02 at its east side. Two of each, which wear off in different places
+FADES = {f"road{k}_fade_{side.lower()}_{n}": (k, side, n) for k, sides in (("06", "EW"), ("07", "NS")) for side in sides for n in (1, 2)}
+ROAD.update({name: ("0000", "stripe across" if k == "06" else "stripe along") for name, (k, _, _) in FADES.items()})
 # How cracked the open ground is on them, where it is not all cracked: north of a road it is mostly smooth
 GROUND = {"road16": "5555", "road17": "0000", "road18": "0000", "road19": "5555", **{k: "0099" for k in ("road22", "road23", "road24", "road25")}}
 BLOBS = {"hole": [(0.50, 0.50, 0.25)], "two": [(0.60, 0.29, 0.16), (0.46, 0.77, 0.17), (0.28, 0.80, 0.12)], "scrape": [(0.32, 0.42, 0.13), (0.42, 0.60, 0.17), (0.28, 0.76, 0.12), (0.60, 0.72, 0.11)], "pit": [(0.55, 0.55, 0.20), (0.40, 0.46, 0.12)], "crumbled": [(0.50, 0.42, 0.26), (0.54, 0.66, 0.30)]}
 
 
 def grimy(t, m): t.paint(GRIME, m * smooth(-0.9, 1.3, t.noise(15, 30, 150, 0.2)) * 0.80); t.paint(RUST, m * smooth(0.9, 2.2, t.noise(16, 25, 120, 0.3)) * 0.35)
+
+
+def worn(t, name):
+    """How far the paint has worn off: 0 at the side where the line goes on, and so much at the other that nothing is left."""
+    if name not in FADES: return 0
+    _, side, n = FADES[name]; s = {"E": t.x, "W": 1 - t.x, "S": t.y, "N": 1 - t.y}[side]; half = 0.44 if n == 1 else 0.58
+    s = s + (0.10 * t.noise(35, 3, 9, 0.7) + 0.05 * t.noise(36, 9, 30, 0.6)) * smooth(0.04, 0.2, t.edge)
+    return 2.5 * smooth(half - 0.42, half + 0.36, s) + 9 * smooth(half + 0.20, 0.97, s)
 
 
 def road(name, ppm, pad):
@@ -212,7 +223,7 @@ def road(name, ppm, pad):
         if kind == "hole": ring = smooth(0.22, 0.32, open_) * (1 - smooth(0.42, 0.50, open_)); t.paint(TAR, ring * 0.7); t.h -= ring * 0.005
     if kind == "grime": grimy(t, np.ones_like(x))
     if kind.startswith("stripe"):
-        d = np.abs((y if kind.endswith("across") else x) - 0.5); m = (1 - smooth(STRIPE - 0.004, STRIPE + 0.004, d + 0.0025 * t.noise(25, 8, 60, 0.6))) * smooth(-1.75, -0.95, t.noise(26, 12, 150, 0.45) - 0.35 * smooth(0, 2, t.noise(27, 5, 20, 0.6))); t.paint(YELLOW, m * 0.93, 0.70); t.h += m * 0.0006
+        d = np.abs((y if kind.endswith("across") else x) - 0.5); m = (1 - smooth(STRIPE - 0.004, STRIPE + 0.004, d + 0.0025 * t.noise(25, 8, 60, 0.6))) * smooth(-1.75, -0.95, t.noise(26, 12, 150, 0.45) - 0.35 * smooth(0, 2, t.noise(27, 5, 20, 0.6)) - worn(t, name)); t.paint(YELLOW, m * (0.93 - 0.16 * np.minimum(worn(t, name), 2.5)), 0.70); t.h += m * 0.0006
     if kind.startswith("gutter"):
         side = kind.split()[1]; far = {"N": y, "S": 1 - y, "E": 1 - x, "W": x, "NE": np.maximum(y, 1 - x)}[side]; along = x if side in "NS" else y
         grimy(t, 1 - smooth(GUTTER_WIDE, 0.42, far + 0.05 * t.noise(28, 5, 12, 0.6))); pan = t.like().concrete(GUTTER, 0.7); m = 1 - smooth(GUTTER_WIDE - 0.003, GUTTER_WIDE + 0.003, far)

@@ -55,6 +55,7 @@ export const MESHES = {
     [c(0, 1, 0), c(0, 0, 0), c(0, 0, 1), c(0, 1, 1)], [c(1, 0, 0), c(1, 1, 0), c(1, 1, 1), c(1, 0, 1)]]),
   limb: prism(8, 0.39),    // tapers towards z = 1
   tube: prism(8, 0.5),
+  quad: build([[c(0, 0, 0), c(1, 0, 0), c(1, 1, 0), c(0, 1, 0)].map(([x, y]) => [x, y, 0])]),   // flat, facing z
   sphere: sphere(),        // centred, diameter 1
   quarters: quarters()
 };

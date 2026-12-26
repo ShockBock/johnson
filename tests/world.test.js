@@ -29,11 +29,11 @@ test("every wall, post and crate stands on one cell, and on its ground", () => {
     const { world, buildings } = makeTown(seed);
     let snug = 0;
     for (const b of world.boxes) {
-      if (b.prop) continue;   // ornaments stand out from their wall
+      if (b.prop || b.slab || b.step || b.rail) continue;   // ornaments stand out from their wall, and floors and stairs have tests of their own
       const i = Math.floor(b.x0 + 1e-6), j = Math.floor(b.y0 + 1e-6);
       assert.ok(world.inside(i, j) && b.x1 <= i + 1 + 1e-6 && b.y1 <= j + 1 + 1e-6, round(b));
       if (b.z0 <= 0) assert.equal(b.z0, world.base(i, j), round(b));
-      if (b.crate) { for (const o of world.lookup[world.cell(i, j)]) assert.ok(o === b || Math.min(b.x1, o.x1) - Math.max(b.x0, o.x0) < 1e-6 || Math.min(b.y1, o.y1) - Math.max(b.y0, o.y0) < 1e-6, "crate in a wall"); if (b.x0 - i > 0.15) snug++; }
+      if (b.crate) { for (const o of world.lookup[world.cell(i, j)]) assert.ok(o === b || o.slab || o.storey !== b.storey || Math.min(b.x1, o.x1) - Math.max(b.x0, o.x0) < 1e-6 || Math.min(b.y1, o.y1) - Math.max(b.y0, o.y0) < 1e-6, "crate in a wall"); if (b.x0 - i > 0.15) snug++; }
       else assert.ok(b.x0 - i < 1e-6 || b.y0 - j < 1e-6, "along the near side: " + round(b));
       // No wall on a sidewalk but loose cover, which is never full height
       if (b.z1 - b.z0 === WALL.full) assert.ok(buildings.some(o => i >= o.x0 && i <= o.x1 && j >= o.y0 && j <= o.y1), "tall walls belong to buildings");
@@ -65,12 +65,12 @@ test("roads lie lower, with a curb round every block, as in johnson_prompt_demo.
     }
     for (let c = 0; c < room.length; c++) {
       const i = c % world.w, j = Math.floor(c / world.w), on = (list, v) => list.some(([a, b]) => v >= a && v < b);
-      const z = world.floor(i + 0.5, j + 0.5), sloping = !world.level(i, j) && world.corners(world.dirt, i, j).some(Boolean);
+      const z = world.ground(i + 0.5, j + 0.5), sloping = !world.level(i, j) && world.corners(world.dirt, i, j).some(Boolean);
       if (on(roads.x, i) || on(roads.y, j)) assert.equal(z, -DROP);
       else if (sloping) assert.ok(z >= -DROP && z <= 0, "open ground slopes down to the road");
       else assert.equal(z, 0);
     }
-    for (const b of world.boxes) if (b.crate) assert.equal(b.z0, world.floor(b.x0, b.y0), "crates stand on level ground");
+    for (const b of world.boxes) if (b.crate) assert.equal(b.z0, world.floor(b.x0, b.y0, b.z0), "crates stand on level ground");
     const curbs = world.curbs(), length = curbs.reduce((s, c) => s + Math.max(c.x1 - c.x0, c.y1 - c.y0), 0);
     assert.equal(curbs.length, 48);   // 16 blocks, with a curb on each side that has a road
     assert.ok(length > 8 * 140 * 1.2);
@@ -115,7 +115,7 @@ for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) test(`town ${seed}: rooms reachable
   assert.ok([...open.values()].every(Boolean), "every room can be entered");
 
   for (const a of world.boxes) for (const b of world.lookup[world.cell(Math.min(world.w - 1, Math.max(0, Math.floor((a.x0 + a.x1) / 2))), Math.min(world.h - 1, Math.max(0, Math.floor((a.y0 + a.y1) / 2))))]) {
-    if (a === b || a.crate || b.crate) continue;
+    if (a === b || a.crate || b.crate || a.rail || b.rail || a.step || b.step || a.slab || b.slab) continue;   // railings stand on the stairs, and for floors see storeys.test.js
     const over = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 1e-6 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 1e-6 && Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0) > 1e-6;
     assert.ok(!over, `overlap ${round(a)} | ${round(b)}`);
   }

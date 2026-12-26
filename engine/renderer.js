@@ -1,7 +1,8 @@
 import { MESHES } from "./meshes.js";
 import { cross, dot, norm } from "./math.js";
+import { BLOOD, SCORCH, SPRITE_VS, SPRITE_FS, Sprites, billows } from "./effects.js";
 
-const STRIDE = 17;   // floats per instance: 3x4 matrix by columns, colour, kind, object number
+const STRIDE = 18;   // floats per instance: 3x4 matrix by columns, colour, kind, object number, group
 // Only walls open up around the player.
 export const KIND = { solid: 0, wall: 2, wallX: 2.25, wallY: 2.5, post: 2.75, cross: 2.875, glow: 3 };
 /** The object number of the ground: decals show on that alone, and the grid. */
@@ -9,12 +10,16 @@ export const GROUND = 1;
 /** The kind for a box of the world, by the line it runs along. */
 export const wallKind = box => ({ x: KIND.wallX, y: KIND.wallY, corner: KIND.post, cross: KIND.cross })[box.run] ?? KIND.wall;
 
+const LAY = 16;   // numbers for a square of ground, see Tiles.square()
+
 /**
  * A growable list of instances for each mesh. Each belongs to a numbered object: lines are drawn where objects meet, and
- * cavity within them. box() starts a new object, add() goes on with the last; next() starts one by hand.
+ * cavity within them. box() starts a new object, add() goes on with the last; next() starts one by hand. What is added belongs to `group`,
+ * a number: groups other than 0 can be faded out, see Renderer.render.
  */
 export class Batch {
   lists = {};
+  group = 0;
   constructor(first = 2) { this.first = this.object = first; }
   clear() { for (const l of Object.values(this.lists)) l.n = 0; this.object = this.first; }
   next() { this.object++; }
@@ -30,7 +35,7 @@ export class Batch {
     d[i + 3] = y[0]; d[i + 4] = y[1]; d[i + 5] = y[2];
     d[i + 6] = z[0]; d[i + 7] = z[1]; d[i + 8] = z[2];
     d[i + 9] = o[0]; d[i + 10] = o[1]; d[i + 11] = o[2];
-    d[i + 12] = color[0]; d[i + 13] = color[1]; d[i + 14] = color[2]; d[i + 15] = kind; d[i + 16] = this.object;
+    d[i + 12] = color[0]; d[i + 13] = color[1]; d[i + 14] = color[2]; d[i + 15] = kind; d[i + 16] = this.object; d[i + 17] = this.group;
   }
   /** Axis-aligned box from corner to corner. */
   box(x0, y0, z0, x1, y1, z1, color, kind = KIND.solid) {
@@ -39,7 +44,8 @@ export class Batch {
   }
 }
 
-/** Mark the ground: a circle with these half-axes around x, y, where the ground is about as high as z. inner: from 0 to 1, for a ring that glows; below 0 for soot, which darkens the ground by that much. */
+/** Mark the ground: a circle with these half-axes around x, y, where the ground is about as high as z. inner: from 0 to 1, for a ring that glows; 0 for blood, whose
+ *  shape is told by batch.object, see bloodCode; below 0 for soot, which darkens the ground by that much, with batch.object to vary it and batch.group for how much of it still glows, 0 to 1. */
 export function mark(batch, x, y, z, a, b, color, inner = 0) {
   const UNDER = 0.35, OVER = 0.2;   // the ground may fall and rise by this much within it
   batch.add("cube", [a[0] * 2, a[1] * 2, 0], [b[0] * 2, b[1] * 2, 0], [0, 0, UNDER + OVER], [x, y, z - UNDER], color, inner);
@@ -103,69 +109,92 @@ float solid() {
 const VS = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNormal;
 layout(location=2) in vec3 iX; layout(location=3) in vec3 iY; layout(location=4) in vec3 iZ; layout(location=5) in vec3 iO;
-layout(location=6) in vec4 iColor; layout(location=7) in float iObject;
-uniform mat4 uVP; uniform vec4 uEgg; uniform highp int uGhost; uniform vec3 uFwd;
-out vec3 vNormal, vWorld, vColor; flat out float vKind, vFront, vObject;
+layout(location=6) in vec4 iColor; layout(location=7) in vec2 iObject;
+uniform mat4 uVP; uniform vec4 uEgg; uniform highp int uGhost; uniform vec3 uFwd; uniform float uFoot; uniform sampler2D uShown;
+out vec3 vNormal, vWorld, vColor; flat out float vKind, vFront, vObject, vShown;
+out vec2 vPlace; flat out vec3 vX, vY;   // for blood
 void main() {
+  vPlace = aPos.xy; vX = iX; vY = iY;
   vWorld = iO + iX * aPos.x + iY * aPos.y + iZ * aPos.z;
   vNormal = iX * (aNormal.x / dot(iX, iX)) + iY * (aNormal.y / dot(iY, iY)) + iZ * (aNormal.z / dot(iZ, iZ));
-  vColor = iColor.rgb; vKind = iColor.a; vObject = iObject;
+  vColor = iColor.rgb; vKind = iColor.a; vObject = iObject.x;
+  vShown = iObject.y > 0.0 ? texelFetch(uShown, ivec2(int(iObject.y), 0), 0).r : 1.0;
   // Does this piece of wall stand between the camera and the player? Whole pieces count, by the line they run along, as in Fallout.
+  // Those of the storeys below uFoot, where the player stands, don't.
   vFront = 0.0;
-  if (iColor.a >= 2.0 && iColor.a < 3.0 && uEgg.w > 0.0) {
+  if (iColor.a >= 2.0 && iColor.a < 3.0 && uEgg.w > 0.0 && iO.z > uFoot) {
     vec2 far = iO.xy + 0.5 * vec2(iX.x, iY.y), in_ = smoothstep(-0.3, -0.05, uEgg.xy - far);
     vFront = iColor.a == 2.25 ? in_.y : iColor.a == 2.5 ? in_.x : iColor.a == 2.75 ? min(in_.x, in_.y) : iColor.a == 2.875 ? max(in_.x, in_.y)
       : smoothstep(0.0, 0.3, dot(uEgg.xy - iO.xy, normalize(uFwd.xy)));
   }
-  gl_Position = (vFront > 0.0) == (uGhost == 1) ? uVP * vec4(vWorld, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+  gl_Position = (uGhost == 1 ? vShown > 0.0 && (vFront > 0.0 || vShown < 1.0) : vFront <= 0.0 && vShown >= 1.0) ? uVP * vec4(vWorld, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+  // The floor of an upper storey is level with the tops of the walls it lies on. Being 5 mm nearer in depth, though not in the picture, it hides them
+  // cleanly, as if they were cut off below it; and when the storey is hidden they are whole.
+  if (iObject.x == 1.0 && iObject.y > 0.0) gl_Position.z = (uVP * vec4(vWorld - uFwd * 0.005, 1.0)).z;
 }`;
 
 const FS = `#version 300 es
 precision highp float;
-in vec3 vNormal, vWorld, vColor; flat in float vKind, vFront, vObject;
-uniform highp int uGhost; uniform vec4 uEgg;
+in vec3 vNormal, vWorld, vColor; flat in float vKind, vFront, vObject, vShown;
+uniform highp int uGhost; uniform vec4 uEgg; uniform float uGrid, uZoom;
 ${SHADE}
+${GRID.replace("uGridOne", "0.17").replace("uGridTen", "0.13")}
 ${SOLID}
 void main() {
   if (vKind == 3.0) { oColor = vec4(vColor, 1.0); oSurface = vec4(0.0); return; }
-  shade(vColor, normalize(vNormal), vWorld, vObject, uGhost == 1 ? mix(1.0, solid(), vFront) : 1.0);
+  vec3 n = normalize(vNormal);
+  shade(vObject == 1.0 && n.z > 0.9 ? vColor * grid(vWorld.xy) : vColor, n, vWorld, vObject, uGhost == 1 ? mix(1.0, solid(), vFront) * vShown : 1.0);   // 1 is a floor
+}`;
+
+// Blood on a wall: a square that hangs from 1.3 times the size of the splash above its middle to as far down as it has run.
+const WALL_BLOOD_FS = `#version 300 es
+precision highp float;
+in vec3 vNormal, vWorld, vColor; in vec2 vPlace; flat in float vObject; flat in vec3 vX, vY;
+${SHADE}${BLOOD}
+void main() {
+  float high = 2.6 * length(vY) / length(vX);
+  blood(normalize(vX), normalize(vY), normalize(vNormal), vec2(vPlace.x * 2.6, 1.3 - (0.5 - vPlace.y) * high), high - 2.6, vColor, vObject, vWorld);
 }`;
 
 // Tiles with textures. Same light, but the colors and bumps come from the maps of the tile's category, a layer in each.
 const TILE_VS = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNormal; layout(location=8) in vec2 aUv; layout(location=9) in vec4 aTangent;
 layout(location=2) in vec3 iX; layout(location=3) in vec3 iY; layout(location=4) in vec3 iZ; layout(location=5) in vec3 iO;
-layout(location=6) in vec4 iColor; layout(location=7) in float iObject;
-uniform mat4 uVP; uniform vec4 uEgg; uniform highp int uGhost; uniform vec3 uFwd; uniform float uLayer;
-out vec3 vNormal, vWorld, vColor; out vec4 vTangent; out vec2 vUv; flat out float vFront, vObject, vLayer;
+layout(location=6) in vec4 iColor; layout(location=7) in vec2 iObject;
+uniform mat4 uVP; uniform vec4 uEgg; uniform highp int uGhost; uniform vec3 uFwd; uniform float uLayer, uFoot; uniform sampler2D uShown;
+out vec3 vNormal, vWorld, vColor; out vec4 vTangent; out vec2 vUv; flat out float vFront, vObject, vLayer, vShown;
 void main() {
   mat3 m = mat3(iX, iY, iZ);
   vWorld = iO + m * aPos; vNormal = m * vec3(aNormal.xy, aNormal.z / dot(iZ, iZ)); vTangent = vec4(m * aTangent.xyz, aTangent.w);
-  vUv = aUv; vColor = iColor.rgb; vObject = iObject; vFront = 0.0; vLayer = uLayer;
-  if (iColor.a >= 2.0 && iColor.a < 3.0 && uEgg.w > 0.0) {   // as for plain walls. The wall is the south or west 0.2 m of the cell
+  vUv = aUv; vColor = iColor.rgb; vObject = iObject.x; vFront = 0.0; vLayer = uLayer;
+  vShown = iObject.y > 0.0 ? texelFetch(uShown, ivec2(int(iObject.y), 0), 0).r : 1.0;
+  if (iColor.a >= 2.0 && iColor.a < 3.0 && uEgg.w > 0.0 && iO.z > uFoot) {   // as for plain walls. The wall is the south or west 0.2 m of the cell
     vec2 in_ = smoothstep(-0.3, -0.05, uEgg.xy - (iO.xy - 0.3));
     vFront = iColor.a == 2.25 ? in_.y : iColor.a == 2.5 ? in_.x : iColor.a == 2.75 ? min(in_.x, in_.y) : iColor.a == 2.875 ? max(in_.x, in_.y)
       : smoothstep(0.0, 0.3, dot(uEgg.xy - iO.xy, normalize(uFwd.xy)));
   }
-  gl_Position = (vFront > 0.0) == (uGhost == 1) ? uVP * vec4(vWorld, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+  gl_Position = (uGhost == 1 ? vShown > 0.0 && (vFront > 0.0 || vShown < 1.0) : vFront <= 0.0 && vShown >= 1.0) ? uVP * vec4(vWorld, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 // Flat squares of ground, that lean to the heights of their corners. The two triangles meet along the line from south-west to north-east.
 const GROUND_TILE_VS = `#version 300 es
-layout(location=0) in vec3 iAt; layout(location=1) in vec4 iUv; layout(location=2) in vec4 iHeights;   // its cell and layer; the picture's south-west and north-east corner; NW NE SW SE
-uniform mat4 uVP;
-out vec3 vNormal, vWorld, vColor; out vec4 vTangent; out vec2 vUv; flat out float vFront, vObject, vLayer;
+layout(location=0) in vec3 iAt; layout(location=1) in vec4 iUv; layout(location=2) in vec4 iHeights; layout(location=3) in vec4 iPart; layout(location=4) in float iGroup;   // its cell and layer; the picture's south-west and north-east corner; NW NE SW SE; how much of the cell it covers; group
+uniform mat4 uVP; uniform highp int uGhost; uniform vec3 uFwd; uniform sampler2D uShown;
+out vec3 vNormal, vWorld, vColor; out vec4 vTangent; out vec2 vUv; flat out float vFront, vObject, vLayer, vShown;
 void main() {
   vec2 p = vec2[](vec2(0.0), vec2(1.0, 0.0), vec2(1.0), vec2(0.0), vec2(1.0), vec2(0.0, 1.0))[gl_VertexID];
+  vec2 at = mix(iPart.xy, iPart.zw, p);   // only what is level is ever cut
   vec4 h = iHeights;
   vec2 rise = gl_VertexID < 3 ? vec2(h.w - h.z, h.y - h.w) : vec2(h.y - h.x, h.x - h.z);
   float z = p.y > 0.5 ? (p.x > 0.5 ? h.y : h.x) : p.x > 0.5 ? h.w : h.z;
-  vWorld = vec3(iAt.xy + p, z); vNormal = vec3(-rise, 1.0); vTangent = vec4(1.0, 0.0, rise.x, 1.0);
-  vUv = mix(iUv.xy, iUv.zw, p); vColor = vec3(1.0); vObject = 1.0; vFront = 0.0; vLayer = iAt.z;
-  gl_Position = uVP * vec4(vWorld, 1.0);
+  vWorld = vec3(iAt.xy + at, z); vNormal = vec3(-rise, 1.0); vTangent = vec4(1.0, 0.0, rise.x, 1.0);
+  vUv = mix(iUv.xy, iUv.zw, at); vColor = vec3(1.0); vObject = 1.0; vFront = 0.0; vLayer = iAt.z;
+  vShown = iGroup > 0.0 ? texelFetch(uShown, ivec2(int(iGroup), 0), 0).r : 1.0;
+  gl_Position = (uGhost == 1 ? vShown > 0.0 && vShown < 1.0 : vShown >= 1.0) ? uVP * vec4(vWorld, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+  if (iGroup > 0.0 && gl_Position.x != 2.0) gl_Position.z = (uVP * vec4(vWorld - uFwd * 0.008, 1.0)).z;   // over the slab it lies on, which is 5 mm nearer itself, see VS
 }`;
 const TILE_FS = `#version 300 es
 precision highp float; precision highp sampler2DArray;
-in vec3 vNormal, vWorld, vColor; in vec4 vTangent; in vec2 vUv; flat in float vFront, vObject, vLayer;
+in vec3 vNormal, vWorld, vColor; in vec4 vTangent; in vec2 vUv; flat in float vFront, vObject, vLayer, vShown;
 uniform highp int uGhost; uniform vec4 uEgg; uniform float uGrid, uZoom; uniform vec3 uFill, uKey, uKeyFrom;
 uniform sampler2DArray uAlbedo, uBumps, uRough, uMetal;
 ${SHADE}
@@ -183,7 +212,7 @@ void main() {
     vec2 d = abs(fract(vWorld.xy + 0.5) - 0.5), l = 1.0 - smoothstep(0.006, 0.006 + 0.8 / uZoom, d);
     b *= 1.0 - 0.25 * uGrid * max(l.x, l.y) * smoothstep(9.0, 30.0, uZoom);
   }
-  light(b, bump, n, vWorld, vObject, base.a * (uGhost == 1 ? mix(1.0, solid(), vFront) : 1.0), mix(vec3(smooth_), b * 6.0 * (0.3 + smooth_), metal), uFill + uKey * max(dot(bump, uKeyFrom), 0.0));
+  light(b, bump, n, vWorld, vObject, base.a * (uGhost == 1 ? mix(1.0, solid(), vFront) * vShown : 1.0), mix(vec3(smooth_), b * 6.0 * (0.3 + smooth_), metal), uFill + uKey * max(dot(bump, uKeyFrom), 0.0));
   if (vObject == 1.0 && n.z > 0.98) oSurface = surface(vec2(uRight.z, uUp.z), vObject);   // no lines where the ground begins to slope
 }`;
 
@@ -191,25 +220,26 @@ void main() {
 // seen there is; if that is ground, and within the circle, it is painted. So they follow slopes, curbs and rubble.
 const DECAL_VS = `#version 300 es
 layout(location=0) in vec3 aPos;
-layout(location=2) in vec3 iX; layout(location=3) in vec3 iY; layout(location=4) in vec3 iZ; layout(location=5) in vec3 iO; layout(location=6) in vec4 iColor;
-uniform mat4 uVP; flat out vec3 vX, vY, vO; flat out vec4 vColor;
-void main() { vX = iX / dot(iX, iX); vY = iY / dot(iY, iY); vO = iO; vColor = iColor; gl_Position = uVP * vec4(iO + iX * aPos.x + iY * aPos.y + iZ * aPos.z, 1.0); }`;
+layout(location=2) in vec3 iX; layout(location=3) in vec3 iY; layout(location=4) in vec3 iZ; layout(location=5) in vec3 iO; layout(location=6) in vec4 iColor; layout(location=7) in vec2 iObject;
+uniform mat4 uVP; flat out vec3 vX, vY, vO; flat out vec4 vColor; flat out float vTop; flat out vec2 vCode;
+void main() { vCode = iObject; vTop = iO.z + iZ.z; vX = iX / dot(iX, iX); vY = iY / dot(iY, iY); vO = iO; vColor = iColor; gl_Position = uVP * vec4(iO + iX * aPos.x + iY * aPos.y + iZ * aPos.z, 1.0); }`;
 const DECAL_FS = `#version 300 es
 precision highp float;
-flat in vec3 vX, vY, vO; flat in vec4 vColor;
+flat in vec3 vX, vY, vO; flat in vec4 vColor; flat in float vTop; flat in vec2 vCode;
 uniform highp sampler2D uDepth; uniform sampler2D uSurface; uniform vec3 uFocus, uAcross, uUpward, uInto;
-${SHADE}
+${SHADE}${BLOOD}${SCORCH}
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   vec3 at = vec3(gl_FragCoord.xy / vec2(textureSize(uDepth, 0)), texelFetch(uDepth, p, 0).r) * 2.0 - 1.0;
   vec3 w = uFocus + uAcross * at.x + uUpward * at.y + uInto * at.z;
   ivec2 object = ivec2(texelFetch(uSurface, p, 0).zw * 255.0 + 0.5);
   if (object.x != 0 || !(object.y == 1 || (object.y == 2 && w.z < 0.03))) discard;   // 2 is all of a vault, floor and walls
-  float r = 2.0 * length(vec2(dot(w - vO, vX), dot(w - vO, vY)));
+  if (w.z < vO.z || w.z > vTop) discard;   // another storey
+  vec2 on = 2.0 * vec2(dot(w - vO, vX), dot(w - vO, vY)); float r = length(on);
   if (r > 1.0 || r < vColor.a) discard;
   if (vColor.a > 0.0) { oColor = vec4(vColor.rgb, 1.0); return; }   // a ring, that glows
-  if (vColor.a < 0.0) { oColor = vec4(0.0, 0.0, 0.0, -vColor.a); return; }   // soot
-  shade(vColor.rgb, vec3(0.0, 0.0, 1.0), w, 1.0, 1.0);
+  if (vColor.a < 0.0) { oColor = scorch(on, vCode.x, -vColor.a, vCode.y); return; }
+  blood(normalize(vX), normalize(vY), vec3(0.0, 0.0, 1.0), on, 0.0, vColor.rgb, vCode.x, w);
 }`;
 
 // Seen from the sun, for its shadows. What glows casts none.
@@ -220,17 +250,6 @@ uniform mat4 uLight;
 void main() { gl_Position = iColor.a == 3.0 ? vec4(2.0, 2.0, 2.0, 1.0) : uLight * vec4(iO + iX * aPos.x + iY * aPos.y + iZ * aPos.z, 1.0); }`;
 const SUN_FS = `#version 300 es
 void main() {}`;
-
-// Mist: soft balls, thickest in the middle. Here the kind is how thick.
-const MIST_VS = `#version 300 es
-layout(location=0) in vec3 aPos;
-layout(location=2) in vec3 iX; layout(location=3) in vec3 iY; layout(location=4) in vec3 iZ; layout(location=5) in vec3 iO; layout(location=6) in vec4 iColor;
-uniform mat4 uVP; out vec3 vNormal; out vec4 vColor;
-void main() { vNormal = aPos; vColor = iColor; gl_Position = uVP * vec4(iO + iX * aPos.x + iY * aPos.y + iZ * aPos.z, 1.0); }`;
-const MIST_FS = `#version 300 es
-precision highp float;
-in vec3 vNormal; in vec4 vColor; uniform vec3 uFwd, uTint; layout(location=0) out vec4 oColor;
-void main() { float f = max(-dot(normalize(vNormal), uFwd), 0.0); oColor = vec4(vColor.rgb * pow(uTint, vec3(1.0 / 2.2)), vColor.a * f * f); }`;
 
 const GROUND_VS = `#version 300 es
 uniform float uZ; uniform mat4 uVP; uniform vec2 uCentre; uniform float uReach; out vec3 vWorld;
@@ -264,34 +283,42 @@ void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 -
 const FINISH_FS = `#version 300 es
 precision highp float;
 uniform sampler2D uColor, uSurface, uFrontColor, uFrontSurface; uniform highp int uScale, uFront; out vec4 o;
+uniform vec4 uShock[4];   // blasts bend the light: where on the screen, how wide the ring is and by how much
 float soften(float c, float limit) { return c < 0.5 / limit ? c * (1.0 - c * limit) : 0.25 / limit; }
-vec4 finish(sampler2D color, sampler2D surface, ivec2 p) {
+// lines: whether the alpha tells how much of the lines is to be seen
+vec4 finish(sampler2D color, sampler2D surface, ivec2 p, bool lines) {
   vec4 c = texelFetch(color, p, 0), me = texelFetch(surface, p, 0);
-  vec3 light = pow(c.rgb, vec3(2.2));
+  vec3 light = pow(c.rgb, vec3(2.2)); float some = lines ? c.a : 1.0;
   if (me.zw == vec2(0.0)) return vec4(light, c.a);
   ivec2 top = textureSize(surface, 0) - 1;
   vec4 e = texelFetch(surface, min(p + ivec2(uScale, 0), top), 0), w = texelFetch(surface, max(p - ivec2(uScale, 0), ivec2(0)), 0);
   vec4 n = texelFetch(surface, min(p + ivec2(0, uScale), top), 0), s = texelFetch(surface, max(p - ivec2(0, uScale), ivec2(0)), 0);
   if (e.zw == w.zw && n.zw == s.zw) {   // edges that stick out are lit and those that go in are darkened
     float bend = 2.0 * ((n.y - s.y) + (e.x - w.x));
-    if (abs(bend) > 0.012) light *= 1.0 + (bend < 0.0 ? -2.0 * soften(-bend, 0.7) : 2.0 * soften(bend, 0.5));
+    if (abs(bend) > 0.012) light *= 1.0 + some * (bend < 0.0 ? -2.0 * soften(-bend, 0.7) : 2.0 * soften(bend, 0.5));
   }
   vec4 other = vec4(e.zw != me.zw && e.zw != vec2(0.0), w.zw != me.zw && w.zw != vec2(0.0), n.zw != me.zw && n.zw != vec2(0.0), s.zw != me.zw && s.zw != vec2(0.0));
-  return vec4(light * (1.0 - 0.25 * dot(other, vec4(1.0))), c.a);
+  return vec4(light * (1.0 - 0.25 * some * dot(other, vec4(1.0))), c.a);
 }
 void main() {
-  vec3 sum = vec3(0.0);
+  vec3 sum = vec3(0.0); vec2 at = gl_FragCoord.xy;
+  for (int i = 0; i < 4; i++) if (uShock[i].w > 0.0) {
+    vec2 d = gl_FragCoord.xy - uShock[i].xy; float l = length(d), off = (l - uShock[i].z) / (uShock[i].z * 0.16 + 4.0);
+    at -= d / max(l, 1.0) * uShock[i].w * exp(-off * off);
+  }
+  ivec2 from = clamp(ivec2(at), ivec2(0), textureSize(uColor, 0) / uScale - 1);
   for (int x = 0; x < uScale; x++) for (int y = 0; y < uScale; y++) {
-    ivec2 p = ivec2(gl_FragCoord.xy) * uScale + ivec2(x, y);
-    vec3 c = finish(uColor, uSurface, p).rgb;
-    if (uFront == 1) { vec4 f = finish(uFrontColor, uFrontSurface, p); c = mix(c, f.rgb, f.a); }
+    ivec2 p = from * uScale + ivec2(x, y);
+    vec3 c = finish(uColor, uSurface, p, true).rgb;
+    if (uFront == 1) { vec4 f = finish(uFrontColor, uFrontSurface, p, false); c = mix(c, f.rgb, f.a); }
     sum += min(c, 1.0);
   }
   o = vec4(pow(sum / float(uScale * uScale), vec3(1.0 / 2.2)), 1.0);
 }`;
 
-// Outlines: the marked bodies are drawn flat into a mask, then every pixel just outside the mask takes its colour, with slow
-// bands of brightness rolling down the screen as Fallout 2's cycling outline colours did.
+// Outlines: the marked bodies are drawn flat into a mask, then what is just outside the mask takes its colour, with slow bands of
+// brightness rolling down as Fallout 2's cycling outline colours did. To hold still while the view zooms and moves, the mask is
+// antialiased, so that a line lies between pixels and always has the same weight, and the bands keep to the world, not the screen.
 const MASK_FS = `#version 300 es
 precision highp float;
 in vec3 vColor; out vec4 o;
@@ -299,21 +326,22 @@ void main() { o = vec4(vColor, 1.0); }`;
 
 const OUTLINE_FS = `#version 300 es
 precision highp float;
-uniform sampler2D uMask; uniform float uWidth, uTime; out vec4 o;
+uniform sampler2D uMask; uniform float uWidth, uTime; uniform vec2 uBands; out vec4 o;   // uBands: the band at the bottom of the screen, and bands in a pixel
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy), size = textureSize(uMask, 0);
-  if (texelFetch(uMask, p, 0).a > 0.5) discard;
+  float inside = texelFetch(uMask, p, 0).a, near = 0.0;
+  if (inside > 0.99) discard;
   int w = int(uWidth);
   vec4 n = vec4(0.0);
   for (int x = -w; x <= w; x++) for (int y = -w; y <= w; y++) {
-    if (abs(x) + abs(y) > w) continue;
     vec4 m = texelFetch(uMask, clamp(p + ivec2(x, y), ivec2(0), size - 1), 0);
-    if (m.a > n.a) n = m;
+    float a = m.a * clamp(uWidth + 1.0 - length(vec2(x, y)), 0.0, 1.0);
+    if (a > near) { near = a; n = m / m.a; }
   }
-  if (n.a < 0.5) discard;
-  float wave = 0.5 + 0.5 * sin(6.2831853 * (-gl_FragCoord.y / uWidth / 46.0 - uTime * 0.7));
+  if (near < 0.01) discard;
+  float wave = 0.5 + 0.5 * sin(6.2831853 * (-uBands.x - gl_FragCoord.y * uBands.y - uTime * 0.7));
   float beat = 0.88 + 0.12 * sin(uTime * 5.0);
-  o = vec4(mix(n.rgb * 0.5, mix(n.rgb, vec3(1.0), 0.28), wave * wave) * beat, 1.0);
+  o = vec4(mix(n.rgb * 0.5, mix(n.rgb, vec3(1.0), 0.28), wave * wave) * beat, near * (1.0 - inside));
 }`;
 
 const LINE_FS = `#version 300 es
@@ -321,10 +349,18 @@ precision highp float;
 uniform vec3 uLine; out vec4 o;
 void main() { o = vec4(uLine, 1.0); }`;
 
+const BAND = 0.9;   // metres from one bright band of an outline to the next
+
+/** The bands of brightness on outlines, counted up the picture: which one is at the bottom of the screen, and how many there are to a pixel, of which `px` make a CSS pixel. */
+export function bands(camera, px) {
+  return [(dot(camera.focus, camera.up) - camera.height / 2 / camera.zoom) / BAND, 1 / (px * camera.zoom * BAND)];
+}
+
 export class Renderer {
   dynamic = new Batch(40000);
   decals = new Batch();   // see mark()
-  mist = new Batch();     // spheres to draw as mist
+  blood = new Batch();    // blood on walls: a "quad" each, with bloodCode as its object
+  sprites = new Sprites();
   marked = new Batch();   // bodies to outline, each in its outline colour
   #static = null;
   #buffers = new Map();
@@ -346,13 +382,25 @@ export class Renderer {
     this.lay = { vao: gl.createVertexArray(), buffer: gl.createBuffer(), count: 0 };   // the squares of ground
     gl.bindVertexArray(this.lay.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.lay.buffer);
-    [[3, 0], [4, 12], [4, 28]].forEach(([n, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 44, at); gl.vertexAttribDivisor(i, 1); });
+    [[3, 0], [4, 12], [4, 28], [4, 44], [1, 60]].forEach(([n, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, LAY * 4, at); gl.vertexAttribDivisor(i, 1); });
     gl.bindVertexArray(null);
     this.sun = this.#program(SUN_VS, SUN_FS);
-    this.haze = this.#program(MIST_VS, MIST_FS);
+    this.gore = this.#program(VS, WALL_BLOOD_FS);
+    this.sprite = this.#program(SPRITE_VS, SPRITE_FS);
+    this.swarm = { vao: gl.createVertexArray(), buffer: gl.createBuffer() };
+    gl.bindVertexArray(this.swarm.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.swarm.buffer);
+    for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 64, i * 16); gl.vertexAttribDivisor(i, 1); }
+    gl.bindVertexArray(null);
+    this.billows = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.billows);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, billows(256));
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     this.#makeShadow();
     this.maskMap = gl.createTexture();
     this.maskFbo = gl.createFramebuffer();
+    this.maskDraw = gl.createFramebuffer(); this.maskSamples = gl.createRenderbuffer();   // drawn here, with several samples in a pixel
     this.maskSize = [0, 0];
     this.meshes = {};
     for (const [name, { faces, edges }] of Object.entries(MESHES)) {
@@ -361,6 +409,9 @@ export class Renderer {
     }
     this.emptyVao = gl.createVertexArray();
     this.cells = gl.createTexture();
+    this.shown = gl.createTexture();   // how much there is to see of each group
+    gl.bindTexture(gl.TEXTURE_2D, this.shown);
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
     this.#loadMatcap();
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
@@ -383,11 +434,11 @@ export class Renderer {
 
   // Draw what the sun sees of the ground in view. Returns the matrix that goes with it.
   #castShadows(camera, s) {
-    const gl = this.gl, size = this.shadowSize, r = norm(cross([0, 0, 1], s)), u = cross(s, r), far = camera.reach();
-    const wide = far + 3, high = far * s[2] + 3, deep = far + 60;
+    const gl = this.gl, size = this.shadowSize, r = norm(cross([0, 0, 1], s)), u = cross(s, r), far = camera.reach(), focus = camera.ground(camera.width / 2, camera.height / 2);
+    const wide = far + 3 + this.tall, high = far * s[2] + 3 + this.tall, deep = far + 60 + this.tall;
     // Moves by whole points of the picture, so that edges don't crawl as the camera goes
-    const snap = (axis, half) => { const px = 2 * half / size; return Math.round(dot(camera.focus, axis) / px) * px; };
-    const at = [snap(r, wide), snap(u, high), dot(camera.focus, s)], [a, b, c] = [1 / wide, 1 / high, -1 / deep];
+    const snap = (axis, half) => { const px = 2 * half / size; return Math.round(dot(focus, axis) / px) * px; };
+    const at = [snap(r, wide), snap(u, high), dot(focus, s)], [a, b, c] = [1 / wide, 1 / high, -1 / deep];
     const m = new Float32Array([r[0] * a, u[0] * b, s[0] * c, 0, r[1] * a, u[1] * b, s[1] * c, 0, r[2] * a, u[2] * b, s[2] * c, 0, -at[0] * a, -at[1] * b, -at[2] * c, 1]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
     gl.viewport(0, 0, size, size);
@@ -435,6 +486,7 @@ export class Renderer {
       const name = gl.getActiveUniform(p, i).name.replace("[0]", "");
       u[name] = gl.getUniformLocation(p, name);
     }
+    if (u.uShown) { gl.useProgram(p); gl.uniform1i(u.uShown, 3); }   // a texture unit of its own
     return { p, u };
   }
 
@@ -465,15 +517,16 @@ export class Renderer {
 
   /**
    * The unchanging part of the world, and for each ground cell a grey shade (0-255) and whether it lies lower, by `drop`.
-   * ground: squares of textured ground, 11 numbers each, see Tiles.square(). covered: 1 for each cell where a tile lies, so no plain ground is drawn.
+   * ground: squares of textured ground and floors, LAY numbers each, see Tiles.square(). covered: 1 for each cell where a tile lies, so no plain ground is drawn.
    * bare: no ground is drawn, as the tiles are the floor, and what is outside is black. maps: those of the tiles in it.
    */
-  setWorld(batch, { shade, road, w, h }, drop, bare = false, maps = null, ground = [], covered = null) {
+  setWorld(batch, { shade, road, w, h, storeys }, drop, bare = false, maps = null, ground = [], covered = null) {
     const gl = this.gl;
     this.tileMaps = maps;
+    this.tall = (storeys.length - 1) * 2;   // how far what stands on the ground may reach above a storey, in metres
     this.#static = batch;
     this.bare = bare;
-    this.lay.count = ground.length / 11;
+    this.lay.count = ground.length / LAY;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.lay.buffer);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(ground), gl.STATIC_DRAW);
     this.#upload(batch, "static", gl.STATIC_DRAW);
@@ -505,7 +558,7 @@ export class Renderer {
         gl.bindBuffer(gl.ARRAY_BUFFER, b.buffer);
         for (let i = 0; i < 6; i++) {
           gl.enableVertexAttribArray(2 + i);
-          gl.vertexAttribPointer(2 + i, [3, 3, 3, 3, 4, 1][i], gl.FLOAT, false, STRIDE * 4, i < 5 ? i * 12 : 64);
+          gl.vertexAttribPointer(2 + i, [3, 3, 3, 3, 4, 2][i], gl.FLOAT, false, STRIDE * 4, i < 5 ? i * 12 : 64);
           gl.vertexAttribDivisor(2 + i, 1);
         }
         gl.bindVertexArray(null);
@@ -545,7 +598,7 @@ export class Renderer {
       for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
       return t;
     };
-    if (old) { for (const l of old.list) { gl.deleteFramebuffer(l.fbo); l.textures.forEach(t => gl.deleteTexture(t)); } gl.deleteFramebuffer(old.paint); gl.deleteTexture(old.depth); }
+    if (old) { for (const l of old.list) { gl.deleteFramebuffer(l.fbo); l.textures.forEach(t => gl.deleteTexture(t)); } old.paints.forEach(p => gl.deleteFramebuffer(p)); gl.deleteTexture(old.depth); }
     const depth = texture(gl.DEPTH_COMPONENT24);
     const list = [0, 1].map(() => {
       const fbo = gl.createFramebuffer(), textures = [texture(), texture()];
@@ -555,20 +608,26 @@ export class Renderer {
       gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
       return { fbo, textures };
     });
-    const paint = gl.createFramebuffer();   // the colors of the scene alone, to draw decals while its depth is read
-    gl.bindFramebuffer(gl.FRAMEBUFFER, paint);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, list[0].textures[0], 0);
-    return this.#layers = { w, h, depth, list, paint };
+    const paints = list.map(({ textures: [color] }) => {   // the colors of each alone, to draw on while the depth is read
+      const paint = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, paint);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, color, 0);
+      return paint;
+    });
+    return this.#layers = { w, h, depth, list, paints };
   }
 
-  /** @param view {egg: [x,y,z,half width] of the window in walls around the player, or null, grid, flashes: [x,y,z,power][], time,
-   *  sun: {dir: towards it, strength: how dark shadows are, 0 for none, tint: color of the light,
+  /** @param view {egg: [x,y,z,half width] of the window in walls around the player, or null, grid, flashes: [x,y,z,power][], shocks: [x,y,z,radius,by how many metres it bends the light][], time,
+   *  foot: walls that start lower than this don't hide the player, shown: for each group how much of it is to be seen, 0 to 255. All of it if left out,
+ *  sun: {dir: towards it, strength: how dark shadows are, 0 for none, tint: color of the light,
    *  lamps: light for tiles in place of the matcap's, as the matcap colors walls by the way they face: {fill: from all around, key: from one side, from: towards it}, if any}} */
   render(camera, view) {
     const gl = this.gl, vp = camera.matrix(), { width: w, height: h } = this.canvas;
     const most = gl.getParameter(gl.MAX_TEXTURE_SIZE), scale = w * h <= 4e6 && 2 * Math.max(w, h) <= most ? 2 : 1;
-    const { list: [scene, front], depth, paint } = this.#targets(w * scale, h * scale);
+    const { list: [scene, front], depth, paints } = this.#targets(w * scale, h * scale);
     this.#upload(this.dynamic, "dynamic", gl.DYNAMIC_DRAW);
+    this.#upload(this.blood, "blood", gl.DYNAMIC_DRAW);
+    if (this.sprites.n) { gl.bindBuffer(gl.ARRAY_BUFFER, this.swarm.buffer); gl.bufferData(gl.ARRAY_BUFFER, this.sprites.sorted(camera.fwd), gl.STREAM_DRAW); }
     const { sun } = view, light = sun.strength > 0 ? this.#castShadows(camera, sun.dir) : new Float32Array(16);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, scene.fbo);
@@ -576,6 +635,11 @@ export class Renderer {
     gl.clearBufferfv(gl.COLOR, 0, this.bare ? [0.01, 0.01, 0.01, 1] : [0.2, 0.2, 0.21, 1]);
     gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]);
     gl.clearBufferfv(gl.DEPTH, 0, [1]);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, this.shown);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    const shown = view.shown ?? new Uint8Array([255]);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, shown.length, 1, 0, gl.RED, gl.UNSIGNED_BYTE, shown);
     [this.matcap, this.cells, this.shadow].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
     const flashes = new Float32Array(16);
     view.flashes.slice(-4).forEach((f, i) => flashes.set(f, i * 4));
@@ -587,6 +651,7 @@ export class Renderer {
       gl.uniform3fv(u.uUp, camera.up);
       gl.uniform4fv(u.uFlash, flashes);
       gl.uniform1i(u.uShadow, 2);
+      if (u.uFoot) gl.uniform1f(u.uFoot, view.foot ?? -1);
       gl.uniformMatrix4fv(u.uLight, false, light);
       gl.uniform4f(u.uSun, ...sun.dir, sun.strength);
       gl.uniform3fv(u.uTint, sun.tint);
@@ -597,7 +662,8 @@ export class Renderer {
     gl.uniform1i(g.uCells, 1);
     gl.uniform2fv(g.uSize, this.size);
     gl.uniform1f(g.uGrid, view.grid ? 1 : 0);
-    gl.uniform2f(g.uCentre, camera.focus[0], camera.focus[1]);
+    const middle = camera.ground(camera.width / 2, camera.height / 2);
+    gl.uniform2f(g.uCentre, middle[0], middle[1]);
     gl.uniform1f(g.uReach, camera.reach() + 2);
     gl.bindVertexArray(this.emptyVao);
     if (!this.bare) for (const z of [0, -this.drop]) { gl.uniform1f(g.uZ, z); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
@@ -606,6 +672,8 @@ export class Renderer {
     gl.uniform3fv(u.uFwd, camera.fwd);
     gl.uniform4fv(u.uEgg, view.egg ?? [0, 0, 0, 0]);
     gl.uniform1i(u.uGhost, 0);
+    gl.uniform1f(u.uGrid, view.grid ? 1 : 0);
+    gl.uniform1f(u.uZoom, camera.zoom);
     const all = (look, layers) => { this.#draw(this.#static, "static", "faces", look, layers); this.#draw(this.dynamic, "dynamic", "faces", look, layers); };
     all("");
     const tiled = !!this.tileMaps && (this.lay.count > 0 || [this.#static, this.dynamic].some(b => Object.entries(b.lists).some(([m, l]) => l.n && this.meshes[m].look)));
@@ -624,6 +692,8 @@ export class Renderer {
       if (s) {
         gl.useProgram(this.groundTile.p);
         gl.uniform1i(s.uGhost, 0);
+        gl.uniform3fv(s.uFwd, camera.fwd);
+        gl.uniform4fv(s.uEgg, view.egg ?? [0, 0, 0, 0]);
         gl.uniform1f(s.uGrid, view.grid ? 1 : 0);
         gl.uniform1f(s.uZoom, camera.zoom);
         ["uAlbedo", "uBumps", "uRough", "uMetal"].forEach((n, i) => gl.uniform1i(s[n], 4 + i));
@@ -631,7 +701,8 @@ export class Renderer {
         gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.lay.count);
       }
     }
-    if (Object.values(this.decals.lists).some(l => l.n)) this.#drawDecals(common, camera, paint, scene, depth);
+    if (Object.values(this.decals.lists).some(l => l.n)) this.#drawDecals(common, camera, paints[0], scene, depth);
+    this.#drawBlood(common, camera, view, 0);
     if (tiled) {
       gl.useProgram(this.tile.p);
       // Panes of glass go over what is behind them
@@ -644,7 +715,7 @@ export class Renderer {
       gl.disable(gl.BLEND);
       gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     }
-    if (Object.values(this.mist.lists).some(l => l.n)) this.#drawMist(camera, vp, sun.tint);
+    if (this.sprites.n) this.#drawSprites(common, camera, paints[0], scene, depth, false);
     if (view.egg) {   // walls in front of the player: nearest surfaces only, so the window has no layers in it
       gl.bindFramebuffer(gl.FRAMEBUFFER, front.fbo);
       gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
@@ -653,6 +724,14 @@ export class Renderer {
       gl.uniform1i(u.uGhost, 1);
       all("");   // with what is on those walls
       if (tiled) { gl.useProgram(this.tile.p); gl.uniform1i(this.tile.u.uGhost, 1); all("tile", true); }
+      if (tiled && this.lay.count) {   // floors that come and go
+        gl.useProgram(this.groundTile.p);
+        gl.uniform1i(this.groundTile.u.uGhost, 1);
+        gl.bindVertexArray(this.lay.vao);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.lay.count);
+      }
+      this.#drawBlood(common, camera, view, 1);
+      if (this.sprites.n) this.#drawSprites(common, camera, paints[1], front, depth, true);
     }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -663,10 +742,13 @@ export class Renderer {
     ["uColor", "uSurface", "uFrontColor", "uFrontSurface"].forEach((n, i) => gl.uniform1i(this.finish.u[n], i));
     gl.uniform1i(this.finish.u.uScale, scale);
     gl.uniform1i(this.finish.u.uFront, view.egg ? 1 : 0);
+    const shocks = new Float32Array(16), px = w / camera.width;
+    (view.shocks ?? []).slice(-4).forEach(([x, y, z, r, by], i) => { const [sx, sy] = camera.project([x, y, z]); shocks.set([sx * px, h - sy * px, r * camera.zoom * px, by * camera.zoom * px], i * 4); });
+    gl.uniform4fv(this.finish.u.uShock, shocks);
     gl.bindVertexArray(this.emptyVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     for (let i = 3; i >= 0; i--) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, null); }   // they are drawn into next time
-    if (Object.values(this.marked.lists).some(l => l.n)) this.#outlines(vp, view.time ?? 0);
+    if (Object.values(this.marked.lists).some(l => l.n)) this.#outlines(vp, camera, view.time ?? 0);
     gl.enable(gl.DEPTH_TEST);
     gl.bindVertexArray(null);
   }
@@ -692,22 +774,43 @@ export class Renderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, scene.fbo);
   }
 
-  // Over the colors only: it has no edges to draw lines round
-  #drawMist(camera, vp, tint) {
-    const gl = this.gl, { p, u } = this.haze;
-    this.#upload(this.mist, "mist", gl.DYNAMIC_DRAW);
+  // Blood on walls goes over the colors only: it has no edges to draw lines round. ghost: 1 for that on the walls in front of the player
+  #drawBlood(common, camera, view, ghost) {
+    if (!Object.values(this.blood.lists).some(l => l.n)) return;
+    const gl = this.gl, u = common(this.gore);
+    gl.uniform3fv(u.uFwd, camera.fwd);
+    gl.uniform4fv(u.uEgg, view.egg ?? [0, 0, 0, 0]);
+    gl.uniform1i(u.uGhost, ghost);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
     gl.depthMask(false);
-    gl.useProgram(p);
-    gl.uniformMatrix4fv(u.uVP, false, vp);
-    gl.uniform3fv(u.uFwd, camera.fwd);
-    gl.uniform3fv(u.uTint, tint);
-    this.#draw(this.mist, "mist");
+    this.#draw(this.blood, "blood");
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+  }
+
+  // Fire, smoke, sparks and flying blood. In the scene they also wipe out the lines of what they hide: those are drawn by the alpha there.
+  // over: on the walls in front of the player, whose alpha is how solid they are, and stays
+  #drawSprites(common, camera, paint, layer, depth, over) {
+    const gl = this.gl, u = common(this.sprite);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, paint);
+    gl.disable(gl.DEPTH_TEST);
+    [depth, layer.textures[1], this.billows].forEach((t, i) => { gl.activeTexture(gl.TEXTURE8 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
+    ["uDepth", "uSurface", "uBillows"].forEach((n, i) => gl.uniform1i(u[n], 8 + i));
+    gl.uniform1i(u.uOver, over ? 1 : 0);
+    gl.uniform3fv(u.uFwd, camera.fwd);
+    gl.uniform3fv(u.uFocus, camera.focus);
+    gl.uniform1f(u.uSpan, Math.hypot(...camera.spans()[2]));
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, over ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindVertexArray(this.swarm.vao);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.sprites.n);
+    gl.disable(gl.BLEND);
+    for (const i of [1, 0]) { gl.activeTexture(gl.TEXTURE8 + i); gl.bindTexture(gl.TEXTURE_2D, null); }
+    gl.enable(gl.DEPTH_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, layer.fbo);
   }
 
   /** Draw a batch as wire with black faces, so only the edges in view show. Returns ImageData of the camera's size in pixels. */
@@ -753,7 +856,7 @@ export class Renderer {
     return image;
   }
 
-  #outlines(vp, time) {
+  #outlines(vp, camera, time) {
     const gl = this.gl, { width: w, height: h } = this.canvas;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.maskMap);
@@ -763,20 +866,33 @@ export class Renderer {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.maskMap, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.maskDraw);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, this.maskSamples);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, Math.min(8, gl.getParameter(gl.MAX_SAMPLES)), gl.RGBA8, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, this.maskSamples);
       this.maskSize = [w, h];
     }
     this.#upload(this.marked, "marked", gl.DYNAMIC_DRAW);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.maskDraw);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(this.mask.p);
     gl.uniformMatrix4fv(this.mask.u.uVP, false, vp);
     this.#draw(this.marked, "marked");
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.maskDraw);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.maskFbo);
+    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.useProgram(this.outline.p);
     gl.uniform1i(this.outline.u.uMask, 0);
     gl.uniform1f(this.outline.u.uWidth, Math.max(1, Math.round(w / this.canvas.clientWidth)));
     gl.uniform1f(this.outline.u.uTime, time);
+    const [bottom, each] = bands(camera, w / camera.width);
+    gl.uniform2f(this.outline.u.uBands, bottom % 1, each);
     gl.bindVertexArray(this.emptyVao);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.BLEND);
   }
 }

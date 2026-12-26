@@ -96,7 +96,8 @@
    ],
    "classic": "road06.frm",
    "corners": "0000",
-   "level": -0.1
+   "level": -0.1,
+   "line": "x"
   },
   "road_07": {
    "file": "road_07.glb",
@@ -111,7 +112,8 @@
    ],
    "classic": "road07.frm",
    "corners": "0000",
-   "level": -0.1
+   "level": -0.1,
+   "line": "y"
   },
   "road_08": {
    "file": "road_08.glb",
@@ -592,6 +594,142 @@
    "classic": "road39.frm",
    "corners": "0000",
    "level": -0.1
+  },
+  "road_06_fade_e_1": {
+   "file": "road_06_fade_e_1.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "road06.frm",
+   "corners": "0000",
+   "level": -0.1,
+   "line": "x",
+   "fades": "E"
+  },
+  "road_06_fade_e_2": {
+   "file": "road_06_fade_e_2.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "road06.frm",
+   "corners": "0000",
+   "level": -0.1,
+   "line": "x",
+   "fades": "E"
+  },
+  "road_06_fade_w_1": {
+   "file": "road_06_fade_w_1.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "road06.frm",
+   "corners": "0000",
+   "level": -0.1,
+   "line": "x",
+   "fades": "W"
+  },
+  "road_06_fade_w_2": {
+   "file": "road_06_fade_w_2.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "road06.frm",
+   "corners": "0000",
+   "level": -0.1,
+   "line": "x",
+   "fades": "W"
+  },
+  "road_07_fade_n_1": {
+   "file": "road_07_fade_n_1.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "road07.frm",
+   "corners": "0000",
+   "level": -0.1,
+   "line": "y",
+   "fades": "N"
+  },
+  "road_07_fade_n_2": {
+   "file": "road_07_fade_n_2.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "road07.frm",
+   "corners": "0000",
+   "level": -0.1,
+   "line": "y",
+   "fades": "N"
+  },
+  "road_07_fade_s_1": {
+   "file": "road_07_fade_s_1.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "road07.frm",
+   "corners": "0000",
+   "level": -0.1,
+   "line": "y",
+   "fades": "S"
+  },
+  "road_07_fade_s_2": {
+   "file": "road_07_fade_s_2.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [4],
+   "collision": [
+    [
+     [-0.5, -0.5, -0.1, 0.5, 0.5, 0]
+    ]
+   ],
+   "classic": "road07.frm",
+   "corners": "0000",
+   "level": -0.1,
+   "line": "y",
+   "fades": "S"
   }
  }
 }

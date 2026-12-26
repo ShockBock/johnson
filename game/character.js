@@ -146,13 +146,14 @@ export class Character {
 
   // Stand on the ground, or lie along it
   #settle(dt, world) {
-    const [x, y] = this.pos, c = Math.cos(this.yaw), s = Math.sin(this.yaw), at = (a, b) => world.floor(x + a * c - b * s, y + a * s + b * c);
-    let z = world.floor(x, y), lean = [0, 0];
+    const [x, y] = this.pos, c = Math.cos(this.yaw), s = Math.sin(this.yaw), here = this.pos[2] + 0.25;   // stairs take them up faster than they follow
+    const at = (a, b) => { const v = world.floor(x + a * c - b * s, y + a * s + b * c, here); return Math.abs(v - this.pos[2]) < 0.8 ? v : z; };   // not over the edge of a floor
+    let z = world.floor(x, y, here), lean = [0, 0];
     if (this.dead || this.fall > 0.3 || this.stance > 1.5) {
       const head = at(0.6, 0), feet = at(-0.6, 0), along = (head - feet) / 1.2, across = (at(0, 0.25) - at(0, -0.25)) / 0.5;
       if (along || across) { lean = [along * c - across * s, along * s + across * c]; z = Math.max(z, (head + feet) / 2); }
     }
-    this.pos[2] = approach(this.pos[2], z, dt * STEP);
+    this.pos[2] = approach(this.pos[2], z, dt * (world.flightAt(x, y, this.pos[2]) || Math.abs(this.pos[2] - z) > 0.25 ? Math.max(STEP, 4) : STEP));
     this.lean = this.lean.map((v, i) => approach(v, lean[i], dt));
   }
 
@@ -260,7 +261,7 @@ export function cutPath(points, metres) {
   const out = [points[0]];
   for (let i = 1; i < points.length; i++) {
     const d = dist2d(points[i - 1], points[i]);
-    if (d > metres) { if (metres > 0.02) out.push([lerp(points[i - 1][0], points[i][0], metres / d), lerp(points[i - 1][1], points[i][1], metres / d)]); break; }
+    if (d > metres) { if (metres > 0.02) out.push([lerp(points[i - 1][0], points[i][0], metres / d), lerp(points[i - 1][1], points[i][1], metres / d), lerp(points[i - 1][2] ?? 0, points[i][2] ?? 0, metres / d)]); break; }
     out.push(points[i]);
     metres -= d;
   }
