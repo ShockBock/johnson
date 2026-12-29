@@ -8,6 +8,7 @@ import { blast, ring, flame, smoke, spark, fireOf } from "./blasts.js";
 import { isMelee, reach, canAim, apCost, toHit, rollAttack, rollCritical, rollDamage } from "./rules.js";
 
 const MIST = 0.0095;       // metres of blood mist for each hit point
+const MATES = 3;           // metres within which the player's people never shoot each other. Farther off they seldom do
 const G = 9.81, GRENADE_R = 0.06;
 const grey = v => [v, v, v];
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -33,15 +34,13 @@ export class Combat {
 
   /** Nearest thing on a ray from o along d (t in units of d): {t, point, body?, box?, axis?} or null. skip: bodies to pass through. */
   trace(o, d, tMax, skip = []) {
-    const wall = this.game.world.raycast(o, d, tMax);
+    const wall = this.game.world.meet(o, d, tMax);
     let best = wall && { t: wall.t, box: wall.box, axis: wall.axis, point: mad(o, d, wall.t) };
     for (const b of this.game.everyone) {
       if (skip.includes(b)) continue;
       const hit = b.raycast(o, d, best ? best.t : tMax);
       if (hit) best = { ...hit, body: b };
     }
-    const t = this.game.world.land(o, d);
-    if (t < (best ? best.t : tMax)) best = { t, point: mad(o, d, t), axis: 2 };
     return best;
   }
 
@@ -149,7 +148,8 @@ export class Combat {
       if (!hit?.body) break;
       if (hit.body === body && result) { if (result === "hit" || result === "critical") break; }
       else {
-        const chance = hit.body === body ? info.chance : this.judge(who, { body: hit.body }, { mode, aimed: false }).chance;
+        const mate = who.side === "player" && hit.body.side === "player" ? (apart(who.pos, hit.body.pos) < MATES ? 0 : 0.25) : 1;
+        const chance = hit.body === body ? info.chance : this.judge(who, { body: hit.body }, { mode, aimed: false }).chance * mate;
         if (!hit.body.dead && 1 + Math.floor(this.random() * 100) <= chance) break;
       }
       passed.push(hit.body);
@@ -360,26 +360,29 @@ export class Combat {
   }
 
   #fumble(who) {
-    this.game.log(who === this.game.player ? "You slip up and lose your remaining action points." : who.name + " slips up.");
+    this.game.log(who === this.#me ? "You slip up and lose your remaining action points." : who.name + " slips up.");
     who.ap = 0;
   }
 
   /* ---- messages ---- */
 
+  // Who is "you": the player's main character, whoever is being controlled
+  get #me() { return this.game.leader ?? this.game.player; }
+
   #says(who, you, they, body) {
-    const me = this.game.player;
+    const me = this.#me;
     return (who === me ? "You " + you : who.name + " " + they) + (body ? " " + (body === me ? "you" : body.name) : "") + ".";
   }
 
   #tell(who, a) {
-    const me = this.game.player;
+    const me = this.#me;
     if (!a.tally.size) this.game.log(this.#says(who, "miss", "misses", a.target.body));
     for (const [body, t] of a.tally) this.#report(who, body, t);
     if (a.tally.size && a.target.body && !a.tally.has(a.target.body) && who === me) this.game.log("That was meant for " + a.target.body.name + ".");
   }
 
   #report(who, body, t) {
-    const me = this.game.player, name = body === me ? "you" : body.name;
+    const me = this.#me, name = body === me ? "you" : body.name;
     let s = (who === me ? "You" : who.name) + (t.crit ? (who === me ? " critically hit " : " critically hits ") : who === me ? " hit " : " hits ") + name;
     if (t.rounds > 1) s += ` ${t.rounds} times`;
     s += ` for ${t.damage} hit point${t.damage === 1 ? "" : "s"}`;

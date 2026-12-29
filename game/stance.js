@@ -1,5 +1,5 @@
-import { add, sub, mad, mix, dot, norm, qaxis, qmul, qrot } from "../engine/math.js";
-import { TURN, LIMB, THIGH, SHIN, ANKLE, joints, sample, put, copy, turnOf, turnPart, reachFor } from "./poses.js";
+import { add, sub, mad, mix, dot, norm, clamp, qaxis, qmul, qrot } from "../engine/math.js";
+import { TURN, LIMB, THIGH, SHIN, ANKLE, joints, sample, put, copy, turnOf, limbOf, armed, turnPart, reachFor } from "./poses.js";
 
 // How men and women stand and walk. The moves were all made for one woman, who rests with a hip out, a heel up and her back arched.
 // Here the feet are put down flat, and the hips, back and legs follow.
@@ -91,6 +91,54 @@ export function stride(p, sex, run = false) {
     put(out, TURN["foot" + s], qmul(qaxis(UP, o * 5 * DEG), turnOf(p, "foot" + s)));
   }
   legs(out, feet, poles, 0.999);
+  return out;
+}
+
+// Which foot carries, from -1 for the right one to 1 for the left, and which is ahead, the same way
+const steps = j => [clamp((j.ankleR[2] - j.ankleL[2]) / 0.1, -1, 1), clamp((j.ankleL[0] - j.ankleR[0]) / 0.5, -1, 1)];
+
+/** Put the feet of a walk elsewhere: by[s] is how far. The hips have moved already, or been lowered. */
+function step(out, j, by, straight) {
+  const feet = {}, poles = {};
+  for (const s of ["L", "R"]) { feet[s] = add(j["ankle" + s], by[s]); poles[s] = norm(add(sub(j["knee" + s], mix(j["hip" + s], j["ankle" + s], 0.5)), [0.05, 0, 0])); }
+  legs(out, feet, poles, straight);
+}
+
+/** The walk of the strong: chest out, shoulders rolling from side to side, arms held off the body and feet apart. much: 0 to 1. */
+export function swagger(p, much) {
+  const out = copy(p), j = joints(p), [on, ahead] = steps(j);
+  out[1] += on * 0.05 * much;
+  put(out, TURN.pelvis, qmul(turned(ahead * -7 * DEG * much, 0, on * 5 * DEG * much), turnOf(p, "pelvis")));
+  const head = turnOf(p, "head");
+  turnPart(out, "top", turned(ahead * 20 * DEG * much, 6 * DEG * much, on * -11 * DEG * much));
+  put(out, TURN.head, qmul(turned(0, 2 * DEG * much, on * -2 * DEG * much), head));
+  if (!armed(p)) for (const [s, o] of [["L", 1], ["R", -1]]) {   // both hands stay on a weapon
+    const q = qaxis(FORWARD, o * 20 * DEG * much);
+    for (const l of ["upper", "fore"]) put(out, LIMB[l + s], qrot(q, limbOf(out, l + s)));
+    put(out, TURN["hand" + s], qmul(q, turnOf(out, "hand" + s)));
+  }
+  step(out, j, { L: [0, 0.045 * much, 0], R: [0, -0.045 * much, 0] }, 0.999);
+  return out;
+}
+
+/** Bent under too much weight, reeling from step to step. much, moving: 0 to 1; gait: steps taken, two to a cycle; time: seconds, for getting one's breath back when standing. */
+export function stagger(p, much, moving, gait, time, manner = 0.5) {
+  const out = copy(p), j = joints(p), [on] = steps(j), wave = (n, at) => Math.sin((gait * n + manner * 7 + at) * 2 * Math.PI) * moving * much;
+  const reel = wave(0.37, 0), breath = Math.sin(time * 3.2) * (1 - moving) * much;
+  const bend = (38 * much + wave(2, 0.2) * 4 + wave(0.29, 0.4) * 5 + breath * 2.5) * DEG, side = (on * -6 * moving * much - reel * 9) * DEG;
+  out[0] -= 0.13 * much;                            // the hips go back as the chest comes forward
+  out[1] += (on * 0.035 * moving + reel * 0.035) * much;
+  out[2] = Math.min(out[2], joints(p).pelvis[2]) - (0.075 + Math.abs(on) * 0.025 * moving) * much;
+  put(out, TURN.pelvis, qmul(turned(0, -bend * 0.45, side * 0.4), turnOf(p, "pelvis")));
+  turnPart(out, "top", turned(reel * 7 * DEG, -bend, side));
+  put(out, TURN.head, qmul(turned(-reel * 5 * DEG, -bend * 0.55 - breath * 2 * DEG, side * 0.5), turnOf(p, "head")));
+  if (!armed(p)) for (const [s, o] of [["L", 1], ["R", -1]]) {   // empty arms hang
+    const q = turned(0, bend * 0.85, -side * 0.7 + o * 5 * DEG * much);
+    for (const l of ["upper", "fore"]) put(out, LIMB[l + s], qrot(q, limbOf(out, l + s)));
+    put(out, TURN["hand" + s], qmul(q, turnOf(out, "hand" + s)));
+  }
+  const wide = 0.035 * much;
+  step(out, j, { L: [0, wide + wave(0.5, 0) * 0.03, 0], R: [0, -wide + wave(0.5, 0.3) * 0.03, 0] }, 0.995);
   return out;
 }
 

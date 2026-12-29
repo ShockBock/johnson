@@ -40,7 +40,7 @@ export class Input {
     window.addEventListener("keydown", e => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input")) return;
       if (["Space", "Home", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
-      if (!e.repeat) this.on.key?.(e.code, e);
+      if (!e.repeat) this.on.key?.(e.code, e); else this.on.repeat?.(e.code, e);
       this.held.add(e.code);
     });
     window.addEventListener("keyup", e => this.held.delete(e.code));

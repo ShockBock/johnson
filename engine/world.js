@@ -1,20 +1,15 @@
 import { clamp, dist2d } from "./math.js";
+import { THICK, WALL, SLAB, STOREY, HEAD, postAt, wallParts, postParts, postLook, roomIn } from "./walls.js";
 
-export const THICK = 0.2;                                  // wall thickness
-export const WALL = { low: 0.5, waist: 1.0, chest: 1.5, full: 2.0 };
-export const SILL = 1.0, WINDOW_TOP = 1.75, LINTEL = 1.85, JAMB = 0.1;
-export const DROP = 0.1, CURB = 0.2;                       // how far roads lie below the sidewalk, and how wide its edge is, as in johnson_prompt_demo.blend
+export { THICK, WALL, SLAB, STOREY };
+
+export const SILL = 1.0, WINDOW_TOP = 1.75, LINTEL = 1.85;   // of the tiles of vaults
+export const DROP = 0.1;                                   // how far roads lie below the sidewalk, as in johnson_prompt_demo.blend
 export const STEP = 0.1;                                   // heights of the ground are whole numbers of these
-const GUTTER = 0.08, ROUND = 0.32;                         // width of the gutter, and radius of the corner of a block, as in the curb tiles
-/** Which side of a cell the road is on, as the curb tiles call it, by which of its corners lie a step lower: north-west, north-east, south-west, south-east. */
-export const CURBS = {
-  "0011": "S", "1100": "N", "1010": "W", "0101": "E", "1011": "SW", "0111": "SE", "1110": "NW", "1101": "NE",
-  "0010": "SW inner", "0001": "SE inner", "1000": "NW inner", "0100": "NE inner"
-};
+const BENDS = 127;                                         // see World.flat
 const GAP = 0.1;                                           // between a crate and the sides of its cell
-const HEADROOM = 1.8;                                      // boxes starting above this don't block walking
+export const HEADROOM = HEAD - 0.01;                       // boxes starting above this don't block walking, such as what is over a doorway
 export const BODY = 0.24;                                  // half-width kept clear around a character
-export const STOREY = WALL.full, SLAB = 0.1;               // from one floor to the next, and how thick a floor is: its top is level with the walls it lies between, as in johnson_prompt_demo.blend
 export const FLIGHT = 3, RISERS = 10;                      // cells a flight of stairs takes, and its steps
 const RAIL = 0.06, GUARD = 0.9;                            // how thick and how high a railing is
 const UNDER = 0.12;                                        // what is this far below a floor, or nearer, is on it
@@ -42,10 +37,11 @@ export class Storey {
   inside(i, j) { return i >= 0 && j >= 0 && i < this.w && j < this.h; }
   edge(dir, i, j) { return i < 0 || j < 0 || i > this.w || j > this.h ? null : (dir === "v" ? this.v : this.hz)[this.at(i, j)]; }
   /**
-   * kind: "wall", "window" or "door". Pass null to clear. An opening wider than a cell has for each part `boxes`, what there is of wall
-   * as [from, to, z from, z to], and if it is a doorway `mid`, the point to walk through.
+   * kind: "wall", "window" or "door". Pass null to clear. side: 1 if it stands on the cell to the north or east of the edge, -1 if on the one to the south or west. look: see LOOKS in walls.js.
+   * An opening wider than a cell has for each part `boxes`, what there is of wall as [from, to, z from, z to], and if it is a doorway `mid`, the point to walk through.
+   * tiled: it is drawn with tiles, as in vaults. ghost: it only bars the way, for something that isn't a wall.
    */
-  setEdge(dir, i, j, wall) { (dir === "v" ? this.v : this.hz)[this.at(i, j)] = wall && { height: WALL.full, kind: "wall", ...wall }; }
+  setEdge(dir, i, j, wall) { (dir === "v" ? this.v : this.hz)[this.at(i, j)] = wall && { height: WALL.full, kind: "wall", side: 1, ...wall }; }
 
   /** The wall between two neighbouring cells, if any. */
   between(i, j, di, dj) {
@@ -65,45 +61,80 @@ export class Storey {
       && !this.between(i, j, 0, dj) && !this.between(i + di, j, 0, dj) && !this.between(i, j + dj, di, 0);
   }
 
-  /**
-   * The post at a vertex where walls meet at an angle, or null: as tall as the tallest of them.
-   * run is the line it belongs to: "x" or "y" when a wall carries straight on through it, "cross" for both, "corner" for neither.
-   */
-  post(i, j) {
-    const n = this.edge("v", i, j), s = this.edge("v", i, j - 1), e = this.edge("h", i, j), w = this.edge("h", i - 1, j);
-    if (!(n || s) || !(e || w)) return null;
-    const run = n && s && e && w ? "cross" : n && s ? "y" : e && w ? "x" : "corner";
-    return { run, height: Math.max(...[n, s, e, w].map(o => o?.height ?? 0)) };
-  }
+  /** The post at a vertex, see postAt() in walls.js. */
+  post(i, j) { return postAt((...at) => this.edge(...at), i, j); }
 }
 
 /**
- * A grid of 1 m cells with walls on the cell edges, as in johnson_prompt_demo.blend: a wall is a 1 m segment 0.2 m
- * thick that stands on one cell only, along the side of it nearest the camera, which looks north-east. So it reaches from its
- * grid line 0.2 m to the north or east. Where walls meet at an angle a 0.2 x 0.2 post fills that corner of the cell.
+ * A grid of 1 m cells with walls on the cell edges, as in johnson_prompt_demo.blend; walls.js has the shapes.
  *
- * Edge "v" (i, j) runs north from vertex (i, j); edge "h" (i, j) runs east from it. Both stand on cell (i, j), so those on
- * the far sides of the map (i = w or j = h) would have no ground under them.
+ * Edge "v" (i, j) runs north from vertex (i, j); edge "h" (i, j) runs east from it. A wall stands on one of the two cells beside it, and
+ * unless it says otherwise that is cell (i, j), so those on the far sides of the map (i = w or j = h) would have no ground under them.
  */
 export class World extends Storey {
   storeys = [this];
   flights = [];    // stairs: {storey they lead up from, i, j: the cell at their foot, dir: "n" or "e", the way they go up}
-  boxes = [];
+  boxes = [];      // walls, crates, things and stairs. Set by build(), as are:
+  slabs = [];      // the floors of all storeys, see #lay
   props = [];      // boxes {x0..z1} of things that stand about on `taken` cells. Those with a color are drawn as they are
   doors = [];      // doors that slide: {dir, i, j, open: 0 to 1, ...}, across the two cells from (i, j) on
 
   constructor(w, h) {
     super(w, h, 0);
     this.shade = new Uint8Array(w * h).fill(150);  // ground grey
-    this.road = new Uint8Array(w * h);             // 1 for cells that are road
+    this.road = new Uint8Array(w * h);             // 1 for cells that lie a step lower than the rest, as roads do
+    this.flat = new Int8Array(w * h).fill(BENDS);  // the height of cells that stay level whatever lies beside them, in STEPs: curbs, and floors indoors. The others bend, see tops()
+    this.room = new Uint8Array(w * h);             // 1 for cells of the ground that are indoors
     // The ground, at the corners of the cells: corner (i, j) is the south-west one of cell (i, j)
-    this.height = new Int8Array((w + 1) * (h + 1));   // in STEPs. Those of a cell differ by one at most
+    this.height = new Int8Array((w + 1) * (h + 1));   // in STEPs: 0, or -1 where a cell that is lower touches it, see sink()
     this.dirt = new Uint8Array((w + 1) * (h + 1));    // 1 for open ground, 0 for paving, or asphalt on a road
     this.cracked = new Uint8Array((w + 1) * (h + 1)); // 1 for cracked desert, 0 for smooth, where all corners of a cell are open ground
   }
 
   /** Put one more storey on top, with no floor yet. */
   addStorey() { const s = new Storey(this.w, this.h, this.storeys.length); this.storeys.push(s); return s; }
+
+  /** Is a cell of a storey inside a building? */
+  indoors(k, i, j) {
+    if (!this.inside(i, j)) return false;
+    const c = this.cell(i, j);
+    return k ? !!(this.storeys[k].floored[c] || this.storeys[k - 1].stair[c]) : !!this.room[c];
+  }
+  /** What is around the walls of a storey, for walls.js. */
+  around(k) {
+    const s = this.storeys[k], up = this.storeys[k + 1];
+    return { edge: (...at) => s.edge(...at), indoors: (i, j) => this.indoors(k, i, j), covered: (i, j) => !!up && up.inside(i, j) && !!up.floored[up.cell(i, j)], above: (...at) => up?.edge(...at) ?? null };
+  }
+
+  /**
+   * Say for every wall of the rooms on which cell it stands. An outer wall stands outside. An inner one stands to the south or west, as in the demo, unless it carries on an outer wall
+   * or has one above it: then on the same side as that. If nothing else tells, it keeps clear of stairs. Walls that are neither are left alone.
+   */
+  standWalls() {
+    const own = new Map(), key = (k, dir, i, j) => [k, dir, i, j].join(), list = [];
+    for (const s of this.storeys) for (let j = 0; j <= this.h; j++) for (let i = 0; i <= this.w; i++) for (const dir of ["v", "h"]) {
+      const e = s.edge(dir, i, j), k = s.storey, [a, b] = dir === "v" ? [this.indoors(k, i - 1, j), this.indoors(k, i, j)] : [this.indoors(k, i, j - 1), this.indoors(k, i, j)];
+      if (!e || !(a || b)) continue;
+      if (a !== b) e.side = a ? 1 : -1;
+      const n = { e, k, dir, i, j, inner: a && b };
+      own.set(key(k, dir, i, j), n); list.push(n);
+    }
+    const next = ({ k, dir, i, j }) => [[k, dir, i, j, 1], [k, dir, i, j, -1]].map(([k, dir, i, j, d]) => own.get(dir === "v" ? key(k, dir, i, j + d) : key(k, dir, i + d, j))).concat(own.get(key(k + 1, dir, i, j)), own.get(key(k - 1, dir, i, j))).filter(Boolean);
+    const stairs = (k, i, j) => this.inside(i, j) && !!(this.storeys[k].stair[this.cell(i, j)] || (k && this.storeys[k - 1].stair[this.cell(i, j)]));
+    for (const first of list) {
+      if (!first.inner || first.done) continue;
+      const all = [first];
+      let sum = 0, steps = 0;
+      first.done = true;
+      for (const n of all) {
+        const { k, dir, i, j } = n;
+        steps += stairs(k, ...(dir === "v" ? [i - 1, j] : [i, j - 1])) - stairs(k, i, j);
+        for (const o of next(n)) if (!o.inner) sum += o.e.side * (o.k === k ? 1 : 100); else if (!o.done) { o.done = true; all.push(o); }   // what stands on it matters most
+      }
+      const side = Math.sign(sum) || Math.sign(steps) || -1;
+      for (const n of all) n.e.side = side;
+    }
+  }
 
   /** Put stairs up from a storey. They take away the floor above them. */
   addFlight(storey, i, j, dir) {
@@ -132,19 +163,17 @@ export class World extends Storey {
 
   /** What one of the lists by corner holds for a cell: [north-west, north-east, south-west, south-east]. */
   corners(list, i, j) { const a = this.at(i, j), b = a + this.w + 1; return [list[b], list[b + 1], list[a], list[a + 1]]; }
+  /** How high the top of a cell is at its corners, in STEPs, in the order of corners(). As in johnson_prompt_demo.blend a cell that lies lower takes its corners down with it, and all around it bend to them, but for curbs. */
+  tops(i, j) { const f = this.flat[this.cell(i, j)]; return f === BENDS ? this.corners(this.height, i, j) : [f, f, f, f]; }
   /** Are all corners of a cell as high? */
-  level(i, j) { const a = this.at(i, j), b = a + this.w + 1, z = this.height[a]; return this.height[a + 1] === z && this.height[b] === z && this.height[b + 1] === z; }
+  level(i, j) { const [a, b, c, d] = this.tops(i, j); return a === b && a === c && a === d; }
   /** The lowest corner of a cell, in metres: walls and crates stand on that. */
-  base(i, j) { return this.inside(i, j) ? Math.min(...this.corners(this.height, i, j)) * STEP : 0; }
-  /** Put every corner that touches a road a step lower than the rest. */
+  base(i, j) { return this.inside(i, j) ? Math.min(...this.tops(i, j)) * STEP : 0; }
+  /** How high the foot of a wall is: on the ground that of the higher of the two cells beside it, so that a building beside a curb stands level. */
+  foot(k, dir, i, j) { return k ? k * STOREY : this.inside(i, j) || this.inside(i - (dir === "v"), j - (dir === "h")) ? Math.max(...[[i, j], [i - (dir === "v"), j - (dir === "h")]].filter(c => this.inside(...c)).map(c => this.base(...c))) : 0; }
+  /** Put every corner that touches a cell of `road` a step lower than the rest. */
   sink() {
     for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) if (this.road[this.cell(i, j)]) { const a = this.at(i, j), b = a + this.w + 1; this.height[a] = this.height[a + 1] = this.height[b] = this.height[b + 1] = -1; }
-  }
-  /** Which side of a cell its curb is on (see CURBS), or null if it has none: it is level, a road, or open ground, which slopes. */
-  curb(i, j) {
-    if (this.level(i, j) || this.road[this.cell(i, j)] || this.corners(this.dirt, i, j).every(Boolean)) return null;
-    const z = this.corners(this.height, i, j), top = Math.max(...z);
-    return CURBS[z.map(v => top - v).join("")] ?? null;
   }
   /** Height of what one stands on at a point, given how high one is: the ground, a floor or stairs. */
   floor(x, y, z = 0) {
@@ -160,25 +189,18 @@ export class World extends Storey {
   ground(x, y) {
     const i = Math.floor(x), j = Math.floor(y);
     if (!this.inside(i, j)) return 0;
-    if (this.level(i, j)) return this.height[this.at(i, j)] * STEP;
-    const z = this.corners(this.height, i, j), [nw, ne, sw, se] = z, u = x - i, v = y - j, side = this.curb(i, j);
-    if (!side) return STEP * (u >= v ? sw + (se - sw) * u + (ne - se) * v : sw + (nw - sw) * v + (ne - nw) * u);   // two triangles, that meet along the line from south-west to north-east
-    const top = Math.max(...z) * STEP, from = { W: u, E: 1 - u, S: v, N: 1 - v };   // how far in from each side
-    if (side.length === 1) {
-      const d = from[side];
-      if (d < GUTTER) return top - STEP;
-      const [a, b, c, e] = this.corners(this.dirt, i, j), broken = side === "S" || side === "N" ? (u < 0.5 ? a && c : b && e) : v < 0.5 ? c && e : a && b;
-      return broken ? top - STEP * (1 - d) : top;   // where the curb is broken off the ground slopes
-    }
-    const a = from[side[0]], b = from[side[1]], inner = side.length > 2;
-    const d = inner ? Math.max(a, b) : a < ROUND && b < ROUND ? ROUND - Math.hypot(ROUND - a, ROUND - b) : Math.min(a, b);
-    return d < GUTTER ? top - STEP : top;
+    const [nw, ne, sw, se] = this.tops(i, j), u = x - i, v = y - j;
+    return STEP * (u >= v ? sw + (se - sw) * u + (ne - se) * v : sw + (nw - sw) * v + (ne - nw) * u);   // two triangles, that meet along the line from south-west to north-east
   }
   /** The heights the ground has within r of a point. */
   floors(x, y, r) { return [...new Set([[-r, -r], [r, -r], [-r, r], [r, r]].map(([a, b]) => this.ground(x + a, y + b)))]; }
-  /** Where a ray comes down on the ground, in units of d, or Infinity. */
-  land(o, d) {
+  /** Where a ray comes down on the top of the floor of a storey, in units of d, or Infinity. The ground goes on beyond the map, and nothing gets through it. */
+  land(o, d, storey = 0) {
     if (d[2] >= 0) return Infinity;
+    if (storey) {
+      const s = this.storeys[storey], t = (s.z - o[2]) / d[2], i = Math.floor(o[0] + d[0] * t), j = Math.floor(o[1] + d[1] * t);
+      return t >= 0 && this.inside(i, j) && s.floored[this.cell(i, j)] ? t : Infinity;
+    }
     // Only between the highest and the lowest ground can it come down, so go through the cells it passes over there
     const end = (this.lowest - o[2]) / d[2], x = t => o[0] + d[0] * t, y = t => o[1] + d[1] * t;
     if (end < 0) return Infinity;
@@ -187,7 +209,7 @@ export class World extends Storey {
       const to = Math.min(end, t + Math.max(1e-6, Math.min(next(x(t), d[0]), next(y(t), d[1])))), mid = (t + to) / 2, i = Math.floor(x(mid)), j = Math.floor(y(mid));
       if (under(t)) return t;
       if (!this.inside(i, j) || this.level(i, j)) {
-        const at = ((this.inside(i, j) ? this.height[this.at(i, j)] * STEP : 0) - o[2]) / d[2];
+        const at = ((this.inside(i, j) ? this.tops(i, j)[0] * STEP : 0) - o[2]) / d[2];
         if (at <= to) return Math.max(t, at);
       } else for (let k = 1, a = t; k <= 24; k++) {
         let b = t + (to - t) * k / 24;
@@ -201,12 +223,14 @@ export class World extends Storey {
   /** What is seen along a ray that goes down, walls apart: {t, point, flight} on the first floor, stairs or ground. shown(block): is that block to be seen? */
   look(o, d, shown = () => true) {
     const at = t => [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t], visible = (s, i, j) => { const b = s.block[this.cell(i, j)]; return !s.storey || !b || shown(b); };
-    let best = this.land(o, d), flight = null;
-    for (const s of this.storeys.slice(1).reverse()) {
-      const t = (s.z - o[2]) / d[2], p = at(t), i = Math.floor(p[0]), j = Math.floor(p[1]);
-      if (!(t >= 0 && t < best) || !this.inside(i, j) || !visible(s, i, j)) continue;
-      const down = this.flights[this.storeys[s.storey - 1].stair[this.cell(i, j)] - 1];
-      if (s.floored[this.cell(i, j)] || down) { best = t; flight = down ?? null; break; }   // the gap above stairs counts as the stairs
+    let best = Infinity, flight = null;
+    for (const s of this.storeys.slice().reverse()) {   // from the top down
+      const t = this.land(o, d, s.storey), p = at(t < Infinity ? t : (s.z - o[2]) / d[2]), i = Math.floor(p[0]), j = Math.floor(p[1]);
+      const down = s.storey && this.inside(i, j) && (s.z - o[2]) / d[2] >= 0 ? this.flights[this.storeys[s.storey - 1].stair[this.cell(i, j)] - 1] : null;   // the gap above stairs counts as the stairs
+      if (t === Infinity && !down) continue;
+      if (s.storey && !visible(s, i, j)) continue;
+      best = t < Infinity ? t : (s.z - o[2]) / d[2]; flight = down ?? null;
+      break;
     }
     const slope = STOREY / FLIGHT;
     for (const f of this.flights) {
@@ -241,52 +265,38 @@ export class World extends Storey {
     if (!s.floored[there] && down && way(down) < 0 && there === this.cell(...this.steps(down).at(-1))) return (k - 1) * n + there;
     return -1;
   }
-  /** Turn edges and crates into boxes, used for both drawing and collision. */
+  /** Turn edges and crates into boxes, and floors into slabs, used for both drawing and collision. */
   build() {
-    const out = this.boxes = [];
+    const out = [];
     if (this.height.every(z => !z)) this.sink();   // nobody has shaped the ground
     this.lowest = Math.min(0, this.height.reduce((a, b) => Math.min(a, b))) * STEP;
-    this.highest = Math.max(0, this.height.reduce((a, b) => Math.max(a, b))) * STEP;   // the ground around the map is at 0
-    const base = (s, i, j) => s.storey ? s.z : this.base(i, j);
+    this.highest = this.flat.reduce((a, b) => b === BENDS ? a : Math.max(a, b), 0) * STEP;   // the ground around the map is at 0
     for (const s of this.storeys) {
+      const at = this.around(s.storey), edge = at.edge, rest = (b, foot) => s.storey ? foot : Math.min(foot, this.base(Math.floor((b.x0 + b.x1) / 2), Math.floor((b.y0 + b.y1) / 2)));   // walls reach down to the ground they stand on
       for (let j = 0; j <= this.h; j++) for (let i = 0; i <= this.w; i++) {
+        if (this.#rock(i, j)) continue;
         for (const dir of ["v", "h"]) {
           const e = s.edge(dir, i, j);
-          if (!e || this.#rock(i, j)) continue;
-          const foot = base(s, i, j);
-          // Start past a post. One at the other end stands on the next cell
-          const t0 = s.post(i, j) ? THICK : 0, t1 = 1;
-          const along = dir === "v" ? j : i, line = dir === "v" ? i : j;
-          const n0 = line, n1 = line + THICK, tall = e.height === WALL.full;   // tall: part of a full-height wall
-          const put = (a, b, z0, z1) => out.push(dir === "v"
-            ? { x0: n0, x1: n1, y0: along + a, y1: along + b, z0: z0 + foot, z1: z1 + foot, wall: true, storey: s.storey, tall, run: "y" }
-            : { x0: along + a, x1: along + b, y0: n0, y1: n1, z0: z0 + foot, z1: z1 + foot, wall: true, storey: s.storey, tall, run: "x" });
-          if (e.boxes) for (const [a, b, z0, z1] of e.boxes) put(Math.max(a, t0), b, z0, z1);
-          else if (e.kind === "window") {
-            put(t0, t1, 0, SILL);
-            put(t0, 0.2, SILL, WINDOW_TOP);
-            put(0.8, t1, SILL, WINDOW_TOP);
-            put(t0, t1, WINDOW_TOP, e.height);
-          } else if (e.kind === "door") {
-            put(t0, JAMB, 0, LINTEL);   // a post makes the jamb by itself
-            put(1 - JAMB, t1, 0, LINTEL);
-            put(t0, t1, LINTEL, e.height);
-          } else put(t0, t1, 0, e.height);
+          if (!e || e.ghost) continue;
+          const foot = this.foot(s.storey, dir, i, j), more = { wall: true, storey: s.storey, tall: e.height >= WALL.full, run: dir === "v" ? "y" : "x", tiled: !!e.tiled, look: e.look };   // tall: part of a full-height wall
+          for (const b of wallParts(at, dir, i, j)) out.push({ ...b, ...more, z0: b.z0 ? b.z0 + foot : rest(b, foot), z1: b.z1 + foot });
         }
-        const post = !this.#rock(i, j) && s.post(i, j);
-        const under = base(s, i, j);
-        if (post) out.push({ x0: i, x1: i + THICK, y0: j, y1: j + THICK, z0: under, z1: under + post.height, wall: true, storey: s.storey, tall: post.height === WALL.full, post: true, run: post.run });
+        const post = s.post(i, j);
+        if (!post) continue;
+        const foot = Math.max(...[["v", i, j], ["v", i, j - 1], ["h", i, j], ["h", i - 1, j]].filter(at => edge(...at)).map(at => this.foot(s.storey, ...at)));
+        const more = { wall: true, storey: s.storey, tall: post.height >= WALL.full, post: true, run: post.run, tiled: post.tiled, look: postLook(post.walls) };
+        for (const b of postParts(at, i, j)) out.push({ ...b, ...more, z0: b.z0 ? b.z0 + foot : rest(b, foot), z1: b.z1 + foot });
       }
       for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) {
-        const height = s.crate[this.cell(i, j)], z0 = base(s, i, j);
+        const height = s.crate[this.cell(i, j)], z0 = s.storey ? s.z : this.base(i, j);
         if (!height) continue;
-        const corner = s.post(i, j), x0 = i + (corner || s.edge("v", i, j) ? THICK : GAP), y0 = j + (corner || s.edge("h", i, j) ? THICK : GAP);   // up against a wall
-        out.push({ x0, y0, z0, x1: x0 + 1 - 2 * GAP, y1: y0 + 1 - 2 * GAP, z1: z0 + height, wall: true, storey: s.storey, crate: true });
+        const [x0, y0, x1, y1] = roomIn(edge, i, j, GAP);
+        out.push({ x0: i + x0, y0: j + y0, z0, x1: i + x1, y1: j + y1, z1: z0 + height, wall: true, storey: s.storey, crate: true });
       }
     }
     for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) {   // rock, where there is a way to reach it
       if (this.#rock(i, j) && [-1, 0, 1].some(a => [-1, 0, 1].some(b => this.inside(i + a, j + b) && !this.#rock(i + a, j + b))))
-        out.push({ x0: i, y0: j, z0: 0, x1: i + 1, y1: j + 1, z1: WALL.full, wall: true, rock: true });
+        out.push({ x0: i, y0: j, z0: 0, x1: i + 1, y1: j + 1, z1: STOREY, wall: true, rock: true });
     }
     for (const p of this.props) out.push({ wall: true, prop: true, storey: 0, ...p });
     this.#lay(out);
@@ -294,11 +304,10 @@ export class World extends Storey {
       const [x, y, along] = [d.i, d.j, [0.3, 1.7]], [a, b] = [0.06, 0.14];
       out.push({ ...(d.dir === "v" ? { x0: x + a, x1: x + b, y0: y + along[0], y1: y + along[1], run: "y" } : { x0: x + along[0], x1: x + along[1], y0: y + a, y1: y + b, run: "x" }), z0: 0, z1: LINTEL, wall: true, storey: 0, door: d });
     }
-    for (let k = out.length - 1; k >= 0; k--) {   // a doorway by a post has no jamb of its own
-      const b = out[k];
-      if (b.x1 - b.x0 < 1e-6 || b.y1 - b.y0 < 1e-6 || b.z1 - b.z0 < 1e-6) out.splice(k, 1);
-    }
-    this.lookup = Array.from({ length: this.w * this.h }, () => []);
+    this.boxes = out.filter(b => !b.slab);
+    this.slabs = [...this.#earth(), ...out.filter(b => b.slab)];
+    this.#edges();
+    this.lookup = Array.from({ length: this.w * this.h }, () => []);   // what stops shots and sight. For the ground there is land()
     for (const b of out) {
       b.stamp = 0;
       for (let j = Math.floor(b.y0 - 1e-6); j <= Math.floor(b.y1 + 1e-6); j++)
@@ -309,26 +318,43 @@ export class World extends Storey {
     return this;
   }
 
-  // Floors, a box for each cell, and stairs with their railings. A floor lies right over the walls inside a building (the renderer sees to it that their
-  // tops don't show), but leaves out the part where an outer wall, or an ornament on it, reaches up to it: that would show from outside.
-  #lay(out) {
-    const up = this.storeys.map(() => new Map());   // for each storey and cell, what reaches up to the next floor
-    for (const b of out) {
-      if (b.z1 < (b.storey + 1) * STOREY - 1e-6 || !this.storeys[b.storey + 1]) continue;
-      for (let j = Math.floor(b.y0 + 1e-6); j <= Math.floor(b.y1 - 1e-6); j++) for (let i = Math.floor(b.x0 + 1e-6); i <= Math.floor(b.x1 - 1e-6); i++) {
-        const c = this.cell(i, j), list = up[b.storey].get(c);
-        if (list) list.push(b); else up[b.storey].set(c, [b]);
+  // Every floor, on the ground as well as above it, is made of slabs: a top, which on the ground may lean, and SLAB of thickness under it. A curb goes down to the foot of the road beside it, so it is twice as thick.
+  // {storey, i, j: its cell, corners: the heights of its top [north-west, north-east, south-west, south-east], x0..z1: the box it fits in, sides: see #edges}
+  #earth() {
+    const out = [];
+    for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) {
+      if (this.#rock(i, j) || !this.floored[this.cell(i, j)]) continue;
+      const corners = this.tops(i, j).map(v => v * STEP), low = Math.min(corners[0], ...this.corners(this.height, i, j).map(v => v * STEP));
+      out.push({ x0: i, y0: j, z0: (this.flat[this.cell(i, j)] === BENDS ? Math.min(...corners) : low) - SLAB, x1: i + 1, y1: j + 1, z1: Math.max(...corners), slab: true, storey: 0, i, j, corners });
+    }
+    return out;
+  }
+
+  // The sides of slabs where no other slab adjoins, as {x0, y0, x1, y1, out: the way it faces}: only there does their thickness show.
+  // The ground goes on beyond the map and into rock. Its cells share their corners, and those that don't bend are as deep as what lies beside them, so it has sides at holes only.
+  #edges() {
+    const n = this.w * this.h, at = new Map(), E = 1e-6;
+    for (const s of this.slabs) { const c = s.storey * n + this.cell(s.i, s.j), list = at.get(c); if (list) list.push(s); else at.set(c, [s]); }
+    for (const s of this.slabs) {
+      s.sides = [];
+      for (const [di, dj] of [[0, -1], [-1, 0], [0, 1], [1, 0]]) {
+        const i = s.i + di, j = s.j + dj, inside = this.inside(i, j);
+        if (!s.storey && (!inside || this.#rock(i, j))) continue;
+        const [lo, hi, from, to] = di ? ["y0", "y1", di > 0 ? "x1" : "x0", di > 0 ? "x0" : "x1"] : ["x0", "x1", dj > 0 ? "y1" : "y0", dj > 0 ? "y0" : "y1"];
+        let open = [[s[lo], s[hi]]];
+        for (const c of [s.storey * n + this.cell(s.i, s.j), ...(inside ? [s.storey * n + this.cell(i, j)] : [])]) for (const o of at.get(c) ?? []) {
+          if (o === s || Math.abs(o[to] - s[from]) > E) continue;
+          open = open.flatMap(([a, b]) => o[hi] <= a + E || o[lo] >= b - E ? [[a, b]] : [[a, o[lo]], [o[hi], b]].filter(([a, b]) => b - a > E));
+        }
+        for (const [a, b] of open) s.sides.push(di ? { x0: s[from], x1: s[from], y0: a, y1: b, out: [di, 0, 0] } : { x0: a, x1: b, y0: s[from], y1: s[from], out: [0, dj, 0] });
       }
     }
-    for (const s of this.storeys.slice(1)) for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) {
-      const c = this.cell(i, j);
-      if (!s.floored[c]) continue;
-      const under = this.storeys[s.storey - 1], indoors = (i, j) => this.inside(i, j) && !!(s.floored[this.cell(i, j)] || under.stair[this.cell(i, j)]);
-      const west = !indoors(i - 1, j), south = !indoors(i, j - 1), outer = b => b.prop || (west && b.x1 < i + THICK + 1e-6) || (south && b.y1 < j + THICK + 1e-6);
-      let parts = [[i, j, i + 1, j + 1]];
-      for (const b of up[s.storey - 1].get(c) ?? []) if (outer(b)) parts = parts.flatMap(p => without(p, b));
-      for (const [x0, y0, x1, y1] of parts) out.push({ x0, y0, z0: s.z - SLAB, x1, y1, z1: s.z, slab: true, storey: s.storey });
-    }
+  }
+
+  // Upper floors, a whole slab for each cell, and stairs with their railings
+  #lay(out) {
+    for (const s of this.storeys.slice(1)) for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++)
+      if (s.floored[this.cell(i, j)]) out.push({ x0: i, y0: j, z0: s.z - SLAB, x1: i + 1, y1: j + 1, z1: s.z, slab: true, storey: s.storey, i, j, corners: [s.z, s.z, s.z, s.z] });
     for (const f of this.flights) {
       const z = f.storey * STOREY, east = f.dir === "e", tread = FLIGHT / RISERS;
       const put = (a0, a1, b0, b1, z0, z1, what) => out.push({ ...(east ? { x0: f.i + a0, x1: f.i + a1, y0: f.j + b0, y1: f.j + b1 } : { x0: f.i + b0, x1: f.i + b1, y0: f.j + a0, y1: f.j + a1 }), z0: z + z0, z1: z + z1, storey: f.storey, ...what });
@@ -340,27 +366,6 @@ export class World extends Storey {
   }
 
   #rock(i, j) { return this.inside(i, j) && !!this.solid[this.cell(i, j)]; }
-
-  /** The edges of the sidewalks along the roads, as boxes {x0, y0, x1, y1}. Only to be drawn: people step over them. */
-  curbs() {
-    const out = [], low = (i, j) => this.inside(i, j) && !!this.road[this.cell(i, j)], high = (i, j) => this.inside(i, j) && !this.road[this.cell(i, j)];
-    for (const side of [0, 1]) {   // 0: the sidewalk is north or east of the line, 1: south or west
-      for (let j = 1; j < this.h; j++) for (let i = 0; i < this.w; i++) {
-        const is = i => high(i, j - side) && low(i, j - 1 + side), from = i;
-        if (!is(i)) continue;
-        while (is(i + 1)) i++;
-        out.push({ x0: from, x1: i + 1, y0: j - side * CURB, y1: j + (1 - side) * CURB });
-      }
-      for (let i = 1; i < this.w; i++) for (let j = 0; j < this.h; j++) {
-        const is = j => high(i - side, j) && low(i - 1 + side, j), from = j;
-        if (!is(j)) continue;
-        while (is(j + 1)) j++;
-        // At a corner the one running east has the whole of it
-        out.push({ x0: i - side * CURB, x1: i + (1 - side) * CURB, y0: from + (low(i - side, from - 1) ? CURB : 0), y1: j + 1 - (low(i - side, j + 1) ? CURB : 0) });
-      }
-    }
-    return out;
-  }
 
   /** First box hit by a ray. d need not be a unit vector: t is in units of d. Returns {t, box, axis} or null. */
   raycast(o, d, tMax = 1) {
@@ -380,7 +385,13 @@ export class World extends Storey {
     return best;
   }
 
-  /** Is the straight line between two points clear of walls? */
+  /** The first thing a shot hits: like raycast(), but the ground stops it too, with axis 2 and no box. */
+  meet(o, d, tMax = 1) {
+    const hit = this.raycast(o, d, tMax), t = this.land(o, d);
+    return t < (hit ? hit.t : tMax) ? { t, axis: 2 } : hit;
+  }
+
+  /** Is the straight line between two points clear of walls and upper floors? The small steps in the ground don't count. */
   sees(a, b) { return !this.raycast(a, [b[0] - a[0], b[1] - a[1], b[2] - a[2]]); }
 
   // What stops someone at a height from walking. Doors make way, and floors and stairs are walked on
@@ -449,13 +460,6 @@ export class World extends Storey {
     }
     return seen;
   }
-}
-
-/** What is left of a rectangle [x0, y0, x1, y1] outside of a box, as rectangles. */
-function without([x0, y0, x1, y1], b) {
-  if (b.x0 >= x1 - 1e-6 || b.x1 <= x0 + 1e-6 || b.y0 >= y1 - 1e-6 || b.y1 <= y0 + 1e-6) return [[x0, y0, x1, y1]];
-  const low = Math.max(y0, b.y0), high = Math.min(y1, b.y1);
-  return [[x0, y0, x1, low], [x0, high, x1, y1], [x0, low, b.x0, high], [b.x1, low, x1, high]].filter(([a, c, d, e]) => d - a > 1e-6 && e - c > 1e-6);
 }
 
 /** Slab test against an axis-aligned box {x0..z1}. Returns {t, axis} or null; a ray starting inside hits at t = 0. */

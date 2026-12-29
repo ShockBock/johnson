@@ -1,3 +1,6 @@
+import { KIND } from "../engine/renderer.js";
+import { smooth } from "../engine/math.js";
+
 // Doors that open by themselves. For each kind: the letter of its sound in Fallout 2, seconds to open, and from how far along their way it opens for people.
 const DOORS = {
   lifting: { sound: "a", time: 0.6, reach: 2.2 },    // the vaults' own doors
@@ -31,5 +34,15 @@ export function slideDoors(doors, bodies, dt, heard) {
     const open = bodies.some(c => Math.hypot(c.pos[0] - x, c.pos[1] - y) < near || (c.up && headed(d, c)));
     if (open !== !!d.opening) { d.opening = open; heard(`s${open ? "o" : "c"}doors${DOORS[d.name].sound}`, [x, y]); }
     d.open = Math.min(1, Math.max(0, d.open + (open ? dt : -dt) / DOORS[d.name].time));
+  }
+}
+
+/** Draw what slides in a doorway, that far open. z: how high the floor is. */
+export function drawLeaves(batch, tiles, d, z = 0) {
+  const x = d.i + 0.5, y = d.j + (d.dir === "v" ? 1.5 : 0.5), open = smooth(d.open);
+  batch.next();
+  for (const name of d.leaves) {
+    const { cell, opens: [, along, up] } = tiles.assets[name].door, k = cell + along * open;
+    tiles.add(batch, name, d.dir === "v" ? x : x + k, d.dir === "v" ? y - k : y, z + up * open, d.dir === "v" ? 2 : 3, d.dir === "v" ? KIND.wallY : KIND.wallX, undefined, up ? 1 - 0.98 * open : 1);
   }
 }

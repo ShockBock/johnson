@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { THICK, WALL, LINTEL, BODY } from "../engine/world.js";
 
+const HIGH = 2;   // of the walls of vaults
+
 const load = set => { const dir = new URL(`../assets/${set}/`, import.meta.url); return { dir, info: JSON.parse(readFileSync(new URL(set + ".json", dir))) }; };
 const { dir, info } = load("elevator"), vault = load("vault").info, near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-4, `${what}: ${a} is not ${b}`);
 
@@ -32,9 +34,9 @@ test("elevator: walls stand where the vault's do, with rock behind them if need 
   const walls = Object.keys(info.assets).filter(n => n.startsWith("elevator_wall")); assert.equal(walls.length, 16);
   for (const name of walls) for (const m of drawn(name)) {
     const short = name.includes("meter") && !name.includes("angle") ? [-0.5, 0.3] : name.includes("duct") ? [-0.3, 0.5] : [-0.5, 0.5], rock = name.endsWith("_rock");
-    near(m.lo[2], 0, name); near(m.hi[2], WALL.full, name); near(m.lo[0], rock || name.includes("angle") ? -0.5 : 0.5 - THICK, name);
+    near(m.lo[2], 0, name); near(m.hi[2], HIGH, name); near(m.lo[0], rock || name.includes("angle") ? -0.5 : 0.5 - THICK, name);
     if (!rock) { near(m.lo[1], short[0], name); near(m.hi[1], short[1], name); }
-    for (const y of short) assert.ok(m.points.some(p => Math.hypot(p[0] - 0.5, p[1] - y, p[2] - WALL.full) < 1e-4), name + " corner");
+    for (const y of short) assert.ok(m.points.some(p => Math.hypot(p[0] - 0.5, p[1] - y, p[2] - HIGH) < 1e-4), name + " corner");
   }
 });
 

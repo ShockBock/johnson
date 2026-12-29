@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { THICK, WALL, LINTEL, SILL, WINDOW_TOP } from "../engine/world.js";
 
+const HIGH = 2;   // of the walls of vaults
+
 const DIR = new URL("../assets/vault/", import.meta.url);
 const info = JSON.parse(readFileSync(new URL("vault.json", DIR)));
 const RELIEF = 0.06;   // how far frames and vents may stand out from a wall
@@ -57,10 +59,10 @@ test("vault: walls stand where the engine's do and close up edge to edge", () =>
   for (const [name, list] of walls) for (const m of list) {
     if (m.at[0]) continue;   // the front of the column, on the next cell
     for (const c of [1]) { near(m.lo[c], -0.5, name); near(m.hi[c], 0.5, name); }
-    near(m.lo[2], 0, name); near(m.hi[2], WALL.full, name);
+    near(m.lo[2], 0, name); near(m.hi[2], HIGH, name);
     assert.ok(m.hi[0] <= 0.5 + RELIEF && m.hi[0] >= 0.5 - 1e-4 && m.lo[0] >= 0.5 - THICK - RELIEF && m.lo[0] <= 0.5 - THICK + 1e-4, `${name} ${m.lo[0]} ${m.hi[0]}`);
     // The corners of the slab itself, at both ends, or no gap would show
-    for (const y of [-0.5, 0.5]) for (const x of [0.5 - THICK, 0.5]) assert.ok(m.points.some(p => Math.hypot(p[0] - x, p[1] - y, p[2] - WALL.full) < 1e-4), name + " corner");
+    for (const y of [-0.5, 0.5]) for (const x of [0.5 - THICK, 0.5]) assert.ok(m.points.some(p => Math.hypot(p[0] - x, p[1] - y, p[2] - HIGH) < 1e-4), name + " corner");
   }
   const [post] = all.vault_wall_angle_external, [short] = all.vault_wall_short, [floor] = all.vault_floor;
   for (const c of [0, 1]) { near(post.lo[c], 0.5 - THICK, "post"); near(post.hi[c], 0.5, "post"); near(floor.lo[c], -0.5, "floor"); near(floor.hi[c], 0.5, "floor"); }
@@ -120,7 +122,7 @@ test("vault: every tile has a collision mesh of boxes that fits it", () => {
 });
 
 test("vault: collision boxes match the engine's walls, and doorways and windows are clear", () => {
-  const whole = [0.5 - THICK, -0.5, 0, 0.5, 0.5, WALL.full];
+  const whole = [0.5 - THICK, -0.5, 0, 0.5, 0.5, HIGH];
   for (const name of ["standard", "double", "grid_left", "grid_right", "junction_box", "technical_panel", "ventilation"]) assert.deepEqual(info.assets["vault_wall_" + name].collision, [[whole]]);
   const inside = (name, y, z) => info.assets[name].collision.some((boxes, k) => boxes.some(b => { const v = y - info.assets[name].cells[k][1]; return v > b[1] && v < b[4] && z > b[2] && z < b[5]; }));
   for (const name of ["vault_wall_door_sluice", "vault_wall_door_lifting"]) {
@@ -168,7 +170,7 @@ test("vault: walls with rock are underground.solid_with_wall: 0.2 m of wall, and
     // The wall is the same wall, and the two of them fill the cell
     const kept = new Set(corners(plain.points)); assert.ok(corners(wall).every(p => kept.has(p)), name);
     for (const c of [0, 1]) near(m.lo[c], -0.5, name);
-    near(m.hi[2], WALL.full, name);
+    near(m.hi[2], HIGH, name);
     const boxes = info.assets[name].collision[0], area = boxes.reduce((sum, b) => sum + (b[3] - b[0]) * (b[4] - b[1]), 0);
     near(area, name.includes("short") ? 1 - THICK * THICK : 1, name + " fills its cell");
   }

@@ -1,4 +1,5 @@
 import { item, fits } from "./items.js";
+import { weigh } from "./weights.js";
 
 /**
  * What someone carries: a list of entries {item, count}. Weapons that take ammo never stack, and also have {loaded, ammo}:
@@ -13,6 +14,9 @@ export class Bag {
   get held() { return this.hands[this.active]; }
 
   count(what) { return this.entries.reduce((n, e) => n + (e.item === what ? e.count : 0), 0); }
+
+  /** Pounds, with what is in the guns. */
+  get weight() { return this.entries.reduce((sum, e) => sum + weigh(e.item.name, e.count) + (e.loaded && e.ammo ? weigh(e.ammo.name, e.loaded) : 0), 0); }
 
   /** Put something in. Weapons come loaded unless told otherwise. Returns the (last) entry. */
   add(what, count = 1, { loaded = what.capacity, ammo = what.ammo && item(what.ammo) } = {}) {

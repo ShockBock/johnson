@@ -19,7 +19,7 @@ That serves the folder on localhost and opens the default browser. Keep its wind
   `play.command` because it was downloaded, allow it under System Settings > Privacy & Security.
 - Tested on Linux with Firefox. Windows, Mac and other browsers should work but haven't been tried yet.
 
-`?seed=7` in the address picks a town, `?vault=7` a vault. Exit game also stops the server.
+`?seed=7` in the address picks a town, `?vault=7` a vault, `?police=7` a police station. Exit game also stops the server.
 
 The first time, choose Link to Fallout 2 folder and find the folder with `master.dat` in it. It can be changed under Settings.
 If your Fallout 2 is a Mac app, that folder is somewhere inside the app, under `Contents`; the folder list opens apps like any folder.
@@ -34,17 +34,20 @@ As in the classic Fallout games, except where marked *.
 |---|---|
 | Right click, or Ctrl+click on a Mac; M | Change cursor: walk, look, and in combat aim |
 | Left click | Do what the cursor says. Double-click runs * |
-| Click the weapon in the bar | Aim, in or out of combat; or reload, when set to that |
+| Click the weapon in use in the bar | Aim, in or out of combat; or reload, when set to that |
 | N, or right click on the weapon | Attack mode: each attack, aimed shots at a body part, reload |
-| B, or the number beside the weapon | Swap to the weapon in the other hand |
+| B, or click the other weapon | Swap to the weapon in the other hand |
 | R * | Reload |
 | Left click on a dead or unconscious body, or a dropped weapon | Walk up and go through it |
-| I, C, S, Esc or O | Inventory, character, skilldex, options |
-| A, Space, Enter | Start combat, end turn, end combat |
+| 1 to 6, a tab in the bar, or click a character | Control that one of the squad. Twice in a row shows where they are |
+| A, 0 or ALL | Select the whole squad |
+| Shift with any of those | Add to the selection, or take out of it |
+| I, C, S, P, Esc or O | Inventory, character, skilldex, Pip Boy, options |
+| F, Space, Enter | Start combat, end turn, end combat |
 | T | Turn-based or real time *. In real time Space pauses, and orders can be given while paused |
-| Q, E | Crouch, prone * |
+| Q, E, or the figures in the bar | Crouch, prone * |
 | Z | Rest |
-| Arrows, screen edges, middle-drag *; Home | Scroll; back to the player |
+| Arrows, screen edges, middle-drag *; Home | Scroll; back to whoever you control |
 | Wheel *, G * | Zoom; grid (off at first) |
 
 Walls in front of you open in a soft round window. Storeys above you fade away, as do those of buildings that stand between you and the camera.
@@ -58,6 +61,19 @@ The chance to hit shows with the aiming cursor only.
 **Dev override** (Options) follows `DEV_OVERRIDE.md`: set the date and time, or become one of five ready-made characters with the Chadificator (`game/buffs.js`), from
 Chad to Giga chad. A new one replaces the skill points of the last; what you carry stays, and what is missing is added. You can also
 add any amount of any item, go to a new location, and turn the grid and the frame rate in the bottom left corner on or off.
+
+## Squad
+
+After your own character is made, six others are on offer (`game/recruits.js`). Three skills of each are tagged by chance; stats, traits and skill points are then chosen to suit those, by the same rules as yours. Whoever has no combat skill
+gets some points in Small Guns. Names come from `data/names/`, with a forename to match the sex. As in Fallout 2, half your Charisma, rounded down, is how many may come along: five at most, none with a Charisma of 1. Everybody starts with what `STARTING_GEAR.md` lists.
+
+- One character is controlled: the bar shows theirs. All that are selected follow orders to walk, run and change stance, and in real time to attack. They spread out where they arrive. Aimed shots, rockets and grenades are only for the one controlled.
+- In real time they don't move as one: each sets off half a second after the one before, and attacks and changes stance 0.15 seconds after. Their steps differ a little in length.
+- In turn-based combat everyone has a turn of their own, in order of Sequence. You can look at the others meanwhile.
+- Outside combat, and in real time, companions do nothing unasked.
+- Bullets are real, but the squad shoot past each other within 3 m, and farther off are a quarter as likely to be hit as others in the way. Blasts spare nobody.
+- First Aid and Doctor ask whom to treat if others are within 2.5 m. GIVE in the inventory hands things over at the same distance.
+- Hostiles notice whoever of you they see. The dead stay where they fell. The game ends when your own character dies.
 
 ## Music
 
@@ -81,6 +97,8 @@ hands, and `game/items.js` the ammo, armor and everything else.
 
 What had to change without hexes, or is new:
 
+- Everything has its weight from Fallout 2 (`game/weights.js`): ammo by the pack, guns with what is in them. Whoever carries more than their Carry Weight, 25 + 25 x Strength, is bent over, staggers along at two thirds
+  of the pace and can't run. Nothing stops you from picking up more. The inventory shows the weight, and in red when it is too much.
 - Ammo is counted for everyone. Its kind changes damage and the target's armor class and resistance. Reloading costs 2 action
   points, looting 3, opening the inventory 4. Swapping hands is free. Melee weapons that run on cells use a charge a blow.
 - People reload, then switch to another gun or something to throw, and with no ammo left to their best melee weapon or fists.
@@ -102,7 +120,7 @@ Attacking a bystander or a guard turns them hostile.
 
 ## Locations
 
-Options, Dev override, New location: **Urban** is a town, **Vault** a vault. Both are made anew each time from a seed.
+Options, Dev override, New location: **Urban** is a town, **Vault** a vault, and **Police station** a derelict one on a road through the desert. All are made anew each time from a seed.
 
 Buildings in towns have one to three storeys (`game/storeys.js`). An upper storey stands on whole walls only, so a building in ruins has one just where enough of it is left, and
 its rooms follow the walls below, some of them made into one. Stairs run along a wall in each. The top storey has no roof, and may be in ruins itself. Some have people in them; hostile ones only well away from the start.
@@ -121,19 +139,90 @@ The plan is then mirrored and turned at random. Corridors count as rooms, so the
 Doors (`game/doors.js`) open for whoever goes through: those of rooms go up, the elevator's slide apart and the armored ones slide aside, with Fallout 2's sounds for its vault doors, elevators and Vault 13's outer door. While shut they stop shots and sight. The elevator goes nowhere yet. It takes up 4 by 3 cells, as in Vault 13, with its door always to the south. Shots pass through window glass.
 Lamps light a vault the same at any hour. Its tiles are lit by a cool light all around and one from the west (`LAMPS` in `game/sun.js`), not by the matcap, which would color walls by the way they face. Furniture is grey-box until there are tiles for it.
 
+`game/police.js` makes the police station, one storey of the tiles in `assets/police_station/`: lobby, squad room and interview room in front, cells, armory and the chief's office at the back, and a corridor in between. The order and size of the rooms change. A few people shelter there, and nobody is hostile.
+
+## Map editor
+
+Settings > Mod tools > Map editor. Assets are on the left, sorted by what they are for; drag them onto the map, or click one to paint with it.
+
+| | |
+|---|---|
+| Select (V) | drag assets about. Shift+click adds one, Shift+drag all in a box that stand in the 2 m zone of the edit height |
+| Paint (B) | drag to lay floors, boxes and rock. A wall becomes a straight line |
+| Rectangle (U) | drag to fill an area. A wall goes all round it, with its corners |
+| Road (T) | drag a road 4 or 7 m wide, with sidewalks. Crossings and junctions come by themselves |
+| Building (H) | drag a building of 6 to 60 m a side: concrete or brick, one to six storeys, whole or ruined |
+| Pick (I) | paint with the asset under the cursor, at its height |
+| Page Up, Page Down | edit height 0.1 m up or down, also while dragging. With Shift: to the next 2 m |
+| Height bar | click or drag to set the edit height. Only what is at or below its 2 m zone shows |
+| R | turn the selected asset, or the one to be painted. A building swaps its length and width |
+| Delete | remove what is selected |
+| Ctrl+Z, Ctrl+Y | undo, redo: up to 200 steps |
+| Ctrl+X, C, V, D, A | cut, copy, paste, duplicate, select all |
+| Ctrl+S | save. With Shift: save as |
+| P | play from the cursor. Play in the menu bar starts at the start; Menu > Back to editor, or dying, brings you back |
+| C | check the map: blocked start, stairs that lead nowhere, places nobody can get to. Click a line to go there |
+| / | search the assets |
+| Right or middle button, arrow keys | move the view |
+| Wheel, G | zoom, grid |
+| Escape | let go, back to Select, or leave |
+
+On a Mac it is Cmd in place of Ctrl.
+
+The star on an asset makes it a favorite. Favorites and the last nine used are at the top of the list. Edit > Generate makes a town or a vault with the game's own generators, to go on from. To play a saved map: Menu > Dev override > New location > Load map, or add `?map=name` to the address.
+
+**Roads, buildings and prefabs** stay in one piece. Select one to change its settings, or pull at its handles. A building is built anew then: what you put inside stays, but changes to its own walls and floors are lost. Break apart makes single assets of it, for good. An end of a road that comes within 3 m of another road joins it. Roads replace the ground, never floors indoors. A new building clears the ground it stands on, but for people.
+
+**Prefabs:** select anything, then Save as prefab. It shows up in the list, to be dragged in whole. Roads and buildings in it can't be resized any more.
+
+Every 30 seconds unsaved work is copied, and the editor offers it when it opens after a crash.
+
+Good to know:
+
+- An asset takes the place of one of its kind in the same spot: a floor replaces a floor, a wall a wall.
+- Floors can be walked on at the ground and at 2, 4, 6 m and so on. At other heights they are solid things to hide behind or walk under. Nothing below the ground can be reached.
+- Stairs climb 2 m, north or east, and need a floor at the top. They cut their own gap in it.
+- In a vault map, all that has no floor is rock.
+- A wall stands on the cell it is painted on, along the side it is turned to (R), and outside of the floor it encloses. A rectangle puts walls round the outside of the area you drag. So does a wooden fence, with posts and braces at its corners. For a gate, delete one piece, then put a short piece and a post on the cell at each side.
+  Police station walls do the same, with columns at their corners. For a doorway, paint a lintel over one piece. For a frame, put a short wall and a column on the cell at each side. In a vault map use those listed as underground and in rock.
+  Those of vaults keep to the old rule: along the south and west sides of the cells.
+- Caps, trims, posts and the frames of doorways come by themselves, wherever a wall has no floor on top and is not between two rooms.
+- The ground lies at 0 or 0.1 m lower, nowhere else. Lower a tile, and all eight cells around it bend down to it, with or without tiles. Curbs and the floors of buildings stay level. The Road tool lowers its roads for you.
+- Page Up and Page Down move what is selected by 0.1 m, with Shift by a storey.
+- Doors slide on the ground floor only.
+
+### Files
+
+| | |
+|---|---|
+| `maps/official/` | maps that come with the game |
+| `maps/user/` | yours. Git leaves these out |
+| `maps/autosave/` | the copy of unsaved work. Git leaves it out |
+| `prefabs/official/`, `prefabs/user/` | the same for prefabs |
+
+The editor only writes to `user`. To make a map official, move its file. If both have a map by one name, yours is used. Each is one `.json`: a plain list of assets with a place, height and turn (`game/maps.js`), and the plans of roads and buildings. Everything else, such as cover and paths, is worked out when the map is loaded. The tests turn generated towns and vaults into maps and back, and check that nothing is lost.
+
 ## World rules
 
 - Units are meters, z up, as in Blender. One cell is 1 m.
 - **Camera:** orthographic, 25.66 degrees down, turned 30 degrees (`engine/camera.js`), the Fallout 1/2 trimetric view.
-- **Walls** follow `johnson_prompt_demo.blend`: 1 m segments, 0.2 m thick, each standing on one cell only, along the side of it nearest
-  the camera (south or west), with a 0.2 x 0.2 post in the corner of the cell wherever walls meet at an angle. A test compares the result with the demo's coordinates.
-- **Storeys** are 2 m apart, as high as a full-height wall, any number of them. A floor is 0.1 m thick and level with the tops of the walls below, as in
-  `johnson_prompt_demo.blend`: a cell with an outer wall on it gets a tile that is 0.2 m shorter on that side, so that the floor doesn't show from outside.
-  A test compares them with the demo's coordinates. Over walls inside a building the tiles are whole. The floor is drawn as if it were 5 mm nearer to the camera, in depth only, so it hides the tops of
-  those walls as if they were cut off below it, and nothing flickers. The walls themselves stay whole, for when the storey above is hidden.
+- **Buildings** follow `johnson_prompt_demo.blend` (`engine/walls.js`), and a test compares the result with the demo's coordinates, box for box. They are grey boxes until there are tiles for them:
+  - A storey is 2 m: 1.9 m of wall and 0.1 m of floor. The same 1.9 m wall serves inside and out.
+  - Walls are 1 m segments, 0.2 m thick, each on one cell. Outer walls stand outside of the floor they enclose, on all four sides, so every floor tile is a whole one. A building therefore takes 0.2 m of the cells around it.
+  - An outer wall has a cap 0.2 m wide, from 1.9 to 2 m, that fills the gap beside the floor above. An upper storey's walls stand on it. A wall between two rooms has none: the floor above runs over it.
+  - A set of tiles may have a trim, 0.1 m out from the cap, that hides the joint outside. Here concrete has it and brick doesn't.
+  - Where walls meet at an angle there is a post, 0.2 x 0.2 m, and next to it a wall may be 0.8 m long. The same goes for the frames of a doorway, which is 1 m wide and 1.8 m high (1.7 m in the demo, but people are 1.76 m tall).
+  - A wall inside stands on the cell to its south or west, or in line with the outer wall it carries on (`World.standWalls()`).
+  - Windows are not in the demo: they go from 1 to 1.8 m.
+- **Vaults** are as they were: textured walls 2 m high, on the south and west sides of the cells, and no storeys.
+- **Floors** all follow one rule, on the ground and above it: a top with 0.1 m of thickness under it. `World.slabs` lists them, one or more for each cell. The top takes the tile,
+  and on the ground it may lean. The sides are drawn only where no other floor adjoins, such as around a hole or the gap over stairs, and the undersides never, as the camera looks down.
+  Ground that bends has no sides, since its cells share their corners. A curb is twice as thick, down to the foot of the road, and shows its face. Shots stop at every floor (`World.meet`). Sight stops at upper floors and walls, not at the small steps in the ground.
+  Nothing gets through the ground, so basements would need more work. Tiles are flat and need no thickness of their own.
+- **Storeys** are 2 m apart, any number of them. An upper floor lies level with the caps around it, on top of the walls inside. The walls below stay whole, for when the storey above is hidden.
 - **Stairs** take 1 by 3 cells, with a free cell at both ends: ten steps of 0.2 m, up to the north or the east, where the camera sees them best. The floor above has a gap
   over them with a railing round it, which stops people but not shots. Going up or down costs no more action points than the cells do.
-- **Roads** follow `johnson_prompt_demo.blend`: 0.1 m below the sidewalk, with a 0.2 m curb, or a slope where the sidewalk is gone. Arterial roads are 7 cells wide, local ones 4, and
+- **Roads** follow `johnson_prompt_demo.blend`: 0.1 m below the sidewalk. A curb is a level block, 0.2 m thick, whose face stands on the line between the cells. All other ground bends down to the road (`World.tops()`). Arterial roads are 7 cells wide, local ones 4, and
   sidewalks 3. Each town has one arterial and two local roads each way. Going up or down a curb costs nothing.
 - **Rooms** are at least 6 cells wide. An elevator is not a room.
 - **Look:** Blender's Matcap viewport shading with its default matcap, Cavity and object outline. Explosions light things up.
@@ -145,8 +234,7 @@ Lamps light a vault the same at any hour. Its tiles are lit by a cool light all 
 |---|---|---|
 | 0.5 | prone | crouch, stand |
 | 1.0 | crouch, prone | stand |
-| 1.5 | everyone (heads show) | grenades only |
-| 2.0 | everyone | grenades only |
+| 1.9 | everyone | grenades only |
 
 Window sills are at 1.0, so a window works like a waist-high wall.
 
@@ -158,7 +246,7 @@ the dummy keeps its own proportions. Crouching, crawling and lying prone, which 
 
 Those moves were made for one woman. `game/stance.js` fits them to men and women: at rest and when aiming both feet are flat on the ground and the
 legs follow from there. Men stand with their feet farther apart and their hips level. Women stand narrower, with more weight on one leg. Which leg
-that is, and how wide the stance, differs a little from one person to the next. A man's hips swing less when he walks. Half of the people met are
+that is, and how wide the stance, differs a little from one person to the next. A man's hips swing less when he walks. From a Strength of 6 up people swagger, more with each point (`swagger()`), and those who carry too much stagger (`stagger()`). Half of the people met are
 women. Those hurt or killed are heard in a woman's voice where Fallout 2 has that sound, and in the man's otherwise.
 
 A killing blow that is critical or hard enough, and any by someone with Bloody Mess, ends in one of these. Others just fall over.
@@ -223,35 +311,29 @@ All of it is worked out in shaders (`engine/effects.js`), without pictures.
 - `elevator_doorway` stands on the two middle cells of the near wall. Its surround stands out 0.17 m into the cells in front. `elevator_door_left` and `elevator_door_right` slide apart in it.
 - `elevator_car` is scenery of 2 by 2 cells. Put it on the same cell as the doorway, turned the same way: it stands right behind it. `elevator_car_roof` goes in the same place and is apart, so that the game can open it up.
 
-`assets/goth_conc/` and `assets/red_brick/` are a ruined pre-war city: 58 pieces in gothic concrete and plaster, and 20 in red brick with plaster behind, half of them for upper storeys. Together they stand in for every wall of the "nec" set in *Fallout 2*, and they fit each other. `game/facades.js`
-puts them on the full-height walls of towns; lower walls are still plain boxes. They follow the rules above, in the same kinds of file, with these differences:
+`assets/goth_conc/` and `assets/red_brick/` are a ruined pre-war city: 58 pieces in gothic concrete and plaster, and 20 in red brick with plaster behind, half of them for upper storeys. Together they stand in for every wall of the "nec" set in *Fallout 2*, and they fit each other.
+**The game doesn't use them at the moment**: they are 2 m high and made for the near sides of cells, from before buildings had 1.9 m walls with caps. They follow the rules above, in the same kinds of file, with these differences:
 
 - The +x side of a wall is the outside, in concrete (`wall_`) or brick (`red_brick_`); the other is the plaster inside. `inner_` walls are plaster on both sides, some with
   wallpaper, some down to the slats. All `inner_paper` pieces have the same edges, so they go next to each other in any order.
 - Every `red_brick_` piece has a `red_brick_upper_` one for the storeys above, for example `red_brick_upper_wall`: brick down to the floor, without the pale and burgundy plinth but with the gray rail. It has the same shape, cells
-  and collision boxes, and goes 2 m higher, on top of the one below. Towns use these on every storey but the ground floor, all but the doorway: no door up there leads outdoors.
+  and collision boxes, and goes 2 m higher, on top of the one below.
 - `goth_conc.json` and `red_brick.json` say under `nec` which classic walls an asset stands for.
 - Their colors are fitted to the classic walls as the game draws them, on average between 9 AM and 3 PM: `LIGHT` in `tools/goth_faces.py`. Change that, not the tint in the game.
 - `corner_`, `red_brick_corner` and `inner_corner` are outside corners, both walls in one cell. Those with a name have an ornament. Eagle, herald, sentinel and winged are new,
   and herald and sentinel stand in for two of the classic ones; the others are after the originals. In the game's view turn one by 180 degrees for the near corner of a building.
-  In towns each concrete building has one ornament, at every corner that points outward and on every storey; ruined walls stand up again next to it. Where the walls don't stand on the corner's
-  own cell, `cutCorner()` in `engine/tiles.js` cuts the ornament and its post out of the tile. On the north and east sides people brush past what sticks out more than 6 cm, or cells there would be shut off.
 - Where a building bends inward, a `post_` fills the corner. Where one wall meets the back of another, it is an `inner_short`, or `inner_short_left`.
 - `_broken_left` and `_broken_right` are where a wall has come down, seen from outside. Those of red brick have lost whole bricks, so they step along the mortar, and have no iron in them. `gate` is four cells wide, `red_brick_round_window` two, and its middle stands 0.2 m out from the wall. `wall_speaker` is recessed: shaped like a loudspeaker, in a round hole over a channel and a pedestal; `wall_timber` has shattered planks before a black recess; `wall_curve` goes around a whole cell.
-
-In a town each building is concrete or brick, with one kind of glass, and each room has wallpaper, bare slats or plain plaster. The camera only ever sees the south and west
-sides of walls, so a wall gets the tile for what is on that side: the street or a room. If the camera ever turns, that has to change. Where a post stands at the end of a wall,
-`engine/tiles.js` cuts 0.2 m off the wall's tile, so the `inner_short` pieces are not needed. `gate`, `corner`, `wall_curve`, `wall_curve_in` and `inner_corner` are not used yet either.
-Until the tiles have loaded, walls are plain boxes.
 
 `assets/desert/`, `assets/road/` and `assets/curb/` are the ground: one tile for each of the 49 "edg", 39 "road" and 55 "curb" floor tiles of *Fallout 2*, under the same number
 (`desert_1000` is edg1000, `curb_01` is curb01; `classic` in the .json files). Unturned, they lie as the classic ones do, with north at +y.
 
+- **The game doesn't use `curb` at the moment**: its tiles have a gutter and slopes of their own, from before curbs were solid blocks. A plain gray block stands in for all of them.
 - Desert and road tiles are flat, with four vertices each; the rest is in their maps. Curbs have a stone 0.2 m wide with a gutter before it, and slabs that are broken, sunk or tilted.
 - A road tile has its own level at z = 0, so put it at `level`, -0.1. Desert goes there too where it is part of a road, and at 0 elsewhere.
 - `corners` says what is at the north-west, north-east, south-west and south-east corner. Desert: 0 smooth, 1 cracked. Road: 0 asphalt, 1 open ground. Curb: 0 paving, 1 open ground.
   Two tiles of a set fit side by side if the corners they share are the same. `curb` is the side the road is on; `inner` means that only a corner of the road reaches in.
-- Where a curb is broken, the open ground slopes down to the road. A desert tile beside it has to lean the same way: 0.1 m over its 1 m.
+- In the `curb` tiles the open ground slopes down to the road where the curb is broken.
 - `road_06` and `road_07` have a yellow line, along x and along y (`line`). `road_06_fade_e_1` is the same line worn off toward the east: painted at its west side, bare at its east side. `fades` says which side is bare.
   There are two for each end. For a stretch without paint, going east: `road_06`, `road_06_fade_e_…`, any number of `road_02`, `road_06_fade_w_…`, `road_06`.
 - Do not turn them: the fine detail along their sides would no longer meet. There is a tile for every direction.
@@ -264,44 +346,89 @@ Until the tiles have loaded, walls are plain boxes.
 - `cement_floor_1` to `_8` stand for cmt1000 to cmt8000 (76 to 83 in M.U.C.K.). Each has a joint all around, so they fit in any order. The classic maps use 5 to 8, the dirty ones, about a third as often as 1 to 4,
   and hardly ever put the same tile twice in a row.
 
-In towns (`game/floors.js`) each storey of a building has one color of wood, or cement, which is more common on the ground. The odd room of a wooden storey is of cement. The same tile never lies twice
-side by side, nor do two with broken boards. They are drawn with the ground. Upstairs each lies 3 mm nearer to the camera than its slab, in depth only, and is cut off where the slab is, not squeezed.
+The map editor has them. Buildings that the game makes have plain gray floors for now.
 
 How towns use the ground (`game/ground.js`):
 
 - `World` keeps three lists by corner, (w + 1) x (h + 1), so cells that touch share them: `height` in steps of 0.1 m, `dirt` (1 for open ground, 0 for paving or asphalt) and `cracked`.
-  Unless they are given, heights come from the roads: a corner that touches one is a step lower. Whether a cell is road belongs to the cell.
-- Noise from the town's seed paints open ground and cracks. Then `settle()` takes back what no tile has, until every cell outdoors has a tile whose `corners` and `curb` match.
-  Which are the plain tiles and the gutters is not in the .json files, so `ground.js` names those. `road_08` is not used: it is brown all over and shows as a square.
+  A corner is a step lower if any cell that touches it is (`road`), and 0 otherwise. Cells in `flat` stay level whatever lies beside them: curbs, and floors indoors.
+- Noise from the town's seed paints open ground and cracks. Then `settle()` takes back what no road tile has. A cell with open ground at all four corners gets a desert tile, a road its road tile, and any other a curb.
+  Next to a curb the road is plain: the tiles with a gutter (`road_01`, `03`, `04`, `05`, `09`) are only in the map editor. `road_08` is not used: it is brown all over and shows as a square.
 - Yellow lines run down the middle of arterial roads, planned as whole stretches (`centerLines()`). They fade out next to broken asphalt and at patches where noise says the paint has worn off.
   At a crossing half of them end cleanly and half are worn. Bits shorter than three cells are left out.
-- Corners of a cell may differ by one step at most, and two opposite ones may not be low together: no tile has that. Under and around walls the ground is level, but for the
-  low wall along the edge of the map, which has to cross the curbs. There it stands on the lower ground.
-- Desert tiles lean to the heights of their corners, in the shader. Each is two triangles that meet from south-west to north-east, and `World.floor()` splits them the same way.
-  On curbs `floor()` follows the gutter and the slope, but not rubble, holes or loose slabs: on those, feet can be a few centimeters off, and up to 10 at a crack.
+- Walls reach down to the ground they stand on, on either side of a curb.
+- Desert and road tiles lean to the heights of their corners, in the shader. Each is two triangles that meet from south-west to north-east, and `World.floor()` splits them the same way.
 - Blood, soot and rings are painted over the finished picture wherever its depth says there is ground, so they follow slopes and curbs.
-- Roads here never bend, so the four `inner` curbs are only used in the tests. Until the tiles have loaded, the ground and floors are plain and flat.
+- Until the tiles have loaded, the ground and floors are plain.
+
+`assets/low_walls/` is a wooden post-and-rail fence 1 m high, for the "fen" walls of *Fallout 2* (`fen` in the .json lists which). In towns every 1 m fence round a lot is made of it (`game/fences.js`); those of 0.5 m are plain walls. In the map editor it is under Cover.
+
+- It stands on one cell, in the 0.2 m along its +x side, as outer walls do: what it surrounds is beyond that side, and the rails are on the other. Tiles 1 m long have rails from end to end, alike at both ends, so any two fit.
+- `fence_1` to `_3` are the same but for their wood. `fence_broken` has a snapped rail.
+- `fence_post` is a thick post, 0.2 m square, for corners and beside gates. It stands in the +x, +y corner of its cell: at a corner of the fence, that is the cell between the two sides.
+- `fence_brace_left` and `_right` go beside a corner post, on their left or right as seen from outside, with a brace that holds it up. `fence_short_left` and `_right` are the same but 0.8 m long: they share their cell with a post, so that a gate of one cell is a full 1 m wide. An inward corner takes two of them and a post on one cell.
+- 28 to 75 vertices a tile. Rails have no underside, as the camera never sees it. The collision boxes are solid, like those of other low walls. In *Fallout 2* these fences could be shot through.
+
+`assets/police_station/` is a derelict police station, after `police_station` in `johnson_prompt_demo.blend`: damp concrete above, a rail, and green tiles below, on both sides. It is in the map editor, and Dev override > New location > Police station is built of it.
+
+- It follows the plan of buildings: walls 0.2 m thick along the +x side of their cell, 1.9 m high, windows and doorways as in `engine/walls.js`. The rail stands out 3 cm.
+- `wall_1` to `_4`, `wall_short` and `wall_short_left` (0.8 m, for beside a column on the same cell, at its +y or -y end), `column` (0.2 m, for corners, junctions and beside doorways), `corner` (two short walls and a column on one cell), `window`, and `lintel`, which goes over a doorway of 1 m between two columns.
+- Underground, where rock is 2 m high, use those ending in `_tall`, and `_rock` for walls with rock behind, as in the vault set. `column_rock` is for the corner of a room, `corner_rock` for rock that juts into one. They go with `caves_solid`.
+- Any two pieces fit. The tiles are 10 cm square, so every piece ends on a joint. Put a column where a wall ends.
 
 Rebuild with `blender -b --factory-startup --python tools/build_caves.py`, then the same with `tools/build_vault.py`, which needs the rock (Blender 5.2, half a minute
 and a minute). `tools/build_elevator.py` takes a minute as well, and needs the rock too.
 They overwrite `assets/caves/`, `assets/vault/`, `assets/elevator/`, and `caves.blend`, `vault.blend` and `elevator.blend` in `assets/source/`. `tools/build_goth_conc.py` and `tools/build_red_brick.py` do the same for
-`assets/goth_conc/` in two minutes and `assets/red_brick/` in one. For the ground it is `--python tools/build_ground.py -- desert`, or `road`, `curb`, `wood_floor` or `cement_floor`: about a minute each.
+`assets/goth_conc/` in two minutes and `assets/red_brick/` in one. `tools/build_low_walls.py` and `tools/build_police_station.py`, which needs the rock, take ten seconds each. For the ground it is `--python tools/build_ground.py -- desert`, or `road`, `curb`, `wood_floor` or `cement_floor`: about a minute each.
+
+## Campaign designer
+
+Settings > Mod tools > Campaign designer. A place to write a campaign's design document. The game does nothing with it yet.
+
+**Areas** (settlements, dungeons and so on) are the tabs across the top, after the Campaign tab. The open tab's pages are on the left; those that are dimmed are still to be made. The layout of an area is in `mod_tools/campaign_designer/CLAUDE.md`.
+
+**Cards:** each area, location, character, faction, creature, item, quest and flag is a card. Write it once, and pick it wherever it is needed. In a picker, type to search, or to name a new card and make it on the spot. The game's own items are in there too. "Used in" at the bottom of a card shows what links to it. Deleting a card that is in use asks first.
+
+**Fronts and Grim Portents** hold the grander arcs: who is against the player, what they are after, and three signs that they are getting there. They are numbered in order of time. Drag to reorder.
+
+**Formatting:** the bar above the page works on the text box you are writing in. It has headers, bold, italic, underline, strikethrough, lists, URL and Clear formatting. Pasted text keeps its headers, lists, links and the like; pictures and colors are left out. One-line boxes, such as names, have no formatting.
+
+**Quests** and characters are made under the heading they belong to, such as Main Quests or Companions. Merchant and floating quests have a description only, for now.
+
+| | |
+|---|---|
+| Handle (≡) | drag to put cards and rows in order, or click it and press Up or Down |
+| Tabs | drag to move them |
+| !2 | warnings, shown on the card. They never stop you from saving |
+| Number beside a page | how many cards are on it |
+| Ctrl+Z, Ctrl+Y | undo, redo: up to 200 steps |
+| Ctrl+B, I, U, K | bold, italic, underline, link |
+| Ctrl+click | open a link |
+| Ctrl+F | search all areas |
+| Zoom | makes everything 80% to 200% of its size. It is remembered. Click the number for 100% |
+| Ctrl+S | save now. It is saved by itself a second after each change |
+
+Every area has the same pages. Leave empty what you don't need. An archived area is out of the way, at the end of the tabs.
+
+Campaigns are in `mod_tools/campaign_designer/campaigns/user/`, one `.json` each. As a campaign is opened, a copy goes into `campaigns/backup/`, in place of the last one. Git leaves both out. Don't open one campaign in two windows: the last to save wins.
 
 ## Code
 
-- `engine/`: renderer (matcap, cavity, outlines, wire figures), camera, input, textured tiles, grid world and collision, pathfinding, particles, `effects.js` how blood, fire and smoke look, audio, and `acm.js` for
+- `engine/`: renderer (matcap, cavity, outlines, wire figures), camera, input, textured tiles, grid world and collision, `walls.js` what walls are made of, pathfinding, particles, `effects.js` how blood, fire and smoke look, audio, and `acm.js` for
   Fallout 2's sound format.
-- `serve.py`, `fallout2.py`: local server, folder browser, and reader for Fallout 2's archives. They answer only the game's own page.
+- `serve.py`, `fallout2.py`, `mapfiles.py`: local server, folder browser, reader for Fallout 2's archives, and saved maps and campaigns. They answer only the game's own page.
 - `game/`: `rules.js` character sheet, to-hit and damage; `weapons.js` table and models;
   `items.js`, `bag.js` what can be carried, and carrying, loading and handing it over; `combat.js` attacks, projectiles and blood; `blasts.js` explosions and fire;
-  `battle.js` turns, real time and enemy decisions; `people.js` townsfolk, dwellers and raiders; `town.js`, `vault.js` generators, `storeys.js` upper floors and stairs, `cutaway.js` which of them are hidden, `facades.js` the textured walls of towns, `ground.js` their ground, `floors.js` their floors indoors; `doors.js`; `character.js`; `rig.js` draws the dummy;
+  `battle.js` turns, real time and enemy decisions; `people.js` townsfolk, dwellers and raiders; `town.js`, `vault.js`, `police.js` generators, `storeys.js` upper floors and stairs, `cutaway.js` which of them are hidden, `ground.js` the ground of towns, `fences.js` their fences; `editor.js` map editor, `assets.js` and `assetlist.js` its assets, `mapedit.js` what it does to a map, `building.js`, `roads.js` its buildings and roads, `mapcheck.js`, `maps.js` what a map is, `mapdraw.js` how the editor draws it, `mapfiles.js`, `maplist.js` loading and saving; `doors.js`; `character.js`; `rig.js` draws the dummy;
   `poses.js` poses and mixing them, `stance.js` how men and women stand and walk, `animate.js` which move plays when, `moves.js` the moves themselves, `deaths.js` the messy ends; `sun.js`; `changes.js` the change log; `buffs.js` the Dev override's characters; `sounds.js` which sound goes with what; `music.js` tracks and where they play; screens in `title.js`, `creation.js`, `inventory.js`, `panels.js`, `hud.js`, with texts in `texts.js`;
   `main.js` ties it together.
+- `mod_tools/`: a folder for each mod tool. The map editor is older and still in `game/`.
+  `mod_tools/campaign_designer/`: `schema.js` what each kind of card holds and which pages there are, `campaign.js` cards, links, undo and files, `checks.js` warnings, `files.js` saving; `designer.js` the screen, `form.js` its fields and pickers, `rich.js` formatted text, `richbox.js` its boxes and bar, `questpage.js`, `designer.css`.
 - `tools/bake_moves.py` (needs NumPy): makes `game/moves.js`.
 - `tools/build_caves.py`, `tools/build_vault.py`, `tools/build_elevator.py`, `tools/build_goth_conc.py`, `tools/build_red_brick.py` (need Blender): make the tiles. `tools/tiles.py` is what they share. `goth_faces.py` paints the
   city's walls, `goth_sculpts.py` shapes its ornaments.
 - `tools/build_ground.py` (needs Blender): makes the ground. `ground_faces.py` paints it, `ground_curbs.py` lays out and shapes the curbs.
-- `npm test` (Node 18+): vault, cave, city and ground tiles, vaults, walls, towns, their upper storeys and their ground, paths, cover, rules, every weapon in every mode, whole battles, moves, deaths, blood and blasts, the sun,
+- `npm test` (Node 18+): maps, campaigns, vault, cave, city and ground tiles, vaults, walls, towns, their upper storeys and their ground, paths, cover, rules, every weapon in every mode, whole battles, moves, deaths, blood and blasts, the sun,
   the folder link and sound decoding.
 
 The change log on the title page is `game/changes.js`. Add to its first entry with every commit. A commit can't contain its own number, so
@@ -310,7 +437,7 @@ that entry has none until the next commit fills it in and starts a new one.
 ## Not there yet
 
 Textures for stairs, roofs. Blood and soot leave no mark on stairs.
-Experience, stat-changing drugs, carry weight, talking, door leaves in towns, climbing over low walls, footsteps, voices, saving.
+Experience, stat-changing drugs, talking, door leaves in towns, climbing over low walls, footsteps, voices, saving.
 Combat skills, Sneak, First Aid and Doctor do something; the other skills, and five traits, are only on the sheet, which says so.
 A prone body can poke through a wall it lies against, because movement only keeps the character's middle clear.
 

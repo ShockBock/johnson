@@ -30,8 +30,12 @@ export class Battle {
 
   /** Whose turn it is in a turn-based fight, else null. */
   get current() { return this.active && this.turns ? this.order[this.index] ?? null : null; }
-  /** May the player give orders now? */
-  get playerMay() { const p = this.game.player; return !p.dead && (!this.current || (this.current === p && !p.busy && p.up && !this.game.combat.flying)); }
+  /** The player's own people who are alive. */
+  get squad() { return this.game.everyone.filter(c => c.side === "player" && !c.dead); }
+  /** May the player give orders to the one they control now? */
+  get playerMay() { const p = this.game.player; return !p.dead && (!this.current || (this.current === p && this.mayEnd)); }
+  /** Is it the turn of one of the player's people, with nothing going on? */
+  get mayEnd() { const c = this.current; return c?.side === "player" && !c.busy && c.up && !this.game.combat.flying; }
 
   setTurns(on) {
     this.turns = on;
@@ -64,14 +68,13 @@ export class Battle {
   /** The player asks to stop fighting (Enter). */
   tryEnd() {
     if (!this.active) return;
-    const p = this.game.player;
-    if (this.game.everyone.some(c => c.side === "hostile" && c.aware && !c.dead && this.game.world.sees(c.eye, [p.pos[0], p.pos[1], p.pos[2] + 1]))) this.game.log("You can't end combat with hostile creatures nearby.");
+    if (this.game.everyone.some(c => c.side === "hostile" && c.aware && !c.dead && this.squad.some(p => this.game.world.sees(c.eye, [p.pos[0], p.pos[1], p.pos[2] + 1])))) this.game.log("You can't end combat with hostile creatures nearby.");
     else this.end();
   }
 
   // Everyone in the fight, quickest first
   #line(first) {
-    const all = this.game.everyone.filter(c => !c.dead && (c.side === "player" || c.aware || (c.side === "friendly" && dist2d(c.pos, this.game.player.pos) < 25)));
+    const { squad } = this, all = this.game.everyone.filter(c => !c.dead && (c.side === "player" || c.aware || (c.side === "friendly" && squad.some(p => dist2d(c.pos, p.pos) < 25))));
     this.order = all.sort((a, b) => (b === first) - (a === first) || b.sheet.sequence - a.sheet.sequence);
     this.index = 0;
   }
@@ -83,14 +86,14 @@ export class Battle {
     if (!fresh) c.ap = c.sheet.maxAp;
     c.spareAp = 0;
     if (c.down > 0) { c.down = 0; c.ap = Math.max(0, c.ap - 3); }   // getting up
-    if (c === this.game.player) { this.game.log("Your turn."); this.game.sounds?.ui("yourTurn"); }
+    if (c.side === "player") { this.game.select?.(c); this.game.log(c === (this.game.leader ?? c) ? "Your turn." : c.name + "'s turn."); this.game.sounds?.ui("yourTurn"); }
   }
 
   /** Finish the current turn. Unspent action points help armour class until the next one. */
   next() {
     const c = this.current;
     if (!c) return;
-    if (c === this.game.player) this.game.sounds?.ui("turnOver");
+    if (c.side === "player") this.game.sounds?.ui("turnOver");
     c.stop();
     c.spareAp = Math.floor(c.ap);
     do this.index++; while (this.order[this.index]?.dead);
@@ -102,13 +105,13 @@ export class Battle {
     this.#begin();
   }
 
-  endPlayerTurn() { if (this.playerMay && this.current === this.game.player) this.next(); }
+  endPlayerTurn() { if (this.mayEnd) this.next(); }
 
   #fighters() { return this.game.everyone.some(c => c.side === "hostile" && c.aware && !c.dead); }
 
   /** An attack is made on someone: bystanders turn on whoever does it, and a fight starts. */
   provoke(who, target) {
-    if (who.side === "player" && target.side !== "hostile") {
+    if (who.side === "player" && target.side !== "hostile" && target.side !== "player") {
       this.game.log(target.name + " turns hostile.");
       target.side = "hostile";
     }
@@ -119,7 +122,7 @@ export class Battle {
   /** Someone was hurt, perhaps by accident. */
   wounded(who, target) {
     if (target.dead || who === target) return;
-    if (who.side === "player" && target.side !== "hostile") target.side = "hostile";
+    if (who.side === "player" && target.side !== "hostile" && target.side !== "player") target.side = "hostile";
     if (target.side === "hostile") this.#alert(target);
     this.start(who);
   }
@@ -131,20 +134,20 @@ export class Battle {
 
   #join(c) { if (this.active && !this.order.includes(c)) this.order.push(c); }
 
-  /** How far a hostile notices the player from. */
-  sight(c) {
-    const p = this.game.player, r = 2 + 2 * c.sheet.stat(1);
+  /** How far a hostile notices one of the player's people from. */
+  sight(c, p = this.game.player) {
+    const r = 2 + 2 * c.sheet.stat(1);
     return p.sneaking ? r * Math.max(0.25, 1 - p.sheet.skill(8) / 130) : r;
   }
 
   update(dt) {
-    const { game } = this, p = game.player;
-    if (p.dead) return;
+    const { game, squad } = this;
+    if (!squad.length || game.leader?.dead) return;
     if ((this.#look -= dt) <= 0) {
       this.#look = 0.25;
       for (const c of game.everyone) {
         if (c.side !== "hostile" || c.dead) continue;
-        const near = dist2d(c.pos, p.pos), sees = near < (c.aware ? 40 : this.sight(c)) && p.spots.some(s => game.world.sees(c.eye, s));
+        const sees = squad.some(p => dist2d(c.pos, p.pos) < (c.aware ? 40 : this.sight(c, p)) && p.spots.some(s => game.world.sees(c.eye, s)));
         if (sees) c.lastSeen = game.time;
         if (sees && !c.aware) { this.#alert(c); this.start(c); }
         else if (c.aware && !this.turns && game.time - c.lastSeen > FORGET) c.aware = false;
@@ -152,14 +155,14 @@ export class Battle {
     }
     if (!this.active) return;
     this.#quiet = this.#fighters() ? 0 : this.#quiet + dt;
-    if (this.#quiet > (this.byHand && this.round < 2 ? 20 : 1) && !game.combat.flying && !p.action) return this.end();
+    if (this.#quiet > (this.byHand && this.round < 2 ? 20 : 1) && !game.combat.flying && !squad.some(p => p.action)) return this.end();
 
     if (!this.turns) {
       for (const c of game.everyone) {
         if (c.dead) continue;
         c.spareAp = 0;
         c.ap = Math.min(c.sheet.maxAp, c.ap + c.sheet.maxAp / REFILL * dt);
-        if (c === p || !c.up || c.action) continue;
+        if (c.side === "player" || !c.up || c.action) continue;
         if ((c.wait = (c.wait ?? Math.random() * 0.6) - dt) > 0) continue;
         c.wait = 0.35 + Math.random() * 0.3;
         if (c.aware || c.side === "friendly") this.#decide(c);
@@ -173,7 +176,7 @@ export class Battle {
     if (c.dead) return this.next();
     if (c.busy || game.combat.flying) { this.#idle = 0; if (this.#turnTime < 25) return; }
     this.#idle += dt;
-    if (c === p) { if (c.ap < 1 && this.#idle > 0.5) this.next(); return; }
+    if (c.side === "player") { if (c.ap < 1 && this.#idle > 0.5) this.next(); return; }
     if ((this.#think -= dt) > 0) return;
     this.#think = 0.15;
     if (this.#turnTime > 15 || !this.#decide(c)) this.next();

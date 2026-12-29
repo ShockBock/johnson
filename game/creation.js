@@ -74,7 +74,7 @@ export class CharacterScreen {
       line("Crippled Arm", null, "Crippled Arm", CONDITION_TEXT["Crippled Arm"], hurts.has("arm")),
       line("Crippled Leg", null, "Crippled Leg", CONDITION_TEXT["Crippled Leg"], hurts.has("leg"))));
     block("metal.framed", 175, 166, 156, 153, el(".glass", {}, ...[
-      ["Armor Class", this.character?.ac ?? s.ac], ["Action Points", s.maxAp], ["Carry Weight", s.carry], ["Melee Damage", s.melee], ["Damage Res.", (this.character?.guard("normal").dr ?? s.dr) + "%"],
+      ["Armor Class", this.character?.ac ?? s.ac], ["Action Points", s.maxAp], ["Carry Weight", this.character ? this.character.bag.weight + "/" + s.carry : s.carry], ["Melee Damage", s.melee], ["Damage Res.", (this.character?.guard("normal").dr ?? s.dr) + "%"],
       ["Poison Res.", s.poison + "%"], ["Radiation Res.", s.radiation + "%"], ["Sequence", s.sequence], ["Healing Rate", s.healing], ["Critical Chance", s.crit + "%"]
     ].map(([k, v]) => line(k, v, k, DERIVED_TEXT[k]))));
 

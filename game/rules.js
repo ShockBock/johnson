@@ -26,7 +26,7 @@ export const START_POINTS = 5, MAX_TAGS = 3, MAX_TRAITS = 2;
 
 /** A character sheet: seven stats, traits and tag skills, and everything worked out from them. */
 export class Sheet {
-  name = "None"; age = 25; sex = "Male";
+  name = "None"; forename = null; age = 25; sex = "Male";
   base = [5, 5, 5, 5, 5, 5, 5];
   points = START_POINTS;
   tags = new Set();      // skill numbers
@@ -41,7 +41,11 @@ export class Sheet {
     this.base = [...this.base];
     this.tags = new Set(this.tags);
     this.traits = new Set(this.traits);
+    this.extra = { ...this.extra };
   }
+
+  /** What to call them for short. */
+  get short() { return this.forename ?? (this.name === "None" ? "You" : this.name); }
 
   has(trait) { return this.traits.has(trait); }
 
@@ -70,6 +74,8 @@ export class Sheet {
   get healing() { return Math.max(1, Math.floor(this.stat(EN) / 3)) + (this.has("Fast Metabolism") ? 2 : 0); }
   get crit() { return this.stat(LK) + (this.has("Finesse") ? 10 : 0); }
   get betterCrit() { return this.has("Heavy Handed") ? -30 : 0; }
+  /** How many may come along: half the Charisma, rounded down, as in Fallout 2. */
+  get maxCompanions() { return Math.floor(clamp(this.stat(CH), 0, 10) / 2); }
   get poison() { return this.has("Fast Metabolism") ? 0 : 5 * this.stat(EN); }
   get radiation() { return this.has("Fast Metabolism") ? 0 : 2 * this.stat(EN); }
 

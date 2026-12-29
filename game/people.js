@@ -5,6 +5,9 @@ import { item } from "./items.js";
 
 const TARGET = { skin: [0.66, 0.7, 0.74], joint: [0.24, 0.25, 0.27], pad: [0.93, 0.93, 0.92] };
 const JUMPSUIT = { ...TARGET, skin: [0.16, 0.3, 0.6], pad: [0.93, 0.76, 0.2] }, SECURITY = { ...JUMPSUIT, pad: [0.2, 0.22, 0.26] };   // blue and yellow
+// Companions are told apart by their color
+const COMPANIONS = { A: [0.68, 0.3, 0.24], B: [0.3, 0.47, 0.7], C: [0.36, 0.56, 0.32], D: [0.56, 0.38, 0.62], E: [0.28, 0.6, 0.6], F: [0.8, 0.48, 0.2] };
+export const companionColors = letter => ({ ...PLAYER_COLORS, skin: COMPANIONS[letter] });
 export const PLAYER_COLORS = { skin: [0.86, 0.66, 0.25], joint: [0.17, 0.17, 0.18], pad: [0.93, 0.91, 0.86] };
 
 // Townsfolk, vault dwellers and trouble: stats, combat skill points on top, armor and weapons to pick from ("" for none), clips of spare ammo (from, to),
@@ -26,6 +29,9 @@ const KINDS = {
     extras: [["Combat Knife", 0.7, 1, 1], ["10mm Pistol", 0.3, 1, 1], ["Grenade (Frag)", 0.15, 1, 1], ["Stimpak", 0.4, 1, 2], ["Money", 0.7, 10, 80]] }
 };
 
+/** Each kind of person: {name, side, colors}. */
+export const PEOPLE = Object.fromEntries(Object.entries(KINDS).map(([kind, { name, side, colors = TARGET }]) => [kind, { name, side, colors }]));
+
 /** What a person of some kind is made of: options for a new Character. */
 export function person(kind, random = Math.random) {
   const k = KINDS[kind], extra = {}, bag = new Bag();
@@ -42,9 +48,9 @@ export function person(kind, random = Math.random) {
   return { colors: k.colors ?? TARGET, side: k.side, bag, sheet: new Sheet({ name: k.name, sex: random() < 0.5 ? "Male" : "Female", base: k.base, points: 0, extra, hpBonus: k.hp ?? 0 }) };
 }
 
-/** What a new player starts with. */
+/** What the player and their companions start with, from STARTING_GEAR.md. */
 export function startingBag() {
-  const bag = new Bag(), rounds = bag.add(item("10mm JHP"), 100), pistol = bag.add(weapon("10mm Pistol"), 1, { loaded: 0, ammo: null });
+  const bag = new Bag(), rounds = bag.add(item("10mm JHP"), 20), pistol = bag.add(weapon("10mm Pistol"), 1, { loaded: 0, ammo: null });
   bag.add(item("Stimpak"), 5);
   bag.load(pistol, rounds);
   bag.hold(pistol);

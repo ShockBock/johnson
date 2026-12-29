@@ -1,42 +1,102 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { World, WALL, BODY, DROP, CURB } from "../engine/world.js";
+import { World, WALL, BODY, DROP, SLAB, STOREY } from "../engine/world.js";
+import { beside } from "../engine/walls.js";
+import { BODY_BOX } from "../game/rig.js";
 import { findPath } from "../engine/nav.js";
 import { Camera } from "../engine/camera.js";
 import { makeTown } from "../game/town.js";
 
 const round = b => [b.x0, b.y0, b.z0, b.x1, b.y1, b.z1].map(v => Math.round(v * 1000) / 1000).join(" ");
 
-test("walls match johnson_prompt_demo.blend box for box, seen from the same side", () => {
-  // The demo's walls: x from, to, y from, to. Its camera looks south-west and ours north-east, so the demo is turned half round,
-  // and moved by +5 so that it lies on the map
-  const demo = [[-3.2, -3, 1, 1.8], [-3.2, -3, -2.2, -2], [-3.2, -3, 0, 1], [-3.2, -3, -1, 0], [-3.2, -3, -2, -1], [0, 0.8, -2.2, -2], [-1, 0, -2.2, -2],
-    [-2, -1, -2.2, -2], [-3, -2, -2.2, -2], [-3.2, -3, 1.8, 2], [0, 0.8, 1.8, 2], [-1, 0, 1.8, 2], [-2, -1, 1.8, 2], [-3, -2, 1.8, 2],
-    [0.8, 1, -2.2, -2], [0.8, 1, 0, 1], [0.8, 1, -1, 0], [0.8, 1, -2, -1], [1, 2, -2.2, -2]]
-    .map(([a, b, c, d]) => round({ x0: 5 - b, y0: 5 - d, z0: 0, x1: 5 - a, y1: 5 - c, z1: 2 }));
-  const w = new World(10, 10);
-  for (const i of [4, 5, 6, 7]) w.setEdge("h", i, 3, {});          // the demo's north wall
-  for (const i of [3, 4, 5, 6, 7]) w.setEdge("h", i, 7, {});       // south
-  for (const j of [3, 4, 5, 6]) w.setEdge("v", 8, j, {});          // west
-  for (const j of [4, 5, 6]) w.setEdge("v", 4, j, {});             // east, with the way in at its end
-  // There the demo leaves out the post, which here belongs to any wall end another wall could join
-  const boxes = w.build().boxes.map(round).sort(), open = round({ x0: 4, y0: 3, z0: 0, x1: 5, y1: 3.2, z1: 2 });
-  assert.deepEqual(boxes.map(b => b === open ? round({ x0: 4.2, y0: 3, z0: 0, x1: 5, y1: 3.2, z1: 2 }) : b).sort(), demo.sort());
+const DEMO = {   // from, to, along x, y and z
+  wall: [[-3.2, -3, 0, 1, 0, 1.9], [-3.2, -3, -1, 0, 0, 1.9], [-3.2, -3, -2, -1, 0, 1.9], [-3, -2, -2.2, -2, 0, 1.9], [-2, -1, -2.2, -2, 0, 1.9], [-1, 0, -2.2, -2, 0, 1.9], [0, 1, -2.2, -2, 0, 1.9],
+    [-3, -2, 4, 4.2, 0, 1.9], [-3.2, -3, 1, 2, 0, 1.9], [3, 3.2, -1, 0, 0, 1.9], [3, 3.2, -2, -1, 0, 1.9], [3, 3.2, 1, 2, 0, 1.9], [-3.2, -3, 2, 3, 0, 1.9], [-3.2, -3, 3, 4, 0, 1.9],
+    [1, 2, 4, 4.2, 0, 1.9], [2, 3, 4, 4.2, 0, 1.9], [3, 3.2, 2, 3, 0, 1.9], [3, 3.2, 3, 4, 0, 1.9], [1, 2, -2.2, -2, 0, 1.9], [2, 3, -2.2, -2, 0, 1.9], [1, 2, 0.8, 1, 0, 1.9],
+    [2, 3, 0.8, 1, 0, 1.9], [3, 3.2, -2.2, -2, 0, 1.9], [3, 3.2, 4, 4.2, 0, 1.9], [-3.2, -3, 4, 4.2, 0, 1.9], [-3.2, -3, -2.2, -2, 0, 1.9], [3, 3.2, 0.8, 1, 0, 1.9], [-2, -1.2, 4, 4.2, 0, 1.9],
+    [0.2, 1, 4, 4.2, 0, 1.9], [3, 3.2, 0, 0.8, 0, 1.9]],
+  frame: [[-1.2, -1, 4, 4.2, 0, 1.9], [0, 0.2, 4, 4.2, 0, 1.9], [-1, 0, 4, 4.2, 1.8, 1.9]],   // the lintel is 0.2 m high in the demo, too low for people to pass under
+  cap: [[3, 3.2, 3, 4, 1.9, 2], [3, 3.2, 2, 3, 1.9, 2], [3, 3.2, 1, 2, 1.9, 2], [3, 3.2, 0, 1, 1.9, 2], [3, 3.2, -1, 0, 1.9, 2], [3, 3.2, -2, -1, 1.9, 2], [2, 3, -2.2, -2, 1.9, 2],
+    [1, 2, -2.2, -2, 1.9, 2], [0, 1, -2.2, -2, 1.9, 2], [-1, 0, -2.2, -2, 1.9, 2], [-2, -1, -2.2, -2, 1.9, 2], [-3, -2, -2.2, -2, 1.9, 2], [-3.2, -3, -2, -1, 1.9, 2], [-3.2, -3, -1, 0, 1.9, 2],
+    [-3.2, -3, 0, 1, 1.9, 2], [-3.2, -3, 1, 2, 1.9, 2], [-3.2, -3, 2, 3, 1.9, 2], [-3.2, -3, 3, 4, 1.9, 2], [-3, -2, 4, 4.2, 1.9, 2], [-2, -1, 4, 4.2, 1.9, 2], [-1, 0, 4, 4.2, 1.9, 2],
+    [0, 1, 4, 4.2, 1.9, 2], [1, 2, 4, 4.2, 1.9, 2], [2, 3, 4, 4.2, 1.9, 2], [-3.2, -3, -2.2, -2, 1.9, 2], [-3.2, -3, 4, 4.2, 1.9, 2], [3, 3.2, 4, 4.2, 1.9, 2], [3, 3.2, -2.2, -2, 1.9, 2]],
+  trim: [[3.2, 3.3, 3, 4, 1.9, 2], [3.2, 3.3, 2, 3, 1.9, 2], [3.2, 3.3, 1, 2, 1.9, 2], [3.2, 3.3, 0, 1, 1.9, 2], [3.2, 3.3, -1, 0, 1.9, 2], [3.2, 3.3, -2, -1, 1.9, 2], [2, 3, -2.3, -2.2, 1.9, 2],
+    [1, 2, -2.3, -2.2, 1.9, 2], [0, 1, -2.3, -2.2, 1.9, 2], [-1, 0, -2.3, -2.2, 1.9, 2], [-2, -1, -2.3, -2.2, 1.9, 2], [-3, -2, -2.3, -2.2, 1.9, 2], [-3.3, -3.2, -2, -1, 1.9, 2],
+    [-3.3, -3.2, -1, 0, 1.9, 2], [-3.3, -3.2, 0, 1, 1.9, 2], [-3.3, -3.2, 1, 2, 1.9, 2], [-3.3, -3.2, 2, 3, 1.9, 2], [-3.3, -3.2, 3, 4, 1.9, 2], [-3, -2, 4.2, 4.3, 1.9, 2],
+    [-2, -1, 4.2, 4.3, 1.9, 2], [-1, 0, 4.2, 4.3, 1.9, 2], [0, 1, 4.2, 4.3, 1.9, 2], [1, 2, 4.2, 4.3, 1.9, 2], [2, 3, 4.2, 4.3, 1.9, 2]],
+  "corner trim": [[-3.3, -3, -2.3, -2, 1.9, 2], [-3.3, -3, 4, 4.3, 1.9, 2], [3, 3.3, 4, 4.3, 1.9, 2], [3, 3.3, -2.3, -2, 1.9, 2]]
+};
+/** The demo's building: 6 x 6 cells, with a doorway in the north wall and one wall inside, moved so that its south-west cell is 3, 4. */
+function demo() {
+  const w = new World(12, 14), s = w.addStorey(), look = "concrete";
+  for (let k = 0; k < 6; k++) { w.setEdge("h", 3 + k, 4, { look }); w.setEdge("h", 3 + k, 10, { look, ...(k === 2 ? { kind: "door" } : {}) }); w.setEdge("v", 3, 4 + k, { look }); w.setEdge("v", 9, 4 + k, { look }); }
+  for (const i of [7, 8]) w.setEdge("h", i, 7, { look: "inner" });
+  for (let j = 4; j < 10; j++) for (let i = 3; i < 9; i++) w.room[w.cell(i, j)] = s.floored[w.cell(i, j)] = 1;
+  w.standWalls();
+  return w.build();
+}
+const at = ([x0, x1, y0, y1, z0, z1]) => ({ x0: x0 + 6, x1: x1 + 6, y0: y0 + 6, y1: y1 + 6, z0, z1 });
+
+test("walls, frames, caps and trims match johnson_prompt_demo.blend box for box", () => {
+  const w = demo(), of = part => w.boxes.filter(b => b.part === part);
+  for (const part of ["wall", "frame", "cap"]) assert.deepEqual(of(part).map(round).sort(), DEMO[part].map(at).map(round).sort(), part);
+  // At the corners the demo's trim is one piece bent round them, given here by the square it fits in
+  const trims = of("trim").map(round), straight = DEMO.trim.map(at).map(round);
+  for (const b of straight) assert.ok(trims.includes(b), "trim " + b);
+  const corners = of("trim").filter(b => !straight.includes(round(b)));
+  assert.equal(corners.length, 8);
+  for (const c of DEMO["corner trim"].map(at)) {
+    const mine = corners.filter(b => b.x0 > c.x0 - 1e-6 && b.x1 < c.x1 + 1e-6 && b.y0 > c.y0 - 1e-6 && b.y1 < c.y1 + 1e-6);
+    assert.equal(round({ x0: Math.min(...mine.map(b => b.x0)), x1: Math.max(...mine.map(b => b.x1)), y0: Math.min(...mine.map(b => b.y0)), y1: Math.max(...mine.map(b => b.y1)), z0: 1.9, z1: 2 }), round(c));
+    assert.ok(Math.abs(mine.reduce((s, b) => s + (b.x1 - b.x0) * (b.y1 - b.y0), 0) - 0.05) < 1e-6, "0.1 m wide round the corner");
+  }
 });
 
-test("every wall, post and crate stands on one cell, and on its ground", () => {
+test("people fit under the top of a doorway, and can walk through", () => {
+  const w = demo(), [lintel] = w.boxes.filter(b => b.part === "frame" && b.z0);
+  assert.ok(lintel.z0 > BODY_BOX[0][3]);
+  assert.ok(w.clear([5.5, 9], [5.5, 11], BODY));
+});
+
+test("a storey is 1.9 m of wall and 0.1 m of floor or cap, level all over", () => {
+  const w = demo(), slabs = w.slabs.filter(b => b.storey);
+  assert.deepEqual([WALL.full, SLAB, STOREY], [1.9, 0.1, 2]);
+  assert.equal(slabs.length, 36);
+  for (const b of slabs) assert.equal(round(b), round({ x0: b.i, x1: b.i + 1, y0: b.j, y1: b.j + 1, z0: 1.9, z1: 2 }), "no floor tile is cut short");
+  const area = [...slabs, ...w.boxes.filter(b => b.part === "cap")].reduce((s, b) => s + (b.x1 - b.x0) * (b.y1 - b.y0), 0);
+  assert.ok(Math.abs(area - 6.4 * 6.4) < 1e-6, "floor and caps leave no gap");
+});
+
+test("walls: they stand outside of buildings, on all four sides, and an inner one carries on an outer one", () => {
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const { world } = makeTown(seed);
+    let bent = 0, inner = 0;
+    for (const s of world.storeys) for (let j = 0; j <= world.h; j++) for (let i = 0; i <= world.w; i++) for (const dir of ["v", "h"]) {
+      const e = s.edge(dir, i, j);
+      if (!e) continue;
+      const [a, b] = beside(dir, i, j).map(c => world.indoors(s.storey, ...c));
+      if (a !== b) { assert.equal(e.side, a ? 1 : -1); assert.notEqual(e.look, "inner"); }
+      else if (a) { inner++; const next = s.edge(dir, dir === "h" ? i + 1 : i, dir === "v" ? j + 1 : j); if (next && next.side !== e.side) bent++; }
+    }
+    assert.ok(inner > 200 && bent <= 3, `${bent} of ${inner}`);
+  }
+});
+
+test("every wall, post and crate stands on its ground, clear of the others", () => {
   for (const seed of [1, 2, 3, 4, 5, 6]) {
     const { world, buildings } = makeTown(seed);
     let snug = 0;
     for (const b of world.boxes) {
-      if (b.prop || b.slab || b.step || b.rail) continue;   // ornaments stand out from their wall, and floors and stairs have tests of their own
+      if (b.prop || b.step || b.rail) continue;   // stairs have tests of their own
       const i = Math.floor(b.x0 + 1e-6), j = Math.floor(b.y0 + 1e-6);
-      assert.ok(world.inside(i, j) && b.x1 <= i + 1 + 1e-6 && b.y1 <= j + 1 + 1e-6, round(b));
       if (b.z0 <= 0) assert.equal(b.z0, world.base(i, j), round(b));
-      if (b.crate) { for (const o of world.lookup[world.cell(i, j)]) assert.ok(o === b || o.slab || o.storey !== b.storey || Math.min(b.x1, o.x1) - Math.max(b.x0, o.x0) < 1e-6 || Math.min(b.y1, o.y1) - Math.max(b.y0, o.y0) < 1e-6, "crate in a wall"); if (b.x0 - i > 0.15) snug++; }
-      else assert.ok(b.x0 - i < 1e-6 || b.y0 - j < 1e-6, "along the near side: " + round(b));
+      if (b.crate) {
+        for (const o of world.lookup[world.cell(i, j)]) assert.ok(o === b || o.slab || o.storey !== b.storey || o.z0 >= b.z1 || Math.min(b.x1, o.x1) - Math.max(b.x0, o.x0) < 1e-6 || Math.min(b.y1, o.y1) - Math.max(b.y0, o.y0) < 1e-6, `crate in a wall: ${round(b)} | ${round(o)} ${o.part} ${o.post}`);
+        assert.ok(b.x1 - b.x0 > 0.59 && b.y1 - b.y0 > 0.59 && b.x1 <= i + 1 + 1e-6 && b.y1 <= j + 1 + 1e-6);
+        if (b.x0 - i > 0.15 || b.y0 - j > 0.15) snug++;
+      }
       // No wall on a sidewalk but loose cover, which is never full height
-      if (b.z1 - b.z0 === WALL.full) assert.ok(buildings.some(o => i >= o.x0 && i <= o.x1 && j >= o.y0 && j <= o.y1), "tall walls belong to buildings");
+      if (b.tall) assert.ok(buildings.some(o => b.x0 > o.x0 - 0.31 && b.x1 < o.x1 + 0.31 && b.y0 > o.y0 - 0.31 && b.y1 < o.y1 + 0.31), "tall walls belong to buildings");
     }
     assert.ok(snug > 0);
   }
@@ -52,8 +112,28 @@ test("camera has Fallout's tile proportions", () => {
   assert.ok(Math.hypot(g[0] - 3.2, g[1] + 7.1) < 1e-6);
 });
 
+test("lower ground and curbs match johnson_prompt_demo.blend, corner for corner", () => {
+  const slab = (w, i, j) => { const s = w.slabs.find(s => s.i === i && s.j === j); return [...s.corners, s.z0].map(v => Math.round(v * 10) / 10 || 0); };
+  // dirt_slope: the middle one of three by three tiles is 0.1 m lower. For each its corners NW NE SW SE, from the north-west tile on
+  const slope = new World(5, 5);
+  slope.road[slope.cell(2, 2)] = 1;
+  slope.build();
+  const L = -0.1, want = [[0, 0, 0, L], [0, 0, L, L], [0, 0, L, 0], [0, L, 0, L], [L, L, L, L], [L, 0, L, 0], [0, L, 0, 0], [L, L, 0, 0], [L, 0, 0, 0]];
+  want.forEach((corners, k) => assert.deepEqual(slab(slope, 1 + k % 3, 3 - Math.floor(k / 3)).slice(0, 4), corners, "tile " + k));
+  assert.equal(slab(slope, 0, 0)[4], -0.1);
+  // road_slope_demo: two rows of curbs; south of them dirt, and road to the east of it. The curbs by the road are 0.2 m thick, the dirt leans beside them
+  const edge = new World(3, 3);
+  for (const j of [1, 2]) for (const i of [0, 1, 2]) edge.flat[edge.cell(i, j)] = 0;
+  for (const i of [1, 2]) edge.road[edge.cell(i, 0)] = 1;
+  edge.build();
+  for (const i of [1, 2]) { assert.deepEqual(slab(edge, i, 1), [0, 0, 0, 0, -0.2]); assert.deepEqual(slab(edge, i, 0), [L, L, L, L, -0.2]); }
+  assert.deepEqual(slab(edge, 0, 1), [0, 0, 0, 0, -0.2]);
+  for (const i of [0, 1, 2]) assert.deepEqual(slab(edge, i, 2), [0, 0, 0, 0, -0.1]);
+  assert.deepEqual(slab(edge, 0, 0).slice(0, 4), [0, L, 0, L]);
+  assert.equal(edge.floor(1.5, 1.001), 0); assert.equal(edge.floor(1.5, 0.999), -DROP);   // a curb's face is on the line between the cells
+});
+
 test("roads lie lower, with a curb round every block, as in johnson_prompt_demo.blend", () => {
-  assert.deepEqual([DROP, CURB], [0.1, 0.2]);
   for (const seed of [1, 2, 3, 4, 5, 6]) {
     const { world, roads, buildings, room } = makeTown(seed);
     for (const list of [roads.x, roads.y]) {
@@ -65,23 +145,19 @@ test("roads lie lower, with a curb round every block, as in johnson_prompt_demo.
     }
     for (let c = 0; c < room.length; c++) {
       const i = c % world.w, j = Math.floor(c / world.w), on = (list, v) => list.some(([a, b]) => v >= a && v < b);
-      const z = world.ground(i + 0.5, j + 0.5), sloping = !world.level(i, j) && world.corners(world.dirt, i, j).some(Boolean);
+      const z = world.ground(i + 0.5, j + 0.5), sloping = !world.level(i, j);
       if (on(roads.x, i) || on(roads.y, j)) assert.equal(z, -DROP);
       else if (sloping) assert.ok(z >= -DROP && z <= 0, "open ground slopes down to the road");
       else assert.equal(z, 0);
     }
     for (const b of world.boxes) if (b.crate) assert.equal(b.z0, world.floor(b.x0, b.y0, b.z0), "crates stand on level ground");
-    const curbs = world.curbs(), length = curbs.reduce((s, c) => s + Math.max(c.x1 - c.x0, c.y1 - c.y0), 0);
-    assert.equal(curbs.length, 48);   // 16 blocks, with a curb on each side that has a road
-    assert.ok(length > 8 * 140 * 1.2);
-    for (const c of curbs) assert.equal(world.road[world.cell(Math.floor((c.x0 + c.x1) / 2), Math.floor((c.y0 + c.y1) / 2))], 0, "on the sidewalk");
-    for (const a of curbs) for (const b of curbs) assert.ok(a === b || Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) < 1e-6 || Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) < 1e-6, "no overlap");
   }
 });
 
 test("a ray lands on the road or on the sidewalk", () => {
   const w = new World(4, 4);
   for (let i = 0; i < 4; i++) w.road[w.cell(i, 0)] = w.road[w.cell(i, 1)] = 1;
+  w.flat.fill(0, 8);   // curbs
   w.build();
   assert.ok(Math.abs(w.land([1, 0.5, 1], [0, 0, -1]) - 1.1) < 1e-9);
   assert.ok(Math.abs(w.land([1, 3, 1], [0, 0, -1]) - 1) < 1e-9);
@@ -130,5 +206,19 @@ for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) test(`town ${seed}: rooms reachable
     assert.ok(world.free(...end), "ends in the clear");
     if (!world.crate[world.cell(Math.floor(to[0]), Math.floor(to[1]))]) assert.ok(Math.hypot(end[0] - to[0], end[1] - to[1]) < 1.8, `ended ${end} for ${to}`);
     at = end;
+  }
+});
+
+test("wherever the way from one cell to the next is open, there is room to walk it", () => {
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const { world } = makeTown(seed), n = world.w * world.h;
+    let legs = 0;
+    for (const s of world.storeys) for (let j = 0; j < world.h; j++) for (let i = 0; i < world.w; i++) if (s.empty(i, j)) for (const [a, b] of [[1, 0], [0, 1]]) {
+      const to = world.next(s.storey, i, j, a, b);
+      if (Math.floor(to / n) !== s.storey || !s.empty(i + a, j + b)) continue;
+      legs++;
+      assert.ok(world.clear([i + 0.5, j + 0.5, s.z], [i + a + 0.5, j + b + 0.5, s.z], BODY - 1e-4), `${seed}: storey ${s.storey}, ${i} ${j} to ${i + a} ${j + b}`);
+    }
+    assert.ok(legs > 20000);
   }
 });

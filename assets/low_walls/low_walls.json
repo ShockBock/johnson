@@ -1,0 +1,129 @@
+{
+ "units": "meters, z up",
+ "textures": {
+  "albedo": "low_walls_albedo.webp",
+  "normal": "low_walls_normal.webp",
+  "roughness": "low_walls_roughness.webp",
+  "metallic": "low_walls_metallic.webp"
+ },
+ "materials": ["low_walls"],
+ "assets": {
+  "low_walls_fence_1": {
+   "file": "low_walls_fence_1.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [43],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 1.0]
+    ]
+   ],
+   "fen": ["fen3000", "fen3001"]
+  },
+  "low_walls_fence_2": {
+   "file": "low_walls_fence_2.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [43],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 1.0]
+    ]
+   ],
+   "fen": ["fen2000", "fen2001", "fen5000", "fen5001"]
+  },
+  "low_walls_fence_3": {
+   "file": "low_walls_fence_3.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [43],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 1.0]
+    ]
+   ],
+   "fen": ["fen7000", "fen7001", "fen9009"]
+  },
+  "low_walls_fence_broken": {
+   "file": "low_walls_fence_broken.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [75],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 1.0]
+    ]
+   ],
+   "fen": []
+  },
+  "low_walls_fence_brace_left": {
+   "file": "low_walls_fence_brace_left.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [28],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 1.0]
+    ]
+   ],
+   "fen": []
+  },
+  "low_walls_fence_brace_right": {
+   "file": "low_walls_fence_brace_right.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [28],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 1.0]
+    ]
+   ],
+   "fen": []
+  },
+  "low_walls_fence_short_left": {
+   "file": "low_walls_fence_short_left.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [28],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.3, 1.0]
+    ]
+   ],
+   "fen": ["fen9010", "fen9011", "fen9012", "fen9013"]
+  },
+  "low_walls_fence_short_right": {
+   "file": "low_walls_fence_short_right.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [28],
+   "collision": [
+    [
+     [0.3, -0.3, 0, 0.5, 0.5, 1.0]
+    ]
+   ],
+   "fen": ["fen9000", "fen9001", "fen9006", "fen9007", "fen9008"]
+  },
+  "low_walls_fence_post": {
+   "file": "low_walls_fence_post.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [35],
+   "collision": [
+    [
+     [0.3, 0.3, 0, 0.5, 0.5, 1.0]
+    ]
+   ],
+   "fen": ["fen1000", "fen4000", "fen6000", "fen8000", "fen9002", "fen9003", "fen9004", "fen9005", "fen9014", "fen9015", "fen9016", "fen9017", "fen9018", "fen9019"]
+  }
+ }
+}

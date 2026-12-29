@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """Serve the game on localhost and open it in the default browser. --no-open just serves."""
 import functools, http.server, json, os, sys, threading, urllib.parse, webbrowser
-import fallout2
+import fallout2, mapfiles
 
 link, lock = fallout2.Link(), threading.Lock()
 
 def written():
     """When the server's own files were last changed. The page is read anew on every reload, but these only when starting."""
     try:
-        return [os.path.getmtime(f) for f in (os.path.abspath(__file__), fallout2.__file__)]
+        return [os.path.getmtime(f) for f in (os.path.abspath(__file__), fallout2.__file__, mapfiles.__file__)]
     except OSError:
         return None
 STARTED = written()
+stores = mapfiles.stores(os.environ.get("JOHNSON_MAPS") or os.path.dirname(os.path.abspath(__file__)))   # the tests use a folder of their own
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript"}
@@ -51,6 +52,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self.reply(fallout2.browse(urllib.parse.parse_qs(url.query).get("path", [""])[0]))
             except ValueError as e:
                 return self.reply({"problem": str(e)}, 400)
+        store, _, one = name.partition("/")
+        if store in stores:
+            try:
+                return self.reply(stores[store].read(one) if one else stores[store].list())
+            except ValueError as e:
+                return self.reply({"problem": str(e)}, 404)
+            except OSError:
+                return self.reply({"problem": "Can't read the folder."}, 500)
         with lock:
             link.status()
             game = link.game
@@ -84,6 +93,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 self.reply({"problem": str(e)}, 400)
             except OSError:
                 self.reply({"problem": "Can't read that folder, or can't save the setting."}, 400)
+        elif self.path.startswith("/api/") and self.path.split("/")[2] in stores:
+            url = urllib.parse.urlsplit(self.path)
+            store, _, name = urllib.parse.unquote(url.path[5:]).partition("/")
+            try:
+                size = int(self.headers.get("Content-Length", 0))
+                if not 0 < size <= mapfiles.LARGEST:
+                    raise ValueError("This file is too large.")
+                data = self.rfile.read(size)
+                with lock:
+                    self.reply({"saved": stores[store].save(name, data, url.query == "replace")})
+            except (ValueError, AttributeError) as e:
+                self.reply({"problem": str(e)}, 400)
+            except OSError:
+                self.reply({"problem": "Can't write to the folder."}, 500)
         else:
             self.send_error(404)
 

@@ -7,7 +7,7 @@ export const BUFFS = [
   ["Chad's dad", 10, 50, "Assault Rifle", ".223 Pistol", "Leather Armor", [["5mm JHP", 100], [".223 FMJ", 100]]],
   ["Super chad", 15, 75, "Pancor Jackhammer", "Sniper Rifle", "Leather Armor Mark II", [["12 ga. Shotgun Shells", 100], [".223 FMJ", 100]]],
   ["Mega chad", 20, 100, "Minigun", "Plasma Rifle", "Combat Armor", [["5mm JHP", 1000], ["Micro Fusion Cell", 100]]],
-  ["Giga chad", 30, 150, "Rocket Launcher", "Turbo Plasma Rifle", "Combat Armor Mark II", [["Explosive Rocket", 100], ["Micro Fusion Cell", 100]]]
+  ["Giga chad", 30, 150, "Rocket Launcher", "Turbo Plasma Rifle", "Combat Armor Mark II", [["Explosive Rocket", 10], ["Micro Fusion Cell", 100]]]
 ].map(([name, level, skills, left, right, armor, ammo]) => ({ name, level, skills, left: item(left), right: item(right), armor: item(armor), ammo: ammo.map(([n, count]) => [item(n), count]) }));
 
 /**

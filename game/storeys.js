@@ -1,6 +1,12 @@
-import { WALL, FLIGHT, RISERS, STOREY } from "../engine/world.js";
+import { WALL, FLIGHT, RISERS, STOREY, SLAB } from "../engine/world.js";
+import { LOOKS, PARTS } from "../engine/walls.js";
 import { KIND, GROUND } from "../engine/renderer.js";
+import { cross, norm } from "../engine/math.js";
 
+/** The color of a box of a plain wall, by its part and its look. */
+export const partColor = ({ part, look }) => PARTS[part] ?? LOOKS[look]?.color ?? LOW;
+
+const LOW = [0.9, 0.9, 0.9];
 const MERGE = 0.2, SETBACK = 0.3, COUNTER = 0.15, WINDOW = 0.34;   // chances: two rooms are one upstairs, a room has none above it, a partition is a counter, a wall has a window
 const FLOOR = [0.784, 0.784, 0.784], CONCRETE = [0.66, 0.65, 0.63], IRON = [0.24, 0.23, 0.22];
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -111,15 +117,51 @@ export function raise(world, R, { x0, y0, x1, y1 }, below, rooms, name, keep) {
   return outer.flatMap(p => p.edges);
 }
 
-/** Draw the floors and stairs of a world. */
-export function drawStoreys(batch, world) {
-  const { object } = batch, group = (k, x, y) => { batch.group = world.storeys[k]?.block[world.cell(Math.floor(x), Math.floor(y))] ?? 0; };
-  for (const b of world.boxes) if (b.slab) {   // they are ground, like that below
-    group(b.storey, b.x0, b.y0);
-    batch.object = GROUND;
-    batch.add("cube", [b.x1 - b.x0, 0, 0], [0, b.y1 - b.y0, 0], [0, 0, b.z1 - b.z0], [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, b.z0], FLOOR);
+/** Draw ground that leans to its corners [north-west, north-east, south-west, south-east], in metres, as two triangles. */
+export function drawBent(batch, i, j, [nw, ne, sw, se], color) {
+  const half = (x, y, z) => { const n = norm(cross(x, y)); batch.add("tri", x, y, n, [i, j, z], color); };
+  half([1, 0, se - sw], [0, 1, ne - se], sw);
+  half([1, 1, ne - sw], [-1, 0, nw - ne], sw);
+}
+/** Draw a cell of ground that doesn't bend, from z0 up to z1. */
+export const drawBlock = (batch, i, j, z0, z1, color) => batch.add("cube", [1, 0, 0], [0, 1, 0], [0, 0, z1 - z0], [i + 0.5, j + 0.5, z0], color);
+// The ground where it has no tile. Returns false if it is level: the renderer has plain ground of its own
+function drawPlain(batch, world, { i, j, z0, z1, corners }) {
+  const c = world.cell(i, j), color = world.room[c] ? FLOOR : Array(3).fill(world.shade[c] / 255);
+  if (!world.level(i, j)) drawBent(batch, i, j, corners, color);
+  else if (z1 - z0 > SLAB + 1e-6) drawBlock(batch, i, j, z0, z1, color);
+  else if (world.room[c]) batch.add("quad", [1, 0, 0], [0, 1, 0], [0, 0, 1], [i + 0.5, j + 0.5, z1], color);
+  else return false;
+  return true;
+}
+
+/**
+ * Draw the floors of all storeys the same way: the top of each slab, with its tile if it has one, and its sides where they show.
+ * names: for each node (storey * w * h + cell) the name of its tile and, for one that isn't flat, how high it stands: {name, z}.
+ * Returns what Renderer.setWorld needs of it: {ground: the flat tiles, covered: the cells of the ground with a tile}.
+ */
+export function drawFloors(batch, world, tiles = null, names = new Map()) {
+  const { object } = batch, n = world.w * world.h, ground = [], covered = new Uint8Array(n);
+  batch.object = GROUND;
+  for (const s of world.slabs) {
+    const { storey, i, j, x0, y0, x1, y1, z1 } = s, c = world.cell(i, j), tile = tiles && names.get(storey * n + c);
+    batch.group = storey ? world.storeys[storey].block[c] : 0;
+    if (tile) {
+      if (!storey) { covered[c] = 1; if (z1 - s.z0 > SLAB + 1e-6 && world.level(i, j)) drawBlock(batch, i, j, s.z0, z1 - 0.002, FLOOR); }
+      if (tiles.isSquare(tile.name)) tiles.square(ground, tile.name, i, j, tile.heights ?? s.corners, batch.group);
+      else tiles.add(batch, tile.name, i + 0.5, j + 0.5, tile.z, 0, KIND.solid);
+    } else if (!storey && drawPlain(batch, world, s)) covered[c] = 1;
+    else if (storey) { batch.add("quad", [x1 - x0, 0, 0], [0, y1 - y0, 0], [0, 0, 1], [(x0 + x1) / 2, (y0 + y1) / 2, z1], FLOOR); }   // the renderer has plain ground of its own
+    for (const { x0, y0, x1, y1, out: [a, b] } of s.sides) batch.add("quad", [-b * (x1 - x0), a * (y1 - y0), 0], [0, 0, SLAB], [a, b, 0], [(x0 + x1) / 2, (y0 + y1) / 2, z1 - SLAB / 2], FLOOR);
   }
   batch.object = object;
+  batch.group = 0;
+  return { ground, covered };
+}
+
+/** Draw the stairs of a world. */
+export function drawStairs(batch, world) {
+  const group = (k, x, y) => { batch.group = world.storeys[k]?.block[world.cell(Math.floor(x), Math.floor(y))] ?? 0; };
   for (const b of world.boxes) if (b.step) { group(b.storey, b.x0 + 1e-6, b.y0 + 1e-6); batch.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, CONCRETE); }
   const W = 0.045, HIGH = 0.9;
   for (const f of world.flights) {

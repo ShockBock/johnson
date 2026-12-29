@@ -1,7 +1,7 @@
 import { add, mad, norm, mix, lerp, clamp, smooth, qrot, qmul, qinv, qaxis, qbetween } from "../engine/math.js";
 import { TURN, LIMB, THIGH, SHIN, UPPER, FORE, joints, sample, blend, frames, strikesAt, has, takeArms, takeLegs, turnPart, turnOf, limbOf, put, armed, reachFor } from "./poses.js";
 import { MODELS } from "./weapons.js";
-import { stand, brace, stride } from "./stance.js";
+import { stand, brace, stride, swagger, stagger } from "./stance.js";
 
 const FPS = 10;                 // Fallout's own for most of its critters
 const FADE = 0.11;              // seconds to go from one move to another
@@ -36,7 +36,7 @@ const pair = ([a, b], t) => Array.isArray(a) ? mix(a, b, t) : lerp(a, b, t);
 export class Animator {
   pose = null;
   gesture = null;              // a short move played once: {move, t, hurt}
-  #key = ""; #from = null; #fade = 1; #fidget = -1; #refs = new Map();
+  #key = ""; #from = null; #fade = 1; #fidget = -1; #refs = new Map(); #time = 0;
 
   /** Play a move once: being hit, dodging, reaching for something. */
   play(move, { fps = FPS, hurt = false } = {}) { if (move && has(move)) this.gesture = { move, t: 0, fps, hurt }; }
@@ -45,6 +45,7 @@ export class Animator {
   fidget() { this.#fidget = 0; }
 
   update(c, dt) {
+    this.#time += dt;
     const g = this.gesture;
     if (g && (g.t += dt * g.fps) > frames(g.move) - 1) this.gesture = null;
     if (this.#fidget >= 0) this.#fidget += dt;
@@ -61,6 +62,10 @@ export class Animator {
 
   // [name of what is going on, pose]
   #choose(c) {
+    const [key, pose] = this.#act(c), load = (["go", "idle"].includes(key) || key.endsWith("put_out")) ? c.load * (1 - Math.min(1, c.stance)) : 0;
+    return [key, load ? stagger(pose, load, c.moving, c.gait, this.#time, c.manner) : pose];
+  }
+  #act(c) {
     const w = c.weapon, at = (move, f, loop) => sample(move, f, loop), idle = moveWith(w, "idle"), { sex } = c.sheet;
     const rest = pose => stand(pose, sample(idle, 0), sex, MODELS[w?.model ?? "bare"].set, c.manner);
     if (c.death) return ["death " + c.death.phase, c.death.pose(c)];
@@ -107,6 +112,8 @@ export class Animator {
       if (move !== "walk") takeArms(run, pose);          // a weapon is carried as when walking
       out = blend(pose, run, c.runBlend);
     }
+    const strong = clamp((c.sheet.stat(0) - 5) / 5, 0, 1) * (1 - c.load) * lerp(1, 0.35, c.runBlend);
+    if (strong) out = swagger(out, strong);
     if (Math.abs(a) > 0.05) turnPart(out, "legs", qaxis([0, 0, 1], a));
     return out;
   }

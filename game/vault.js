@@ -1,7 +1,8 @@
-import { World, WALL, LINTEL, SILL, WINDOW_TOP } from "../engine/world.js";
+import { World, STOREY, LINTEL, SILL, WINDOW_TOP } from "../engine/world.js";
 import { KIND, wallKind } from "../engine/renderer.js";
 import { rng } from "../engine/math.js";
 
+const HIGH = STOREY, TILED = { height: HIGH, tiled: true };   // the walls of vaults are tiles, as high as the rock they are cut from: nothing is built on top
 const NARROWEST = 6;    // the least a room or corridor may measure, in cells
 const ROCK = 24;        // cells of rock round the vault
 const DOORS = {          // the wall around each kind of door, and what moves in it
@@ -10,10 +11,10 @@ const DOORS = {          // the wall around each kind of door, and what moves in
 const SHAFT = [4, 3];    // cells an elevator takes up, as in Vault 13: behind its doorway the car on 2 by 2, and machinery on the far walls
 const MACHINES = { h: ["duct", "conduits", "hood", "plain"], v: ["angle_meter", "control", "junction"] };   // from west to east, and from south to north
 // What stands in a shaft, as boxes [x from, to, y from, to, z from, to] from its near corner: the lip around the doorway, the car with its roof, and the ducts on the far wall
-const LIP = [[1.2, 1.3, -0.17, 0, 0, 1.95], [2.7, 2.8, -0.17, 0, 0, 1.95], [1.3, 2.7, -0.17, 0, 1.85, 1.95]];
-const CAR = [[1.14, 2.86, 1.815, 1.86, 0, 1.92], [1.14, 1.185, 0.205, 1.815, 0, 1.92], [2.815, 2.86, 0.205, 1.815, 0, 1.92], [1.185, 1.3, 0.205, 0.25, 0, 1.92], [2.7, 2.815, 0.205, 0.25, 0, 1.92], [1.3, 2.7, 0.205, 0.25, 1.85, 1.92],
+export const LIP = [[1.2, 1.3, -0.17, 0, 0, 1.95], [2.7, 2.8, -0.17, 0, 0, 1.95], [1.3, 2.7, -0.17, 0, 1.85, 1.95]];
+export const CAR = [[1.14, 2.86, 1.815, 1.86, 0, 1.92], [1.14, 1.185, 0.205, 1.815, 0, 1.92], [2.815, 2.86, 0.205, 1.815, 0, 1.92], [1.185, 1.3, 0.205, 0.25, 0, 1.92], [2.7, 2.815, 0.205, 0.25, 0, 1.92], [1.3, 2.7, 0.205, 0.25, 1.85, 1.92],
   [1.14, 2.86, 0.205, 1.86, 1.92, 2.1], [1.34, 2.66, 0.405, 1.66, 2.1, 2.24]];
-const DUCTS = [[0.34, 0.72, 2.8, 3, 0.86, 1.86], [2.34, 2.82, 2.61, 2.87, 0, 1.44], [2.34, 2.82, 2.61, 3, 1.44, 1.84]];
+export const DUCTS = [[0.34, 0.72, 2.8, 3, 0.86, 1.86], [2.34, 2.82, 2.61, 2.87, 0, 1.44], [2.34, 2.82, 2.61, 3, 1.44, 1.84]];
 const WINDOWS = [5, 3, 2];
 const BROWN = [1.25, 1, 0.8], WHITE = [1, 1, 1];
 
@@ -112,7 +113,7 @@ function dig(elevator) {
 
 // Boxes [along the wall from, to, out from it from, to, z from, to, color, glows?] on `size` cells [along, out]. Loose ones stand clear of the walls
 const STEEL = [0.5, 0.54, 0.56], DARK = [0.28, 0.3, 0.32], PALE = [0.86, 0.87, 0.84], CLOTH = [0.5, 0.42, 0.3], SCREEN = [0.35, 0.95, 0.5];
-const THINGS = {
+export const THINGS = {
   bed: { size: [2, 1], boxes: [[0.05, 1.95, 0, 0.7, 0, 0.3, STEEL], [0.1, 1.9, 0.04, 0.66, 0.3, 0.45, CLOTH], [0.14, 0.5, 0.1, 0.6, 0.45, 0.54, PALE]] },
   cot: { size: [2, 1], boxes: [[0.05, 1.95, 0, 0.7, 0, 0.55, STEEL], [0.1, 1.9, 0.04, 0.66, 0.55, 0.68, PALE]] },
   locker: { size: [1, 1], boxes: [[0.05, 0.49, 0, 0.5, 0, 1.75, STEEL], [0.51, 0.95, 0, 0.5, 0, 1.75, STEEL]] },
@@ -128,6 +129,22 @@ const THINGS = {
   reactor: { loose: true, size: [4, 3], boxes: [[0.1, 3.9, 0.3, 2.7, 0, 0.3, DARK], [0.5, 3.5, 0.7, 2.3, 0.3, 1.5, STEEL], [0.8, 3.2, 0.95, 2.05, 1.5, 1.75, STEEL], [1.1, 1.3, 0.66, 2.34, 0.5, 1.3, [1, 0.62, 0.2], true], [1.9, 2.1, 0.66, 2.34, 0.5, 1.3, [1, 0.62, 0.2], true],
     [2.7, 2.9, 0.66, 2.34, 0.5, 1.3, [1, 0.62, 0.2], true]] }
 };
+/** Furniture on the cells from i, j on, with its back to a side, s, n, w or e. Loose things have none, but are turned the same way: {cells: [i, j][], boxes: as World.props}. */
+export function furniture(name, side, i, j) {
+  const { size: [n, out], boxes, loose } = THINGS[name], flat = side === "s" || side === "n", [sx, sy] = flat ? [n, out] : [out, n], back = loose ? 0 : side === "s" || side === "w" ? 0.24 : 0.05;
+  return {
+    cells: Array.from({ length: sx * sy }, (_, k) => [i + k % sx, j + Math.floor(k / sx)]),
+    boxes: boxes.map(([a0, a1, o0, o1, z0, z1, color, glow]) => {
+      const lo = o0 + back, hi = o1 + back;
+      return { z0, z1, color, glow: !!glow, ...(side === "s" ? { x0: i + a0, x1: i + a1, y0: j + lo, y1: j + hi } : side === "n" ? { x0: i + a0, x1: i + a1, y0: j + 1 - hi, y1: j + 1 - lo }
+        : side === "w" ? { x0: i + lo, x1: i + hi, y0: j + a0, y1: j + a1 } : { x0: i + 1 - hi, x1: i + 1 - lo, y0: j + a0, y1: j + a1 }) };
+    })
+  };
+}
+/** What a column before a wall takes up: [out from the wall, from the middle to either side, z from, to]. */
+export const COLUMN = [[0.42, 0.25, 0, 0.22], [0.26, 0.25, 0.22, 0.5], [0.17, 0.25, 0.5, 1.66], [0.37, 0.34, 1.66, HIGH]];
+export const columnBoxes = (dir, i, j) => COLUMN.map(([out, half, z0, z1]) => ({ z0, z1, ...(dir === "v" ? { x0: i - out, x1: i, y0: j + 0.5 - half, y1: j + 0.5 + half } : { x0: i + 0.5 - half, x1: i + 0.5 + half, y0: j - out, y1: j }) }));
+
 // What each kind of room gets, as far as there is room, and who is in it: [kind of person, from, to]
 const ROOMS = {
   quarters: { things: ["bed", "locker", "desk"], people: [["dweller", 0, 1]] },
@@ -152,7 +169,7 @@ const cellsOf = a => a.rects.flatMap(([x0, y0, x1, y1]) => Array.from({ length: 
 
 /**
  * A vault of one level. Returns {world, spawn, people, areas: {id, kind, rects}[], area: the area of each cell, 0 for rock,
- * tiles: {name, x, y, turns, kind, tint}[] to draw}. The world's doors have {name, leaves} for theirs.
+ * tiles: {name, x, y, turns, kind, tint}[] to draw, things: {name, side, i, j}[], the furniture}. The world's doors have {name, leaves} for theirs.
  */
 export function makeVault(seed) {
   const R = rng(seed), { areas, links, airlock } = plan(R), [w, h] = turn(R, areas), elevator = areas.find(a => a.kind === "elevator"), world = new World(w, h), area = new Uint8Array(w * h);
@@ -166,13 +183,14 @@ export function makeVault(seed) {
   for (let j = 1; j < h; j++) for (let i = 1; i < w; i++) for (const [dir, i1, j1] of [["v", i - 1, j], ["h", i, j - 1]]) {
     const a = areaAt(i, j), b = areaAt(i1, j1), key = pair(a, b);
     if (a === b || open.has(key)) continue;
-    world.setEdge(dir, i, j, {});
+    world.setEdge(dir, i, j, TILED);
     if (!borders.has(key)) borders.set(key, []);
     borders.get(key).push([dir, i, j]);
   }
 
   const taken = (i, j) => world.taken[world.cell(i, j)];
   const used = new Set(), pockets = new Set(), keep = new Uint8Array(w * h), tiles = [];   // edges with something in them, those that doors slide into, and cells to keep clear
+  const things = [];
   const step = ([dir, i, j], k) => dir === "v" ? [dir, i, j + k] : [dir, i + k, j];
   /** The stretches of n edges in a border with nothing in them yet nor a post in their way, and `more` of wall at both ends. */
   const stretches = (border, n, more) => {
@@ -186,7 +204,7 @@ export function makeVault(seed) {
   const put = (name, [dir, i, j], n = 1, kind = dir === "h" ? KIND.wallX : KIND.wallY) =>   // a tile's first cell is at the left, seen from the front
     tiles.push({ name, x: i + 0.5, y: j + (dir === "v" ? n - 0.5 : 0.5), turns: TURNS[dir], kind, tint: WHITE });
   const cut = (e, n, more, kind, boxes, mid) => {
-    for (let k = 0; k < n; k++) world.setEdge(...step(e, k), { kind, boxes: boxes(k), mid });
+    for (let k = 0; k < n; k++) world.setEdge(...step(e, k), { ...TILED, kind, boxes: boxes(k), mid });
     for (let k = -more; k < n + more; k++) (k >= 0 && k < n ? used : pockets).add(String(step(e, k)));
   };
 
@@ -194,7 +212,7 @@ export function makeVault(seed) {
     const more = how === "armored" ? 2 : 1, [ex, ey] = elevator.rects[0], spots = how === "elevator" ? [["h", ex + 1, ey]] : stretches(borders.get(pair(a, b)), 2, more);
     if (!spots.length) continue;   // no room for a second door
     const [dir, i, j] = R.pick(spots), e = [dir, i, j];
-    cut(e, 2, more, "door", k => [k ? [0.7, 1, 0, LINTEL] : [0, 0.3, 0, LINTEL], [0, 1, LINTEL, WALL.full]], dir === "v" ? [i + 0.1, j + 1] : [i + 1, j + 0.1]);
+    cut(e, 2, more, "door", k => [k ? [0.7, 1, 0, LINTEL] : [0, 0.3, 0, LINTEL], [0, 1, LINTEL, HIGH]], dir === "v" ? [i + 0.1, j + 1] : [i + 1, j + 0.1]);
     put(DOORS[how][0], e, 2);
     for (let k = 0; k < 2; k++) for (const back of [0, 1]) { const [, x, y] = step(e, k); keep[world.cell(x - (dir === "v" ? back : 0), y - (dir === "h" ? back : 0))] = 1; }
     world.doors.push({ dir, i, j, open: 0, name: how, leaves: DOORS[how].slice(1) });
@@ -203,8 +221,8 @@ export function makeVault(seed) {
     for (const n of WINDOWS) {
       const spots = stretches(borders.get(pair(a, b)), n, 0);
       if (!spots.length) continue;
-      const e = R.pick(spots), above = [[0, 1, 0, SILL], [0, 1, WINDOW_TOP, WALL.full]];
-      cut(e, n, 0, "window", k => k === 0 ? [[0, 0.7, 0, WALL.full], [0.7, 1, 0, SILL], [0.7, 1, WINDOW_TOP, WALL.full]] : k === n - 1 ? [[0.3, 1, 0, WALL.full], [0, 0.3, 0, SILL], [0, 0.3, WINDOW_TOP, WALL.full]] : above);
+      const e = R.pick(spots), above = [[0, 1, 0, SILL], [0, 1, WINDOW_TOP, HIGH]];
+      cut(e, n, 0, "window", k => k === 0 ? [[0, 0.7, 0, HIGH], [0.7, 1, 0, SILL], [0.7, 1, WINDOW_TOP, HIGH]] : k === n - 1 ? [[0.3, 1, 0, HIGH], [0, 0.3, 0, SILL], [0, 0.3, WINDOW_TOP, HIGH]] : above);
       put("vault_window_" + n, e, n);
       break;
     }
@@ -241,8 +259,7 @@ export function makeVault(seed) {
       const [fi, fj] = front(e), before = kindAt(fi, fj), cell = world.cell(fi, fj);
       if (COLUMNS.includes(before) && (e[0] === "v" ? j : i) % 5 === 2 && !keep[cell] && !taken(fi, fj) && !world.edge("v", fi, fj) && !world.edge("h", fi, fj) && !world.post(fi, fj) && claim(areas[areaAt(fi, fj) - 1], [[fi, fj]])) {
         put("vault_wall_column" + more, e, 1, kind);
-        for (const [from, to, half, z0, z1] of [[0, 0.42, 0.25, 0, 0.22], [0, 0.26, 0.25, 0.22, 0.5], [0, 0.17, 0.25, 0.5, 1.66], [0, 0.37, 0.34, 1.66, WALL.full]]) world.props.push({ z0, z1,
-          ...(e[0] === "v" ? { x0: i - to, x1: i - from, y0: j + 0.5 - half, y1: j + 0.5 + half } : { x0: i + 0.5 - half, x1: i + 0.5 + half, y0: j - to, y1: j - from }) });
+        world.props.push(...columnBoxes(...e));
         used.add(String(e));
         continue;
       }
@@ -257,7 +274,7 @@ export function makeVault(seed) {
     }
   }
 
-  for (const a of areas) for (const name of ROOMS[a.kind]?.things ?? []) furnish(a, THINGS[name]);
+  for (const a of areas) for (const name of ROOMS[a.kind]?.things ?? []) furnish(a, name);
   world.build();
 
   const people = [];
@@ -272,10 +289,11 @@ export function makeVault(seed) {
     }
   }
   const [x0, y0, x1, y1] = airlock.rects[0];
-  return { world, spawn: [(x0 + x1) / 2 + 0.1, (y0 + y1) / 2 + 0.1], people, areas, area, tiles };
+  return { world, spawn: [(x0 + x1) / 2 + 0.1, (y0 + y1) / 2 + 0.1], people, areas, area, tiles, things };
 
   // Stand something along a wall, or loose with a cell free all round, where it leaves every free cell of the room within reach
-  function furnish(a, { size: [n, out], boxes, loose }) {
+  function furnish(a, name) {
+    const { size: [n, out], loose } = THINGS[name];
     const [x0, y0, x1, y1] = a.rects[0], spots = [];
     for (const side of loose ? ["s", "w"] : ["s", "w", "n", "e"]) {
       const flat = side === "s" || side === "n", [sx, sy] = flat ? [n, out] : [out, n], edge = loose ? 1 : 0;
@@ -291,12 +309,8 @@ export function makeVault(seed) {
     const far = R.chance(0.75) ? ({ side }) => side === "n" || side === "e" ? 0 : 1 : () => 0;   // mostly where the camera sees it, not behind a near wall
     for (const { side, i, j, cells } of shuffle(spots).sort((a, b) => far(a) - far(b)).slice(0, 6)) {
       if (!claim(a, cells)) continue;
-      const back = loose ? 0 : side === "s" || side === "w" ? 0.24 : 0.05;
-      for (const [a0, a1, o0, o1, z0, z1, color, glow] of boxes) {
-        const lo = o0 + back, hi = o1 + back;
-        world.props.push({ z0, z1, color, glow: !!glow, ...(side === "s" ? { x0: i + a0, x1: i + a1, y0: j + lo, y1: j + hi } : side === "n" ? { x0: i + a0, x1: i + a1, y0: j + 1 - hi, y1: j + 1 - lo }
-          : side === "w" ? { x0: i + lo, x1: i + hi, y0: j + a0, y1: j + a1 } : { x0: i + 1 - hi, x1: i + 1 - lo, y0: j + a0, y1: j + a1 }) });
-      }
+      world.props.push(...furniture(name, side, i, j).boxes);
+      things.push({ name, side, i, j });
       return;
     }
   }

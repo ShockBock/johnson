@@ -10,9 +10,10 @@ import { BUFFS, applyBuff } from "./buffs.js";
 import { clamp } from "../engine/math.js";
 import { el } from "./dom.js";
 import { volumes } from "./title.js";
+import { mapList } from "./maplist.js";
 
 /** A small window with a heading. key(code) handles keys while it is open. */
-function panel(title, close, keys, ...inner) {
+export function panel(title, close, keys, ...inner) {
   return {
     root: el(".screen.dim", { onclick: e => { if (e.target === e.currentTarget) close(); } }, el(".panel.metal", {}, el("h2", {}, title), ...inner)),
     key(code) { if (code === "Escape") close(); else keys[code]?.(); }
@@ -71,6 +72,28 @@ export function amountBox(name, max, start, label, ok, cancel) {
   };
 }
 
+/* ---- the squad ---- */
+
+const vitals = c => `${c.hp}/${c.sheet.maxHp}`;
+
+/** Pick one of the squad close by. */
+function memberMenu(title, list, close, pick) {
+  return panel(title, close, Object.fromEntries(list.map((c, i) => ["Digit" + (i + 1), () => pick(c)])),
+    el(".places.one.glass", {}, ...list.map((c, i) => el("button", { onclick: () => pick(c) }, el("span", {}, `${i + 1}  ${c.sheet.short}`), el("span", {}, vitals(c))))),
+    el("button.word", { onclick: close }, "CANCEL"));
+}
+export const patientMenu = (game, skill, close, pick) => memberMenu(skill.toUpperCase(), game.close, close, pick);
+export const giveMenu = (game, close, pick) => memberMenu("GIVE TO", game.close.filter(c => c !== game.player), close, pick);
+
+/** Date, time and how everyone is. */
+export function pipBoy(game, close) {
+  const { clock, squad } = game;
+  return panel("PIP BOY", close, { KeyP: close, KeyZ: () => { close(); game.rest(); } },
+    el(".keys.glass", {}, el("b", {}, weekday(clock)), el("span", {}, dayOf(clock)), el("b", {}, "Time"), el("span", {}, clockText(hourOf(clock)))),
+    el(".keys.glass", {}, ...squad.flatMap(c => [el("b", {}, c.sheet.short), el("span", {}, c.dead ? "Dead" : [vitals(c), ...c.hurts, ...(c.laden ? ["overloaded"] : [])].join(", "))])),
+    el(".ends", {}, el("button.word", { onclick: () => { close(); game.rest(); } }, "REST"), el("button.word", { onclick: close }, "DONE")));
+}
+
 /* ---- skilldex and options ---- */
 
 export function skilldex(game, close) {
@@ -82,10 +105,10 @@ export function skilldex(game, close) {
 }
 
 const KEYS = [
-  ["Left click", "act: walk, look, loot or attack"], ["Double-click", "run"], ["Right click", "change cursor"], ["Wheel", "zoom"],
-  ["B", "other hand"], ["N", "attack mode"], ["R", "reload"], ["I", "inventory"], ["C", "character"], ["S", "skilldex"],
-  ["Q, E", "crouch, prone"], ["Z", "rest"], ["A", "start combat"], ["Space", "end turn / pause"], ["Enter", "end combat"], ["T", "turns / real time"],
-  ["Arrows, edges", "scroll"], ["Home", "back to you"], ["G", "grid"]
+  ["Left click", "act: walk, look, loot or attack"], ["Double-click", "run"], ["1 to 6", "select; twice: show"], ["A, 0", "select all"], ["Shift", "add to selection"], ["Right click", "change cursor"], ["Wheel", "zoom"],
+  ["B", "other hand"], ["N", "attack mode"], ["R", "reload"], ["I", "inventory"], ["C", "character"], ["S", "skilldex"], ["P", "Pip Boy"],
+  ["Q, E", "crouch, prone"], ["Z", "rest"], ["F", "start combat"], ["Space", "end turn / pause"], ["Enter", "end combat"], ["T", "turns / real time"],
+  ["Arrows, edges", "scroll"], ["Home", "back to the squad"], ["G", "grid"]
 ];
 
 export function optionsMenu(game, close) {
@@ -97,7 +120,7 @@ export function optionsMenu(game, close) {
         el("button.word", { onclick: act(() => game.toggleTurns()) }, "Combat: " + (game.battle.turns ? "turns" : "real time")),
         el("button.word", { onclick: () => game.open(() => audioMenu(game, close)) }, "Audio"),
         el("button.word", { onclick: () => game.open(() => devMenu(game, close)) }, "Dev override"),
-        el("button.word", { onclick: () => game.toTitle() }, "Quit to title")),
+        el("button.word", { onclick: () => game.toTitle() }, game.testing ? "Back to editor" : "Quit to title")),
       el(".keys.glass", {}, ...KEYS.flatMap(([k, v]) => [el("b", {}, k), el("span", {}, v)]))));
 }
 
@@ -110,8 +133,9 @@ export function audioMenu(game, close) {
 export function locationMenu(game, close) {
   const back = () => game.open(() => devMenu(game, close));
   const go = kind => () => { close(); game.travel(kind); };
-  return panel("NEW LOCATION", back, { Digit1: go("urban"), Digit2: go("vault") },
-    el(".places.one.glass", {}, el("button", { onclick: go("urban") }, el("span", {}, "1  Urban")), el("button", { onclick: go("vault") }, el("span", {}, "2  Vault"))),
+  const load = () => game.open(() => mapList("LOAD MAP", () => game.open(() => locationMenu(game, close)), name => game.visit(name, close)));
+  return panel("NEW LOCATION", back, { Digit1: go("urban"), Digit2: go("vault"), Digit3: go("police"), Digit4: load },
+    el(".places.one.glass", {}, el("button", { onclick: go("urban") }, el("span", {}, "1  Urban")), el("button", { onclick: go("vault") }, el("span", {}, "2  Vault")), el("button", { onclick: go("police") }, el("span", {}, "3  Police station")), el("button", { onclick: load }, el("span", {}, "4  Load map"))),
     el("button.word", { onclick: back }, "CANCEL"));
 }
 
@@ -134,9 +158,9 @@ export function devMenu(game, close) {
   const become = buff => () => {
     if (p.dead || p.action) return say("Not now.");
     applyBuff(p, buff);
-    game.order = null; game.swapNext = false;
+    p.order = null; p.swapNext = false;
     game.sounds.ready(p.weapon, p.pos);
-    say(`You are ${buff.name}.`);
+    say(p === game.leader ? `You are ${buff.name}.` : `${p.name} is ${buff.name}.`);
   };
 
   const act = f => () => { f(); again(); }, on = v => v ? "on" : "off";

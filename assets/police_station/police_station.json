@@ -1,0 +1,365 @@
+{
+ "units": "meters, z up",
+ "textures": {
+  "albedo": "police_station_albedo.webp",
+  "normal": "police_station_normal.webp",
+  "roughness": "police_station_roughness.webp",
+  "metallic": "police_station_metallic.webp"
+ },
+ "materials": {
+  "police_station": {
+   "alpha": "opaque"
+  },
+  "caves": {
+   "set": "../caves/caves.json"
+  }
+ },
+ "assets": {
+  "police_station_wall_1": {
+   "file": "police_station_wall_1.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [100],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 1.9]
+    ]
+   ]
+  },
+  "police_station_wall_2": {
+   "file": "police_station_wall_2.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [100],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 1.9]
+    ]
+   ]
+  },
+  "police_station_wall_3": {
+   "file": "police_station_wall_3.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [100],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 1.9]
+    ]
+   ]
+  },
+  "police_station_wall_4": {
+   "file": "police_station_wall_4.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [100],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 1.9]
+    ]
+   ]
+  },
+  "police_station_wall_short": {
+   "file": "police_station_wall_short.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [100],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.3, 1.9]
+    ]
+   ]
+  },
+  "police_station_wall_short_left": {
+   "file": "police_station_wall_short_left.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [100],
+   "collision": [
+    [
+     [0.3, -0.3, 0, 0.5, 0.5, 1.9]
+    ]
+   ]
+  },
+  "police_station_column": {
+   "file": "police_station_column.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [116],
+   "collision": [
+    [
+     [0.3, 0.3, 0, 0.5, 0.5, 1.9]
+    ]
+   ]
+  },
+  "police_station_corner": {
+   "file": "police_station_corner.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [316],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 1.9],
+     [-0.5, 0.3, 0, 0.3, 0.5, 1.9]
+    ]
+   ]
+  },
+  "police_station_window": {
+   "file": "police_station_window.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [204],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 1.0],
+     [0.3, -0.5, 1.0, 0.5, -0.3, 1.8],
+     [0.3, 0.3, 1.0, 0.5, 0.5, 1.8],
+     [0.3, -0.5, 1.8, 0.5, 0.5, 1.9]
+    ]
+   ]
+  },
+  "police_station_lintel": {
+   "file": "police_station_lintel.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [16],
+   "collision": [
+    [
+     [0.3, -0.5, 1.8, 0.5, 0.5, 1.9]
+    ]
+   ]
+  },
+  "police_station_wall_1_tall": {
+   "file": "police_station_wall_1_tall.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [100],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "police_station_wall_2_tall": {
+   "file": "police_station_wall_2_tall.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [100],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "police_station_wall_3_tall": {
+   "file": "police_station_wall_3_tall.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [100],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "police_station_wall_4_tall": {
+   "file": "police_station_wall_4_tall.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [100],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "police_station_wall_short_tall": {
+   "file": "police_station_wall_short_tall.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [100],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.3, 2.0]
+    ]
+   ]
+  },
+  "police_station_wall_short_left_tall": {
+   "file": "police_station_wall_short_left_tall.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [100],
+   "collision": [
+    [
+     [0.3, -0.3, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "police_station_column_tall": {
+   "file": "police_station_column_tall.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [116],
+   "collision": [
+    [
+     [0.3, 0.3, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "police_station_corner_tall": {
+   "file": "police_station_corner_tall.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [316],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 2.0],
+     [-0.5, 0.3, 0, 0.3, 0.5, 2.0]
+    ]
+   ]
+  },
+  "police_station_window_tall": {
+   "file": "police_station_window_tall.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [204],
+   "collision": [
+    [
+     [0.3, -0.5, 0, 0.5, 0.5, 1.0],
+     [0.3, -0.5, 1.0, 0.5, -0.3, 1.8],
+     [0.3, 0.3, 1.0, 0.5, 0.5, 1.8],
+     [0.3, -0.5, 1.8, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "police_station_lintel_tall": {
+   "file": "police_station_lintel_tall.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [16],
+   "collision": [
+    [
+     [0.3, -0.5, 1.8, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "police_station_wall_1_rock": {
+   "file": "police_station_wall_1_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [76],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "police_station_wall_2_rock": {
+   "file": "police_station_wall_2_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [76],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "police_station_wall_3_rock": {
+   "file": "police_station_wall_3_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [76],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "police_station_wall_4_rock": {
+   "file": "police_station_wall_4_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [76],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "police_station_wall_short_rock": {
+   "file": "police_station_wall_short_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [76],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.3, 0.5, 2.0],
+     [0.3, -0.5, 0, 0.5, 0.3, 2.0]
+    ]
+   ]
+  },
+  "police_station_wall_short_left_rock": {
+   "file": "police_station_wall_short_left_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [76],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.3, 0.5, 2.0],
+     [0.3, -0.3, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "police_station_column_rock": {
+   "file": "police_station_column_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [80],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  },
+  "police_station_corner_rock": {
+   "file": "police_station_corner_rock.glb",
+   "cells": [
+    [0, 0]
+   ],
+   "vertices": [184],
+   "collision": [
+    [
+     [-0.5, -0.5, 0, 0.5, 0.5, 2.0]
+    ]
+   ]
+  }
+ }
+}

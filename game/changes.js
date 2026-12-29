@@ -1,7 +1,7 @@
 /** The kinds of change, in the order they are shown. */
 export const KINDS = ["UI", "Gameplay", "Graphics", "Sound effects", "Music", "Other"];
 
-const FO2 = "Black Isle Studios, 1998", MORGAN = "Morgan, 1998", CE = "Batalov, 2022", GOATBOY = "GoatBoy, 2026", INGSOC = "INGSOC1984, 2026", BLENDER = "Blender Foundation, 2026", VAN_BUREN = "Abdurakhman, no date";
+const FO2 = "Black Isle Studios, 1998", MORGAN = "Morgan, 1998", CE = "Batalov, 2022", GOATBOY = "GoatBoy, 2026", INGSOC = "INGSOC1984, 2026", BLENDER = "Blender Foundation, 2026", VAN_BUREN = "Abdurakhman, no date", TACTICS = "Micro Forté, 2001";
 
 /**
  * What changed in each commit, newest first: {commit, date, title, and a list for each kind}. A change is its text, or [text, citation]
@@ -10,7 +10,49 @@ const FO2 = "Black Isle Studios, 1998", MORGAN = "Morgan, 1998", CE = "Batalov, 
  */
 export const CHANGES = [
   {
-    commit: null, date: "2026-12-26", title: "Upper storeys, blood and explosions",
+    commit: null, date: "2026-12-29", title: "Companions",
+    UI: [
+      "After making a character, choose companions from six ready-made ones",
+      ["New interface bar: a tab with a health bar for each of the squad, both hands, and buttons for stances", TACTICS],
+      "Pip Boy: date, time, how everyone is, and rest",
+      "Settings: Mod tools, with a map editor. It can also generate a town or a vault to start from",
+      "Map editor: draw roads and buildings, paint floors and walls, save prefabs, undo, and play the map from the cursor",
+      "Dev override: New location can load a map from the editor",
+      "Dev override: New location has a derelict police station",
+      ["Campaign designer in Mod tools: plan areas, characters and quests as linked cards, with warnings for loose ends", "Avellone, no date"],
+      ["Campaign designer: fronts and grim portents for the grander arcs", "Shea, 2018"],
+      ["Campaign designer: hero's journey worksheet for major characters and companions", "Vogler, 1998"],
+      "Campaign designer: headers, bold, italic, underline, lists and links in all text boxes"
+    ],
+    Gameplay: [
+      ["Control up to six characters: 1 to 6 selects one, A all, Shift adds to the selection", TACTICS],
+      ["Half your Charisma, rounded down, is how many companions may come along", "GameBanshee, no date"],
+      "In turn-based combat everyone in the squad has a turn of their own",
+      ["Companions have colonial American names", "see Names in ATTRIBUTIONS.md"],
+      "Everyone starts with a 10mm pistol, 20 rounds and 5 Stimpaks",
+      "Boxes and low walls no longer come 1.5 m high, only 0.5 m and 1 m",
+      "Doorways are a full 1 m wide between their frames, and high enough for everyone",
+      ["Things have weight. With too much to carry, people stagger along bent over and can't run", FO2],
+      "Companions set off, attack and change stance one after the other in real time",
+      "A selects all of the squad, and F starts combat",
+      "First Aid and Doctor work on others nearby, and the inventory can give them things"
+    ],
+    Graphics: [
+      ["Wooden fences around some lots in towns, also in the map editor", FO2],
+      ["Map editor: walls of a derelict police station, for above ground and below", FO2],
+      "Blood no longer runs over the edges of upper floors",
+      "Buildings are gray boxes again, built to a new plan: 1.9 m walls round the outside of whole floor tiles, with caps and trims on top",
+      "Curbs are solid gray blocks for now, and all other ground bends down to the road beside it",
+      "Map editor: lower a piece of ground by 0.1 m, and the ground around it bends down to it",
+      "Map editor: Page Up and Page Down move what is selected",
+      "Strong characters swagger"
+    ],
+    Other: [
+      "Floors on the ground and upstairs now work the same way, ready for holes in them"
+    ]
+  },
+  {
+    commit: "eddf2d5", date: "2026-12-26", title: "Upper storeys, blood and explosions",
     UI: [
       "Click on stairs to go up or down, or on a floor to walk there by the stairs",
       "Options: Audio, with the volumes of sound effects and music",

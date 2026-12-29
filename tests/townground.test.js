@@ -2,47 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { World, STEP } from "../engine/world.js";
-import { readGlb } from "../engine/tiles.js";
 import { rng } from "../engine/math.js";
 import { Camera } from "../engine/camera.js";
 import { findPath } from "../engine/nav.js";
 import { makeTown } from "../game/town.js";
-import { chooseTiles, fitting, settle } from "../game/ground.js";
+import { chooseTiles, fitting, settle, CURB } from "../game/ground.js";
 
 const info = {};
-for (const set of ["desert", "road", "curb"]) for (const [name, a] of Object.entries(JSON.parse(readFileSync(new URL(`../assets/${set}/${set}.json`, import.meta.url))).assets)) info[name] = { ...a, set };
+for (const set of ["desert", "road"]) for (const [name, a] of Object.entries(JSON.parse(readFileSync(new URL(`../assets/${set}/${set}.json`, import.meta.url))).assets)) info[name] = { ...a, set };
 const SEEDS = Array.from({ length: 30 }, (_, k) => k + 1), towns = new Map(), town = s => { if (!towns.has(s)) towns.set(s, makeTown(s)); return towns.get(s); };
+info[CURB] = { set: "curb" };
 
-// The highest surface of a tile over a point of its cell, both from 0 to 1. The triangles are sorted into a grid, as there are many questions
-const N = 16, meshes = {};
-function mesh(name) {
-  return meshes[name] ??= (() => {
-    const b = readFileSync(new URL(`../assets/${info[name].set}/${info[name].file}`, import.meta.url)), [{ data }] = readGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
-    const grid = Array.from({ length: N * N }, () => []);
-    for (let k = 0; k < data.length; k += 36) {
-      const t = [0, 12, 24].map(o => [data[k + o] + 0.5, data[k + o + 1] + 0.5, data[k + o + 2]]), [p, q, r] = t, area = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
-      if (Math.abs(area) < 1e-9) continue;
-      const cell = (axis, f) => Math.min(N - 1, Math.max(0, Math.floor(f(...t.map(c => c[axis])) * N + (f === Math.max ? 1e-6 : -1e-6))));
-      for (let j = cell(1, Math.min); j <= cell(1, Math.max); j++) for (let i = cell(0, Math.min); i <= cell(0, Math.max); i++) grid[j * N + i].push([p, q, r, area]);
-    }
-    return grid;
-  })();
-}
-function top(name, x, y) {
-  let best = -Infinity;
-  for (const [p, q, r, area] of mesh(name)[Math.min(N - 1, Math.floor(y * N)) * N + Math.min(N - 1, Math.floor(x * N))]) {
-    const u = ((x - p[0]) * (r[1] - p[1]) - (y - p[1]) * (r[0] - p[0])) / area, v = ((q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0])) / area;
-    if (u > -1e-5 && v > -1e-5 && u + v < 1 + 1e-5) best = Math.max(best, p[2] + u * (q[2] - p[2]) + v * (r[2] - p[2]));
-  }
-  return best;
-}
-/** Height of what is drawn for a tile, at a point of its cell. */
-function drawn({ name, heights, z }, x, y) {
-  if (!heights) return z + top(name, x, y);
-  const [nw, ne, sw, se] = heights;
-  if (info[name].set === "curb") return nw + top(name, x, y);   // level, but may have rubble on it
-  return x >= y ? sw + (se - sw) * x + (ne - se) * y : sw + (nw - sw) * y + (ne - nw) * x;
-}
 /** A square road round a block, so that there are curbs of all kinds, with open ground and cracks at random. */
 function ring(seed) {
   const size = 24, world = new World(size, size), R = rng(seed);
@@ -61,16 +31,12 @@ test("town ground: every cell outdoors has the tile that fits its corners, and n
     const t = town(seed), { world, room } = t, tiles = byCell(t);
     assert.equal(t.ground.length, room.filter(r => !r).length);
     for (let j = 0; j < world.h; j++) for (let i = 0; i < world.w; i++) {
-      const g = tiles[world.cell(i, j)], at = `${seed}: ${i}, ${j} ${g?.name}`;
-      if (room[world.cell(i, j)]) { assert.equal(g, undefined); assert.ok(world.level(i, j) && world.ground(i + 0.5, j + 0.5) === 0, at); continue; }
-      const a = info[g.name], dirt = world.corners(world.dirt, i, j), z = world.corners(world.height, i, j), high = Math.max(...z), low = z.map(v => high - v).join("");
-      assert.ok(Math.max(...z) - Math.min(...z) <= 1 && low !== "0110" && low !== "1001", at);
+      const c = world.cell(i, j), g = tiles[c], at = `${seed}: ${i}, ${j} ${g?.name}`;
+      if (room[c]) { assert.equal(g, undefined); assert.ok(world.level(i, j) && world.ground(i + 0.5, j + 0.5) === 0, at); continue; }
+      const a = info[g.name], dirt = world.corners(world.dirt, i, j), z = world.corners(world.height, i, j);
       if (dirt.every(Boolean)) { assert.equal(a.set, "desert", at); assert.equal(a.corners, world.corners(world.cracked, i, j).join(""), at); assert.deepEqual(g.heights, z.map(v => v * STEP)); continue; }
-      assert.equal(a.corners, dirt.join(""), at);
-      if (world.road[world.cell(i, j)]) { assert.equal(a.set, "road", at); assert.deepEqual(g.heights.map(v => v - a.level), [0, 0, 0, 0], at); continue; }
-      assert.equal(a.set, "curb", at);
-      assert.equal(a.curb ?? "", { "0000": "", "0011": "S", "1100": "N", "1010": "W", "0101": "E", "1011": "SW", "0111": "SE", "1110": "NW", "1101": "NE", "0010": "SW inner", "0001": "SE inner", "1000": "NW inner", "0100": "NE inner" }[low], at);
-      assert.equal(g.z ?? g.heights[0], high * STEP, at);
+      if (world.road[c]) { assert.equal(a.set, "road", at); assert.equal(a.corners, dirt.join(""), at); assert.deepEqual(g.heights, [-STEP, -STEP, -STEP, -STEP], at); continue; }
+      assert.equal(g.name, CURB, at); assert.deepEqual(g.heights, [0, 0, 0, 0], at + " never bends");
     }
   }
 });
@@ -81,22 +47,21 @@ test("town ground: the same seed gives the same ground, and another seed another
   assert.notEqual(key(1), key(2));
 });
 
-test("town ground: gutters, lines and damaged paving are where they belong", () => {
-  const seen = new Set(), DAMAGED = ["curb_17", "curb_18", "curb_19"];
+test("town ground: plain asphalt and lines are where they belong", () => {
+  const seen = new Set();
   for (const seed of SEEDS) {
     const t = town(seed), { world, roads } = t, tiles = byCell(t), at = (i, j) => world.inside(i, j) ? tiles[world.cell(i, j)] : undefined;
-    const whole = (g, side) => !!g && info[g.name].set === "curb" && info[g.name].corners === "0000" && (info[g.name].curb ?? "").split(" ")[0].includes(side);
     const crossing = (list, a) => list.some(([from, to]) => a >= from && a < to);
     for (const g of t.ground) {
       const { name, i, j } = g, line = { x: [roads.y, j, roads.x, i], y: [roads.x, i, roads.y, j] }[info[name].line];
       seen.add(name);
-      for (const [gutter, a, b, side] of [["road_01", 0, 1, "S"], ["road_05", 0, -1, "N"], ["road_03", 1, 0, "W"], ["road_09", -1, 0, "E"]]) if (name === gutter) assert.ok(whole(at(i + a, j + b), side), `${seed}: ${name} ${i}, ${j}`);
-      if (name === "road_04") assert.ok(info[at(i + 1, j + 1).name].curb === "SW");
+      assert.ok(!["road_01", "road_03", "road_04", "road_05", "road_09"].includes(name), "no gutters");
+      
+if (info[name].set === "road" && info[name].corners === "0000" && [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([a, b]) => at(i + a, j + b)?.name === CURB)) assert.equal(name, "road_02", "plain beside a curb");
       if (line) assert.ok(line[0].some(([from, to]) => to - from === 7 && line[1] === from + 3) && !crossing(line[2], line[3]), `${seed}: ${name} ${i}, ${j}`);
-      if (DAMAGED.includes(name)) for (const [a, b] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) assert.ok(!DAMAGED.includes(at(i + a, j + b)?.name), "two damaged ones together");
     }
   }
-  for (const [name, a] of Object.entries(info)) if ((a.curb && !a.curb.includes("inner")) || a.set === "desert") assert.ok(seen.has(name), name + " is never used");
+  for (const [name, a] of Object.entries(info)) if (a.set === "desert") assert.ok(seen.has(name), name + " is never used");
 });
 
 test("town ground: yellow lines fade out where paint or asphalt is gone, and are cut off only at crossings", () => {
@@ -122,50 +87,25 @@ test("town ground: yellow lines fade out where paint or asphalt is gone, and are
   assert.ok(share > 0.15 && share < 0.6 && n.cut > 20 && n.scuffed > 20, JSON.stringify(n));
 });
 
-test("town ground: heights agree along the side shared by two cells, but for a curb and its gutter", () => {
-  let checked = 0;
-  // Rubble may be out by this much. Around a slab that is loose, in curb_17 and curb_19, there is a crack
-  const LOOSE = ["curb_17", "curb_19"], ROUGH = 0.012, POINTS = [0.03, 0.2, 0.4, 0.49, 0.51, 0.6, 0.8, 0.97], E = 1e-4, worst = {};
-  for (const t of [...SEEDS.slice(0, 10).map(town), ...[1, 2, 3, 4].map(ring)]) {
-    const { world } = t, tiles = byCell(t);
-    for (const g of t.ground) for (const [a, b] of [[1, 0], [0, 1]]) {
-      const o = world.inside(g.i + a, g.j + b) ? tiles[world.cell(g.i + a, g.j + b)] : undefined;
-      if (!o || LOOSE.includes(g.name) || LOOSE.includes(o.name)) continue;
-      for (const p of POINTS) {
-        const one = a ? drawn(g, 1 - E, p) : drawn(g, p, 1 - E), two = a ? drawn(o, E, p) : drawn(o, p, E), off = Math.abs(one - two);
-        checked++;
-        if (off <= ROUGH) continue;
-        const key = [info[g.name].set, info[o.name].set].join("-"), what = `${g.i}, ${g.j} ${g.name} / ${o.name} at ${p}: ${one} ${two}`;
-        // Along the ends of a curb its gutter meets the paving or the slope of the next cell
-        const face = [g, o].some(c => info[c.name].curb && Math.abs((c === g ? one : two) - (c.z - STEP)) < 0.02);
-        if (!face && off > (worst[key]?.off ?? 0)) worst[key] = { off, what };
-      }
+test("town ground: no gaps: cells that bend meet all along their sides, and curbs reach down to the foot of what lies beside them", () => {
+  let curbs = 0, slopes = 0;
+  for (const { world } of [...SEEDS.map(town), ...[1, 2, 3, 4].map(ring)]) {
+    const slab = new Map(world.slabs.filter(s => !s.storey).map(s => [world.cell(s.i, s.j), s]));
+    for (const [c, s] of slab) for (const [a, b, mine, its] of [[1, 0, [1, 3], [0, 2]], [0, 1, [0, 1], [2, 3]]]) {
+      const o = world.inside(s.i + a, s.j + b) && slab.get(c + a + b * world.w);
+      if (!o) continue;
+      const one = mine.map(k => s.corners[k]), two = its.map(k => o.corners[k]);
+      if (String(one) === String(two)) continue;
+      const [high, low, edge] = Math.max(...one) > Math.min(...two) ? [s, o, two] : [o, s, one];
+      assert.ok(world.flat[world.cell(high.i, high.j)] === 0, `${high.i}, ${high.j} should bend`);
+      assert.ok(high.z0 <= Math.min(...edge) - STEP + 1e-9, "a gap below the curb"); curbs++;
+    }
+    for (const s of slab.values()) {
+      if (!world.level(s.i, s.j)) slopes++;
+      for (let n = 0; n < 4; n++) assert.ok(Math.abs(world.ground(s.i + (n & 1 ? 1 - 1e-9 : 0), s.j + (n > 1 ? 1 - 1e-9 : 0)) - s.corners[[2, 3, 0, 1][n]]) < 1e-6, "floor() is what is drawn");
     }
   }
-  assert.ok(checked > 1e5);
-  assert.deepEqual(worst, {});
-});
-
-test("town ground: floor() is the height of what is drawn", () => {
-  const R = rng(5), off = {}, open = g => info[g.name].corners !== "0000";
-  for (const t of [...SEEDS.slice(0, 10).map(town), ...[1, 2, 3, 4].map(ring)]) for (const g of t.ground) for (let n = 0; n < 4; n++) {
-    const x = R(), y = R();
-    (off[g.name] ??= []).push(Math.abs(drawn(g, x, y) - t.world.ground(g.i + x, g.j + y)));
-  }
-  // Slabs that are loose, a grating, drains and splashes: what lies on the ground or is sunk in it does not count
-  const ODD = ["curb_09", "curb_12", "curb_17", "curb_18", "curb_19", "curb_51"];
-  for (const [name, list] of Object.entries(off)) {
-    list.sort((a, b) => a - b);
-    const nine = list[Math.floor(list.length * 0.9)];
-    if (info[name].set !== "curb") assert.ok(list.at(-1) < 1e-6, `${name} ${list.at(-1)}`);
-    else assert.ok(nine < (open({ name }) || ODD.includes(name) ? 0.101 : 0.002), `${name} ${nine}`);   // the face of a curb is rounded, and broken paving has rubble
-  }
-});
-
-test("town ground: all twelve curbs, along a road with bends", () => {
-  const seen = new Set();
-  for (const seed of [1, 2, 3, 4]) for (const g of ring(seed).ground) if (info[g.name].curb) seen.add(info[g.name].curb);
-  assert.equal(seen.size, 12);
+  assert.ok(curbs > 5000 && slopes > 1000, curbs + " " + slopes);
 });
 
 test("town ground: open ground and cracks that no tile has are taken back, whatever they were", () => {
@@ -200,7 +140,8 @@ test("town ground: where a ray lands is on the ground", () => {
   for (const { world } of [...SEEDS.slice(0, 5).map(town), ring(1)]) for (let n = 0; n < 3000; n++) {
     const d = n % 2 ? cam.fwd : [R() - 0.5, R() - 0.5, -R() * 0.4 - 0.02], o = [R() * world.w, R() * world.h, 1.5], t = world.land(o, d), at = k => [0, 1, 2].map(a => o[a] + d[a] * k);
     const [x, y, z] = at(t), before = at(t - 1e-4);
-    assert.ok(z <= world.ground(x, y) + 1e-4 && z >= world.lowest - 1e-6, "not above it");
+    const [p, q] = at(t + 1e-6);   // it may be the face of a curb
+    assert.ok(z <= Math.max(world.ground(x, y), world.ground(p, q)) + 1e-4 && z >= world.lowest - 1e-6, "not above it");
     assert.ok(before[2] >= world.ground(before[0], before[1]) - 1e-4, "nor below it before");
     // It has not gone through a rise on the way
     for (let k = 0; k < 40; k++) { const p = at(t * k / 40); assert.ok(p[2] >= world.ground(p[0], p[1]) - 1e-4); }

@@ -32,7 +32,7 @@ export function volumes(sounds) {
   return [slider("Sound effects", sounds, () => sounds.ui("message")), slider("Music", sounds.music)];
 }
 
-export function settingsScreen({ status, sounds, link, back }) {
+export function settingsScreen({ status, sounds, link, tools, back }) {
   return {
     root: el(".screen.title", {},
       el("h1.small", {}, "Settings"),
@@ -40,8 +40,25 @@ export function settingsScreen({ status, sounds, link, back }) {
         el("button", { onclick: link }, "Link to Fallout 2 folder"),
         el("p.note", {}, status.problem ?? status.path ?? "Not linked"),
         ...volumes(sounds),
+        el("button", { onclick: tools }, "Mod tools"),
         el("button", { onclick: back }, "Back"))),
     key(code) { if (code === "Escape") back(); }
+  };
+}
+
+export function toolsScreen({ maps, campaigns, back }) {
+  const note = el("p.note", { role: "status" });
+  return {
+    root: el(".screen.title", {},
+      el("h1.small", {}, "Mod tools"),
+      el("nav", {},
+        el("button", { disabled: true, title: "Not available yet" }, "Dialogue editor"),
+        el("button", { onclick: maps }, "Map editor"),
+        el("button", { onclick: campaigns }, "Campaign designer"),
+        el("button", { onclick: back }, "Back")),
+      note),
+    say(text) { note.textContent = text; },
+    key(code) { if (code === "Escape") back(); else if (code === "KeyM") maps(); else if (code === "KeyC") campaigns(); }
   };
 }
 

@@ -12,11 +12,14 @@ const SPEED = [1.8, 1.15, 0.6], RUN = 4.9;    // m/s for each stance, and runnin
 const STRIDE = [0.72, 0.5, 0.34], RUN_STRIDE = 1.6;
 const LYING = [[-1.3, 0.65, 0.35, 0.36], [-0.65, 1.3, 0.35, 0.36]];   // hit boxes on the back and on the face
 const STEP = 1.2;                             // m/s up or down a curb
+const LADEN = 0.62, LURCH = 0.3;               // how fast someone with too much to carry walks, and how unevenly
 const DOWN_TIME = 3;                          // seconds on the floor
 
 export class Character {
   stance = 0; stanceGoal = 0;
   path = []; running = false; speed = 0;
+  lag = 0;               // seconds until they set off or change stance, so that a group doesn't move as one
+  load = 0;              // 0 to 1: bent under what they carry
   gait = 0; moving = 0; runBlend = 0; moveDir = 0; stride = 0.7;
   aim = 0; aimTime = 0; aimPoint = null; aimPitch = 0;
   modeIndex = 0; aimed = false;
@@ -32,6 +35,12 @@ export class Character {
   manner = Math.random();   // no two stand quite alike
   hurts = new Set();     // "eyes", "arm", "leg"
   dead = false;
+  // What the player has told them to do, for their own people:
+  order = null;          // an attack waiting to be made: {target, place, weapon}
+  looting = null;        // on the way to go through this body or pile
+  stooping = null;       // bent down to it: {what, left}
+  swapNext = false;      // to the other hand once this attack is over
+  uses = {};             // healing skills used since the last rest
 
   /** side: "player", "friendly", "neutral" or "hostile". bag: what they carry, see Bag. */
   constructor(x, y, yaw, colors, { stance = 0, sheet = new Sheet(), side = "hostile", bag = new Bag() } = {}) {
@@ -48,7 +57,7 @@ export class Character {
 
   /** The weapon in the hand in use. */
   get weapon() { return this.bag.held?.item ?? UNARMED; }
-  get name() { return this.sheet.name; }
+  get name() { return this.sheet.forename ?? this.sheet.name; }
   get mode() { return this.weapon.modes[Math.min(this.modeIndex, this.weapon.modes.length - 1)]; }
   get up() { return this.down <= 0 && !this.dead; }
   get settled() { return this.up && this.fall < 0.05 && Math.abs(this.stance - this.stanceGoal) < 0.15; }
@@ -63,6 +72,9 @@ export class Character {
     const worn = this.bag.worn?.item, { dt, dr } = this.sheet;
     return { dt: dt + (worn?.dt[type] ?? 0), dr: dr + (worn?.dr[type] ?? 0) };
   }
+  /** Do they carry more than they can? */
+  get laden() { return this.bag.weight > this.sheet.carry; }
+  get canRun() { return !this.hurts.has("leg") && !this.laden; }
   /** Action points to walk a metre. */
   get stepCost() { return this.hurts.has("leg") ? 2 : 1; }
 
@@ -78,21 +90,25 @@ export class Character {
     this.anim.play(moveWith(this.weapon, "put_out"), { fps: 14 });
   }
 
-  setStance(s) {
+  /** lag: seconds until they begin. */
+  setStance(s, lag = 0) {
+    this.lag = lag;
     this.stanceGoal = s;
     if (s) this.running = false;
   }
 
   route(world, point, bodies) { return findPath(world, this.pos, point, bodies); }
 
-  /** Walk a route (its first point is where we stand). */
-  follow(points, run) {
+  /** Walk a route (its first point is where we stand). lag: seconds until they set off, unless they are walking already. */
+  follow(points, run, lag = 0) {
     if (!this.up || this.action) return;
-    if (run && !this.hurts.has("leg")) { this.stanceGoal = STAND; this.running = true; } else this.running = false;
+    if (this.path.length) lag = Math.min(lag, this.lag);
+    this.lag = this.speed ? 0 : lag;
+    if (run && this.canRun) { this.stanceGoal = STAND; this.running = true; } else this.running = false;
     this.path = points.slice(1);
   }
 
-  stop() { this.path = []; this.running = false; }
+  stop() { this.path = []; this.running = false; this.lag = 0; }
 
   aimAt(point, seconds = 0.9) { this.aimPoint = point; this.aimTime = seconds; }
 
@@ -106,6 +122,10 @@ export class Character {
   update(dt, world, turns = false) {
     this.shotAge += dt; this.burstAge += dt;
     this.aimTime -= dt;
+    this.lag = turns ? 0 : Math.max(0, this.lag - dt);
+    const { laden } = this;
+    if (laden) this.running = false;
+    this.load = approach(this.load, laden ? 1 : 0, dt * 2);
     if (this.death?.frozen) return;
 
     if (this.push[0] || this.push[1]) {   // sliding after a blast
@@ -119,13 +139,13 @@ export class Character {
     this.fall = approach(this.fall, lying ? 1 : 0, dt * (lying ? 1.7 : RISE));
     if (this.spin) { const a = clamp(this.spin, -9 * dt, 9 * dt); this.yaw += a; this.spin -= a; }   // to fall along the push
     const rate = this.stance > 1 || this.stanceGoal > 1 ? 2.1 : 3.6;
-    this.stance = approach(this.stance, this.stanceGoal, dt * rate);
+    if (!this.lag) this.stance = approach(this.stance, this.stanceGoal, dt * rate);
 
     const aiming = this.aimTime > 0 && this.aimPoint && this.up;
     this.aim = approach(this.aim, aiming ? 1 : 0, dt * (aiming ? 7 : 3));
     if (aiming) this.running = false;
 
-    this.#walk(dt, aiming, turns);
+    this.#walk(dt, aiming, turns, laden);
     this.#settle(dt, world);
 
     if (aiming) {
@@ -162,10 +182,10 @@ export class Character {
     this.yaw += clamp(a, -rate * dt, rate * dt);
   }
 
-  #walk(dt, aiming, turns) {
+  #walk(dt, aiming, turns, laden) {
     if (!this.up) this.path = [];
-    const able = this.up && this.fall < 0.1 && Math.abs(this.stance - this.stanceGoal) < 0.6 && !this.action;
-    const top = this.path.length && able ? (this.running ? RUN : between(SPEED, this.stance)) * (this.hurts.has("leg") ? 0.5 : 1) : 0;
+    const able = this.up && this.fall < 0.1 && Math.abs(this.stance - this.stanceGoal) < 0.6 && !this.action && !this.lag;
+    const top = this.path.length && able ? (this.running ? RUN : between(SPEED, this.stance)) * (this.hurts.has("leg") ? 0.5 : 1) * (laden ? LADEN * (1 + LURCH * Math.sin(this.gait * 4 * Math.PI)) : 1) : 0;
     this.speed = top ? approach(this.speed, top, dt * 14) : 0;
     let step = this.speed * dt, dir = null;
     if (turns && step) this.ap = Math.max(0, this.ap - Math.min(step, this.left()) * this.stepCost);
@@ -181,7 +201,7 @@ export class Character {
     if (dir != null) {
       if (!aiming) this.#turn(dir, dt);
       this.moveDir = angleTo(this.yaw, dir);
-      this.stride = lerp(between(STRIDE, this.stance), RUN_STRIDE, this.runBlend);
+      this.stride = lerp(between(STRIDE, this.stance), RUN_STRIDE, this.runBlend) * lerp(1, 0.75, this.load) * lerp(0.95, 1.05, this.manner);   // no two keep step for long
       this.gait += this.speed * dt / (2 * this.stride);
     }
     this.moving = approach(this.moving, dir != null ? 1 : 0, dt * 6);

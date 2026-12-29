@@ -27,51 +27,28 @@ function house(storeys = 2, w = 8, h = 8) {
   }
   world.setEdge("h", 4, 2, { kind: "door" });
   for (let k = 0; k < storeys - 1; k++) world.addFlight(k, 1 + w - 2 * k, 4, "n");
+  if (storeys) for (let j = 2; j < 2 + h; j++) for (let i = 2; i < 2 + w; i++) world.room[world.cell(i, j)] = 1;
+  world.standWalls();
   return world.build();
 }
 
-test("upper floors are tiled as in johnson_prompt_demo.blend, with short tiles where outer walls stand", () => {
-  // The demo's room is 4 x 4 cells: tiles of 1 m, and of 0.8 m along the two sides whose walls stand on its cells. Turned half round, as in world.test.js
-  const w = new World(8, 8), s = w.addStorey();
-  for (let k = 1; k < 5; k++) { w.setEdge("h", k, 1, {}); w.setEdge("h", k, 5, {}); w.setEdge("v", 1, k, {}); w.setEdge("v", 5, k, {}); }
-  for (let j = 1; j < 5; j++) for (let i = 1; i < 5; i++) s.floored[w.cell(i, j)] = 1;
-  const slabs = w.build().boxes.filter(b => b.slab), lines = [1.2, 2, 3, 4, 5], want = [];
-  for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) want.push(round({ x0: lines[a], y0: lines[b], z0: 1.9, x1: lines[a + 1], y1: lines[b + 1], z1: 2 }));
-  assert.deepEqual(slabs.map(round).sort(), want.sort());
-  assert.deepEqual([SLAB, STOREY], [0.1, WALL.full]);
-});
-
-test("upper floors run on over the walls inside a building", () => {
-  const w = house();
-  for (let j = 2; j < 10; j++) if (j !== 4) w.setEdge("v", 6, j, {});
-  for (let i = 2; i < 6; i++) w.setEdge("h", i, 6, {});
-  w.build();
-  const at = (i, j) => w.boxes.filter(b => b.slab && Math.floor(b.x0 + 1e-6) === i && Math.floor(b.y0 + 1e-6) === j).map(round);
-  assert.deepEqual(at(6, 6), ["6 6 1.9 7 7 2"]); assert.deepEqual(at(6, 2), ["6 2.2 1.9 7 3 2"]); assert.deepEqual(at(2, 6), ["2.2 6 1.9 3 6.2 2", "2.2 6.2 1.9 3 7 2"]);   // beside a post and a wall
- 
-});
-
-test("floors fill the rooms, run over inner walls and never into an outer one", () => {
+test("every floor tile upstairs is a whole one, and lies on the walls inside a building without cutting into any", () => {
   for (const { world } of [...towns, high]) {
-    const covered = new Float32Array(world.w * world.h * world.storeys.length), n = world.w * world.h;
-    for (const b of world.boxes) {
-      const c = world.cell(Math.floor(b.x0 + 1e-6), Math.floor(b.y0 + 1e-6));
-      if (b.slab) covered[b.storey * n + c] += (b.x1 - b.x0) * (b.y1 - b.y0);
-      const [i, j] = [Math.floor(b.x0 + 1e-6), Math.floor(b.y0 + 1e-6)], s = world.storeys[b.storey], under = world.storeys[b.storey - 1], out = (i, j) => !s?.floored[world.cell(i, j)] && !under?.stair[world.cell(i, j)];
-      if (b.slab) for (const o of world.lookup[c]) if (o !== b && o.storey < b.storey && !o.rail && (o.prop || (out(i - 1, j) && o.x1 < i + 0.201) || (out(i, j - 1) && o.y1 < j + 0.201))) assert.ok(Math.min(b.x1, o.x1) - Math.max(b.x0, o.x0) < 1e-6 || Math.min(b.y1, o.y1) - Math.max(b.y0, o.y0) < 1e-6 || o.z1 <= b.z0 + 1e-6, `${round(b)} | ${round(o)}`);
+    const n = world.w * world.h, seen = new Set(), over = (a, b, k) => Math.min(a[k + 1], b[k + 1]) - Math.max(a[k + "0"], b[k + "0"]);
+    for (const b of world.slabs) if (b.storey) {
+      assert.deepEqual([b.x0, b.y0, b.x1, b.y1], [b.i, b.j, b.i + 1, b.j + 1]);
+      const c = world.cell(b.i, b.j); seen.add(b.storey * n + c);
+      for (const o of world.lookup[c]) if (o !== b && !o.rail && !o.step) assert.ok(["x", "y", "z"].some(k => over(b, o, k) < 1e-6) || o.storey > b.storey, round(b) + " | " + round(o));
     }
-    for (const s of world.storeys.slice(1)) for (let c = 0; c < n; c++) {
-      const area = covered[s.storey * n + c];
-      if (!s.floored[c]) assert.equal(area, 0); else assert.ok(area >= 0.6 && area <= 1 + 1e-6, "" + area);
-    }
+    for (const s of world.storeys.slice(1)) for (let c = 0; c < n; c++) assert.equal(seen.has(s.storey * n + c), !!s.floored[c]);
   }
 });
 
-test("every wall above the ground stands on a wall or a floor, and none on a ruined one", () => {
+test("every wall above the ground stands on a cap or a floor, and none on a ruined one", () => {
   for (const { world } of [...towns, high]) for (const b of world.boxes) {
     if (!b.storey || !b.wall || b.prop || b.z0 > b.storey * STOREY + 1e-6) continue;
     const x = (b.x0 + b.x1) / 2, y = (b.y0 + b.y1) / 2;
-    assert.ok(world.lookup[world.cell(Math.floor(x), Math.floor(y))].some(o => Math.abs(o.z1 - b.z0) < 1e-6 && x > o.x0 && x < o.x1 && y > o.y0 && y < o.y1), round(b));
+    assert.ok(world.lookup[world.cell(Math.floor(x), Math.floor(y))].some(o => (o.slab || o.part === "cap") && Math.abs(o.z1 - b.z0) < 1e-6 && x > o.x0 - 1e-6 && x < o.x1 + 1e-6 && y > o.y0 - 1e-6 && y < o.y1 + 1e-6), round(b));
   }
 });
 
@@ -200,4 +177,28 @@ test("a fight upstairs stays there: blasts, shots and what they leave behind", (
 test("a town with upper storeys is the same each time", () => {
   const key = t => JSON.stringify([t.tiles, t.people, t.buildings, t.world.flights, t.world.storeys.map(s => [...s.crate])]);
   assert.equal(key(makeTown(3)), key(towns[2]));
+});
+
+test("every floor is a slab 0.1 m thick, or 0.2 for curbs by the road, on the ground as well as above it", () => {
+  for (const { world } of [...towns, high]) {
+    const n = world.w * world.h, ground = world.slabs.filter(b => !b.storey);
+    assert.equal(new Set(ground.map(b => world.cell(b.i, b.j))).size, ground.length);
+    assert.equal(ground.length, world.solid.slice(0, n).filter(v => !v).length);
+    for (const b of world.slabs) {
+      assert.ok((Math.abs(Math.min(...b.corners) - SLAB - b.z0) < 1e-9 || !b.storey && world.flat[world.cell(b.i, b.j)] === 0 && Math.abs(b.z1 - 2 * SLAB - b.z0) < 1e-9) && Math.max(...b.corners) === b.z1);
+      if (!b.storey) assert.equal(b.sides.length, 0, "curbs fill the step to the road");
+    }
+    assert.ok(!world.boxes.some(b => b.slab));
+  }
+});
+
+test("a hole in a floor shows its sides and lets shots through, to the ground below", () => {
+  const w = new World(12, 12), s = w.addStorey();
+  for (let j = 2; j < 10; j++) for (let i = 2; i < 10; i++) if (i !== 5 || j !== 5) s.floored[w.cell(i, j)] = 1;
+  w.build();
+  const at = (i, j) => w.slabs.find(b => b.storey && b.i === i && b.j === j).sides.map(e => e.out.join());
+  assert.deepEqual([at(5, 6), at(6, 5), at(5, 4), at(4, 5), at(7, 7)], [["0,-1,0"], ["-1,0,0"], ["0,1,0"], ["1,0,0"], []]);
+  const z = (x, y) => { const h = w.meet([x, y, 3], [0, 0, -9]); assert.equal(h.axis, 2); return Math.round((3 - 9 * h.t) * 1e6) / 1e6; };
+  assert.deepEqual([z(5.5, 5.5), z(6.5, 5.5), z(1, 1)], [0, STOREY, 0]);
+  assert.ok(w.sees([5.5, 5.5, 3], [5.5, 5.5, 1]) && !w.sees([6.5, 5.5, 3], [6.5, 5.5, 1]));
 });

@@ -105,3 +105,33 @@ test("the server links a Fallout 2 folder, reads its sounds and minds who asks",
   const lost = (await get("fallout2")).body;
   assert.ok(!lost.linked && /gone/.test(lost.problem));
 });
+
+test("the server saves, lists and reads maps, minds their names, and never writes over one unasked", async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "johnson-")), folder = path.join(tmp, "maps", "user"), official = path.join(tmp, "maps", "official");
+  const p = spawn("python3", ["-B", new URL("../serve.py", import.meta.url).pathname.replace(/%20/g, " "), "--no-open"], { env: { ...process.env, PORT: "0", JOHNSON_MAPS: tmp, XDG_CONFIG_HOME: tmp, APPDATA: tmp } });
+  t.after(() => { p.kill(); fs.rmSync(tmp, { recursive: true }); });
+  const base = (await new Promise((ok, no) => { p.stdout.once("data", d => ok(String(d))); p.once("exit", () => no(new Error("server ended"))); })).match(/http:\S+\//)[0], Origin = base.slice(0, -1);
+  const get = async at => { const r = await fetch(base + "api/maps" + at); return [r.status, await r.json()]; }, body = more => JSON.stringify({ format: "johnson-map", ...more });
+  const post = async (name, data, origin = Origin) => { const r = await fetch(base + "api/maps/" + name, { method: "POST", body: data, headers: origin ? { Origin: origin } : {} }); return [r.status, r.status === 403 ? null : await r.json()]; };
+  assert.deepEqual(await get(""), [200, []]);
+  assert.deepEqual(await post("My%20town", body({ a: 1 })), [200, { saved: true }]);
+  assert.deepEqual(await post("my%20TOWN", body({ a: 2 })), [200, { saved: false }]);
+  assert.equal((await get("/My%20town"))[1].a, 1);
+  assert.deepEqual(await post("My%20town?replace", body({ a: 3 })), [200, { saved: true }]);
+  assert.equal((await get("/My%20town"))[1].a, 3);
+  assert.deepEqual((await get(""))[1].map(m => m.name), ["My town"]);
+  for (const bad of ["..%2F..%2Fx", "a%2Fb", ".x", "nul", "x.json", "%20", "a%00", "é", "x".repeat(70)]) { assert.equal((await post(bad, body()))[0], 400, bad); assert.equal((await get("/" + bad))[0], 404, bad); }
+  for (const bad of ["nonsense", "[]", "{}", "3"]) assert.equal((await post("x", bad))[0], 400, bad);
+  for (const origin of [null, "http://example.com"]) assert.equal((await post("y", body(), origin))[0], 403);
+  assert.deepEqual(fs.readdirSync(folder), ["My town.json"]);
+  // Those that come with the game are never written to
+  fs.mkdirSync(official, { recursive: true }); fs.writeFileSync(path.join(official, "Shady Sands.json"), body({ a: 7 }));
+  assert.deepEqual((await get(""))[1].map(m => [m.name, m.official]).sort(), [["My town", false], ["Shady Sands", true]]);
+  assert.equal((await get("/shady%20sands"))[1].a, 7);
+  assert.deepEqual(await post("Shady%20Sands", body({ a: 8 })), [200, { saved: false }]);
+  assert.deepEqual(await post("Shady%20Sands?replace", body({ a: 8 })), [200, { saved: true }]);
+  assert.equal((await get("/Shady%20Sands"))[1].a, 8); assert.equal(JSON.parse(fs.readFileSync(path.join(official, "Shady Sands.json"))).a, 7);
+  assert.deepEqual((await get(""))[1].map(m => m.official), [false, false]);
+  const other = await fetch(base + "api/prefabs/Shack", { method: "POST", body: body(), headers: { Origin } });
+  assert.deepEqual([other.status, fs.readdirSync(path.join(tmp, "prefabs", "user"))], [200, ["Shack.json"]]);
+});

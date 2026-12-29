@@ -47,7 +47,7 @@ export class Batch {
 /** Mark the ground: a circle with these half-axes around x, y, where the ground is about as high as z. inner: from 0 to 1, for a ring that glows; 0 for blood, whose
  *  shape is told by batch.object, see bloodCode; below 0 for soot, which darkens the ground by that much, with batch.object to vary it and batch.group for how much of it still glows, 0 to 1. */
 export function mark(batch, x, y, z, a, b, color, inner = 0) {
-  const UNDER = 0.35, OVER = 0.2;   // the ground may fall and rise by this much within it
+  const UNDER = z < 1 ? 0.35 : 0.02, OVER = 0.2;   // the ground may fall and rise by this much within it. Upper floors are level, and their sides stay clean
   batch.add("cube", [a[0] * 2, a[1] * 2, 0], [b[0] * 2, b[1] * 2, 0], [0, 0, UNDER + OVER], [x, y, z - UNDER], color, inner);
 }
 
@@ -190,7 +190,7 @@ void main() {
   vUv = mix(iUv.xy, iUv.zw, at); vColor = vec3(1.0); vObject = 1.0; vFront = 0.0; vLayer = iAt.z;
   vShown = iGroup > 0.0 ? texelFetch(uShown, ivec2(int(iGroup), 0), 0).r : 1.0;
   gl_Position = (uGhost == 1 ? vShown > 0.0 && vShown < 1.0 : vShown >= 1.0) ? uVP * vec4(vWorld, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
-  if (iGroup > 0.0 && gl_Position.x != 2.0) gl_Position.z = (uVP * vec4(vWorld - uFwd * 0.008, 1.0)).z;   // over the slab it lies on, which is 5 mm nearer itself, see VS
+  if (iGroup > 0.0 && gl_Position.x != 2.0) gl_Position.z = (uVP * vec4(vWorld - uFwd * 0.005, 1.0)).z;   // over the tops of the walls it lies on, see VS
 }`;
 const TILE_FS = `#version 300 es
 precision highp float; precision highp sampler2DArray;
@@ -248,6 +248,14 @@ layout(location=0) in vec3 aPos;
 layout(location=2) in vec3 iX; layout(location=3) in vec3 iY; layout(location=4) in vec3 iZ; layout(location=5) in vec3 iO; layout(location=6) in vec4 iColor;
 uniform mat4 uLight;
 void main() { gl_Position = iColor.a == 3.0 ? vec4(2.0, 2.0, 2.0, 1.0) : uLight * vec4(iO + iX * aPos.x + iY * aPos.y + iZ * aPos.z, 1.0); }`;
+// The flat tiles of upper floors, seen from the sun. The ground has nothing below it to cast a shadow on.
+const SUN_TILE_VS = `#version 300 es
+layout(location=0) in vec3 iAt; layout(location=2) in vec4 iHeights; layout(location=3) in vec4 iPart; layout(location=4) in float iGroup;
+uniform mat4 uLight;
+void main() {
+  vec2 p = vec2[](vec2(0.0), vec2(1.0, 0.0), vec2(1.0), vec2(0.0), vec2(1.0), vec2(0.0, 1.0))[gl_VertexID];
+  gl_Position = iGroup > 0.0 ? uLight * vec4(iAt.xy + mix(iPart.xy, iPart.zw, p), iHeights.x, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+}`;
 const SUN_FS = `#version 300 es
 void main() {}`;
 
@@ -385,6 +393,7 @@ export class Renderer {
     [[3, 0], [4, 12], [4, 28], [4, 44], [1, 60]].forEach(([n, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, LAY * 4, at); gl.vertexAttribDivisor(i, 1); });
     gl.bindVertexArray(null);
     this.sun = this.#program(SUN_VS, SUN_FS);
+    this.sunTile = this.#program(SUN_TILE_VS, SUN_FS);
     this.gore = this.#program(VS, WALL_BLOOD_FS);
     this.sprite = this.#program(SPRITE_VS, SPRITE_FS);
     this.swarm = { vao: gl.createVertexArray(), buffer: gl.createBuffer() };
@@ -448,6 +457,12 @@ export class Renderer {
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(1.5, 3);
     for (const look of ["", "tile"]) { this.#draw(this.#static, "static", "faces", look); this.#draw(this.dynamic, "dynamic", "faces", look); }
+    if (this.lay.count) {
+      gl.useProgram(this.sunTile.p);
+      gl.uniformMatrix4fv(this.sunTile.u.uLight, false, m);
+      gl.bindVertexArray(this.lay.vao);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.lay.count);
+    }
     gl.disable(gl.POLYGON_OFFSET_FILL);
     return m;
   }
@@ -514,6 +529,9 @@ export class Renderer {
       return t;
     });
   }
+
+  /** Let go of the maps of tiles that are not used any more. */
+  dropTileMaps(maps) { for (const t of maps) this.gl.deleteTexture(t); }
 
   /**
    * The unchanging part of the world, and for each ground cell a grey shade (0-255) and whether it lies lower, by `drop`.

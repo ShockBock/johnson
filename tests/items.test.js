@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { ITEMS, CATEGORIES, item, fits } from "../game/items.js";
 import { WEAPONS, UNARMED, weapon } from "../game/weapons.js";
 import { Bag, describe } from "../game/bag.js";
-import { person, startingBag } from "../game/people.js";
+import { weigh } from "../game/weights.js";
+import { person, startingBag, PEOPLE } from "../game/people.js";
 import { Character } from "../game/character.js";
 import { bestWeapon } from "../game/battle.js";
 import { Sheet, rollDamage } from "../game/rules.js";
@@ -21,9 +22,9 @@ test("every item has one name and a heading, and every gun has ammo that fits", 
   for (const w of WEAPONS) if (w !== UNARMED) { if (w.ammo) assert.ok(w.capacity > 0 && fits(item(w.ammo), w), w.name); if (["single", "burst", "flame"].includes(w.modes[0].kind)) assert.ok(w.capacity > 0, w.name); }
 });
 
-test("the player starts with a pistol, 100 rounds and 5 stimpaks", () => {
+test("everyone starts with a pistol, 20 rounds and 5 stimpaks", () => {
   const b = startingBag();
-  assert.deepEqual(b.entries.map(describe).sort(), ["10mm JHP x88", "10mm Pistol (12/12)", "Stimpak x5"]);
+  assert.deepEqual(b.entries.map(describe).sort(), ["10mm JHP x8", "10mm Pistol (12/12)", "Stimpak x5"]);
   assert.equal(b.held.item, pistol);
   assert.equal(b.hands[1], null);
 });
@@ -140,4 +141,12 @@ test("the calendar starts on Saturday, June 28, 2132 and carries over midnight",
   assert.equal(onDay(START, ""), START);
   assert.equal(hourOf(-HOUR), 23);
   assert.equal(DAY, 24 * HOUR);
+});
+
+test("things weigh what they do in Fallout 2: ammo by the pack, guns with what is in them, power armor half", () => {
+  const { bag } = new Character(0, 0, 0, {}, { bag: startingBag() });
+  assert.equal(bag.weight, 3 + 1 + 1);   // the pistol, the rounds in it, the rounds beside it
+  assert.deepEqual([["10mm JHP", 24], ["10mm JHP", 25], ["Explosive Rocket", 4], ["Minigun", 1], ["Stimpak", 9], ["Hardened Power Armor", 1]].map(a => weigh(...a)), [1, 2, 12, 28, 0, 50]);
+  for (const i of ITEMS) assert.ok(weigh(i.name) >= 0 && (i.kind !== "ammo" || weigh(i.name) > 0) && (i.kind !== "apparel" || weigh(i.name) > 0), i.name);
+  for (const kind of Object.keys(PEOPLE)) for (let k = 0; k < 40; k++) { const p = person(kind); assert.ok(p.bag.weight <= p.sheet.carry, kind); }
 });

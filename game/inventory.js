@@ -1,7 +1,8 @@
 import { CATEGORIES } from "./items.js";
 import { describe } from "./bag.js";
+import { weigh } from "./weights.js";
 import { SKILLS, weaponSkill, apCost } from "./rules.js";
-import { amountBox } from "./panels.js";
+import { amountBox, giveMenu } from "./panels.js";
 import { el } from "./dom.js";
 
 const note = (bag, e) => bag.hands[0] === e ? "hand 1" : bag.hands[1] === e ? "hand 2" : bag.worn === e ? "worn" : "";
@@ -24,7 +25,7 @@ export class Inventory {
     this.at = this.bag.held ?? this.bag.entries[0] ?? null;
     this.list = el(".list.glass", { tabIndex: -1 });
     this.side = el(".side", {});
-    this.root = el(".screen.dim", {}, el(".page.inventory.metal", {}, el(".top", {}, el("h2", {}, "INVENTORY"), el("button.word", { onclick: close }, "DONE")), el(".split", {}, this.list, this.side)));
+    this.root = el(".screen.dim", {}, el(".page.inventory.metal", {}, el(".top", {}, el("h2", {}, "INVENTORY" + (game.squad.length > 1 ? ": " + game.player.sheet.short.toUpperCase() : "")), el(".ends", {}, ...(game.close.length > 1 ? [el("button.word", { onclick: () => this.give() }, "GIVE")] : []), el("button.word", { onclick: close }, "DONE"))), el(".split", {}, this.list, this.side)));
     this.draw();
   }
 
@@ -37,11 +38,11 @@ export class Inventory {
     const slot = (label, e, empty, on) => el("button.slot.glass" + (on ? ".on" : ""), { disabled: !e, onclick: () => { this.at = e; this.draw(); } }, el("span.label", {}, label), el("span", {}, e ? describe(e) : empty));
     this.side.replaceChildren(
       slot("Hand 1", bag.hands[0], "Empty", bag.active === 0), slot("Hand 2", bag.hands[1], "Empty", bag.active === 1), slot("Armor", bag.worn, "None", false),
-      el(".stats.glass", {}, el("p", {}, el("span", {}, "Hit Points"), el("span", {}, p.hp + "/" + p.sheet.maxHp)), el("p", {}, el("span", {}, "Armor Class"), el("span", {}, p.ac)), ...(this.at ? this.about(this.at) : [])),
+      el(".stats.glass", {}, el("p", {}, el("span", {}, "Hit Points"), el("span", {}, p.hp + "/" + p.sheet.maxHp)), el("p", {}, el("span", {}, "Armor Class"), el("span", {}, p.ac)), el("p" + (p.laden ? ".bad" : ""), {}, el("span", {}, "Weight"), el("span", {}, bag.weight + "/" + p.sheet.carry)), ...(this.at ? this.about(this.at) : [])),
       el(".acts", {}, ...(this.at ? this.acts(this.at) : []).map(([label, act]) => el("button.word", { onclick: () => { act(); this.draw(); } }, label))));
   }
 
-  about({ item: i, loaded, ammo }) {
+  about({ item: i, loaded, ammo, count }) {
     const s = this.game.player.sheet, line = (k, v, bad) => el("p" + (bad ? ".bad" : ""), {}, el("span", {}, k), el("span", {}, v));
     const signed = n => (n > 0 ? "+" : "") + n;
     const out = [el("h3", {}, i.name)];
@@ -54,6 +55,7 @@ export class Inventory {
     else if (i.kind === "apparel") out.push(line("Armor Class", i.ac), ...Object.entries(i.dt).filter(([k]) => k !== "emp").map(([k, dt]) => line(k[0].toUpperCase() + k.slice(1), `${dt} / ${i.dr[k]}%`)));
     else if (i.heal) out.push(line("Heals", i.heal[0] === i.heal[1] ? i.heal[0] : i.heal.join("-")));
     else out.push(el("p", {}, "No use yet."));
+    out.push(line("Weight", weigh(i.name, count)));
     return out;
   }
 
@@ -69,6 +71,12 @@ export class Inventory {
     return i.heal ? [["USE", () => game.useItem(e)]] : [];
   }
 
+  /** Hand things to someone of the squad close by, and take some. */
+  give() {
+    const { game, close } = this, back = () => game.open(() => new Inventory(game, close));
+    game.open(() => giveMenu(game, back, c => game.open(() => new Loot(game, c, back))));
+  }
+
   key(code) { if (code === "Escape" || code === "KeyI") this.close(); }
 }
 
@@ -78,10 +86,11 @@ export class Loot {
     Object.assign(this, { game, source, close });
     this.mine = el(".list.glass", { tabIndex: -1 });
     this.theirs = el(".list.glass", { tabIndex: -1 });
+    this.weight = el("span", {});
     this.all = el("button.word", { onclick: () => { for (const e of [...source.bag.entries]) source.bag.give(e, game.player.bag); game.sounds.ui("pickUp"); this.draw(); } }, "TAKE ALL");
     this.root = el(".screen.dim", {}, el(".page.loot.metal", {},
-      el(".two", {}, el("h2", {}, "You"), el("h2", {}, source.name), this.mine, this.theirs),
-      el(".ends", {}, this.all, el("button.word", { onclick: close }, "DONE"))));
+      el(".two", {}, el("h2", {}, game.player.sheet.short), el("h2", {}, source.name === "None" ? "You" : source.name), this.mine, this.theirs),
+      el(".ends", {}, this.weight, this.all, el("button.word", { onclick: close }, "DONE"))));
     this.draw();
   }
 
@@ -93,6 +102,9 @@ export class Loot {
       list.scrollTop = top;
     }
     this.all.disabled = !them.entries.length;
+    const { player } = this.game;
+    this.weight.className = player.laden ? "bad" : "";
+    this.weight.textContent = `Weight ${me.weight}/${player.sheet.carry}`;
   }
 
   move(e, from, to) {

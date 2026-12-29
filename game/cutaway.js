@@ -1,6 +1,8 @@
-import { STOREY, SLAB, WALL, rayBox } from "../engine/world.js";
+import { STOREY, SLAB, rayBox } from "../engine/world.js";
+import { THICK, TRIM } from "../engine/walls.js";
 import { approach, clamp } from "../engine/math.js";
 
+const WALLS = THICK + TRIM;     // that stand around the floors
 const FADE = 5, AROUND = 2.2;   // how fast storeys come and go, by the second, and how far around the player the view is kept free, in metres
 const RING = [[0, 0], ...Array.from({ length: 8 }, (_, k) => [Math.cos(k * Math.PI / 4) * AROUND, Math.sin(k * Math.PI / 4) * AROUND])];
 
@@ -13,10 +15,10 @@ export class Cutaway {
   constructor(world, buildings) {
     this.world = world;
     for (const b of buildings) for (let k = 1; k < b.storeys; k++) {
-      const s = world.storeys[k], part = { building: b, storey: k, block: 0, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, z0: k * STOREY - SLAB, z1: k * STOREY + WALL.full };
+      const s = world.storeys[k], part = { building: b, storey: k, block: 0, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, z0: k * STOREY - SLAB, z1: (k + 1) * STOREY };
       for (let j = b.y0; j < b.y1; j++) for (let i = b.x0; i < b.x1; i++) if (s.floored[world.cell(i, j)]) {
         part.block = s.block[world.cell(i, j)];
-        part.x0 = Math.min(part.x0, i); part.y0 = Math.min(part.y0, j); part.x1 = Math.max(part.x1, i + 1.2); part.y1 = Math.max(part.y1, j + 1.2);
+        part.x0 = Math.min(part.x0, i - WALLS); part.y0 = Math.min(part.y0, j - WALLS); part.x1 = Math.max(part.x1, i + 1 + WALLS); part.y1 = Math.max(part.y1, j + 1 + WALLS);
       }
       this.#parts.push(part);
     }

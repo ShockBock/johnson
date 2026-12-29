@@ -1,9 +1,9 @@
 // The player's Fallout 2 install, by way of the local server (serve.py and fallout2.py)
 
-async function ask(path, options) {
+export async function ask(path, options) {
   let reply;
   try { reply = await fetch("api/" + path, options); } catch { throw new Error("The game's server has stopped. Start the game again."); }
-  if (!(reply.headers.get("Content-Type") ?? "").includes("json")) throw new Error("Start the game as the README says to link the folder.");
+  if (!(reply.headers.get("Content-Type") ?? "").includes("json")) throw new Error("Exit game on the title page, then start it again.");
   const body = await reply.json();
   if (!reply.ok) throw new Error(body.problem);
   return body;
