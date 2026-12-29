@@ -46,19 +46,19 @@ export function settingsScreen({ status, sounds, link, tools, back }) {
   };
 }
 
-export function toolsScreen({ maps, campaigns, back }) {
+export function toolsScreen({ dialogues, maps, campaigns, back }) {
   const note = el("p.note", { role: "status" });
   return {
     root: el(".screen.title", {},
       el("h1.small", {}, "Mod tools"),
       el("nav", {},
-        el("button", { disabled: true, title: "Not available yet" }, "Dialogue editor"),
+        el("button", { onclick: dialogues }, "Dialogue editor"),
         el("button", { onclick: maps }, "Map editor"),
         el("button", { onclick: campaigns }, "Campaign designer"),
         el("button", { onclick: back }, "Back")),
       note),
     say(text) { note.textContent = text; },
-    key(code) { if (code === "Escape") back(); else if (code === "KeyM") maps(); else if (code === "KeyC") campaigns(); }
+    key(code) { if (code === "Escape") back(); else if (code === "KeyD") dialogues(); else if (code === "KeyM") maps(); else if (code === "KeyC") campaigns(); }
   };
 }
 

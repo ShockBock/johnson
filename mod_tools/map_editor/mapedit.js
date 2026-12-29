@@ -1,11 +1,11 @@
 // What the editor does to a map. A map is never changed in place: all of these return new {objects, plans}, so that going back is as easy as keeping the old ones
-import { STEP } from "../engine/world.js";
-import { beside } from "../engine/walls.js";
-import { ASSETS } from "./assets.js";
-import { cellsOf, edgesOf, layOf, byEdge, LEVEL, SMALLEST } from "./maps.js";
-import { fencePieces } from "./fences.js";
-import { makeBuilding } from "./building.js";
-import { layRoads } from "./roads.js";
+import { STEP } from "../../engine/world.js";
+import { beside } from "../../engine/walls.js";
+import { ASSETS } from "../../game/assets.js";
+import { cellsOf, edgesOf, layOf, byEdge, LEVEL, SMALLEST } from "../../game/maps.js";
+import { fencePieces } from "../../game/fences.js";
+import { makeBuilding } from "../../game/building.js";
+import { layRoads } from "../../game/roads.js";
 
 const role = o => ASSETS[o.t].role, SIDED = ["wall", "block", "entry", "column", "fence"];
 

@@ -33,6 +33,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(code)
         self.send_header("Content-Type", kind)
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -55,7 +56,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         store, _, one = name.partition("/")
         if store in stores:
             try:
-                return self.reply(stores[store].read(one) if one else stores[store].list())
+                return self.reply(stores[store].read(one), kind=stores[store].kind(one)) if one else self.reply(stores[store].list())
             except ValueError as e:
                 return self.reply({"problem": str(e)}, 404)
             except OSError:

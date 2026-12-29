@@ -195,10 +195,10 @@ Good to know:
 
 | | |
 |---|---|
-| `maps/official/` | maps that come with the game |
-| `maps/user/` | yours. Git leaves these out |
-| `maps/autosave/` | the copy of unsaved work. Git leaves it out |
-| `prefabs/official/`, `prefabs/user/` | the same for prefabs |
+| `mod_tools/map_editor/maps/official/` | maps that come with the game |
+| `mod_tools/map_editor/maps/user/` | yours. Git leaves these out |
+| `mod_tools/map_editor/maps/autosave/` | the copy of unsaved work. Git leaves it out |
+| `mod_tools/map_editor/prefabs/` | the same for prefabs |
 
 The editor only writes to `user`. To make a map official, move its file. If both have a map by one name, yours is used. Each is one `.json`: a plain list of assets with a place, height and turn (`game/maps.js`), and the plans of roads and buildings. Everything else, such as cover and paths, is worked out when the map is loaded. The tests turn generated towns and vaults into maps and back, and check that nothing is lost.
 
@@ -381,19 +381,31 @@ and a minute). `tools/build_elevator.py` takes a minute as well, and needs the r
 They overwrite `assets/caves/`, `assets/vault/`, `assets/elevator/`, and `caves.blend`, `vault.blend` and `elevator.blend` in `assets/source/`. `tools/build_goth_conc.py` and `tools/build_red_brick.py` do the same for
 `assets/goth_conc/` in two minutes and `assets/red_brick/` in one. `tools/build_low_walls.py` and `tools/build_police_station.py`, which needs the rock, take ten seconds each. For the ground it is `--python tools/build_ground.py -- desert`, or `road`, `curb`, `wood_floor` or `cement_floor`: about a minute each.
 
+## Dialogue editor
+
+Settings > Mod tools > Dialogue editor. This is Flowchat, a node editor for conversations with NPCs and what they say in passing. It runs in the browser. [Its README](mod_tools/flowchat/README.md) explains how to use it. The game doesn't use its dialogues yet.
+
+Dialogues are saved in `mod_tools/flowchat/dialogues/`. Git leaves yours out.
+
 ## Campaign designer
 
 Settings > Mod tools > Campaign designer. A place to write a campaign's design document. The game does nothing with it yet.
 
-**Areas** (settlements, dungeons and so on) are the tabs across the top, after the Campaign tab. The open tab's pages are on the left; those that are dimmed are still to be made. The layout of an area is in `mod_tools/campaign_designer/CLAUDE.md`.
+**Areas** (settlements, dungeons and so on) are the tabs across the top, after the Campaign tab. The open tab's pages are on the left. The layout of an area is in `mod_tools/campaign_designer/CLAUDE.md`.
 
 **Cards:** each area, location, character, faction, creature, item, quest and flag is a card. Write it once, and pick it wherever it is needed. In a picker, type to search, or to name a new card and make it on the spot. The game's own items are in there too. "Used in" at the bottom of a card shows what links to it. Deleting a card that is in use asks first.
 
 **Fronts and Grim Portents** hold the grander arcs: who is against the player, what they are after, and three signs that they are getting there. They are numbered in order of time. Drag to reorder.
 
-**Formatting:** the bar above the page works on the text box you are writing in. It has headers, bold, italic, underline, strikethrough, lists, URL and Clear formatting. Pasted text keeps its headers, lists, links and the like; pictures and colors are left out. One-line boxes, such as names, have no formatting.
+**World map:** add an image (.png, .jpg, .gif, .webp, .avif or .bmp) on the Campaign tab, or drop one on the page. Click the map to place an area there: type a name for a new one, or pick one that isn't on the map yet. Each has a green circle. Click a circle to open its area, or drag it to move it. Under the map, choose whether it is large, medium or small, or press × to take it off. An area doesn't need a circle, and keeps its tab without one.
 
-**Quests** and characters are made under the heading they belong to, such as Main Quests or Companions. Merchant and floating quests have a description only, for now.
+**Formatting:** click into a text box, and a bar opens at its top. It has headers, bold, italic, underline, strikethrough, lists, URL and Clear formatting. Pasted text keeps its headers, lists, links and the like; pictures and colors are left out. One-line boxes, such as names, have no formatting.
+
+**What the pages work out by themselves:** Monster Roster adds up the experience. Location Checklist shows which stats, skills and kinds of character have something to do here, and in how many other areas. End Movies gives the time it takes to read the narration aloud. All of it comes from what you enter elsewhere.
+
+**Map and Map Key:** add an image of the area, then click it to place its locations as numbered pins. Drag a row of the key to number them anew.
+
+**Quests** and characters are made under the heading they belong to, such as Main Quests or Companions. Merchant and floating quests have a description only, for now. Significant NPCs are major, moderate or minor, and are listed in that order. Drag to reorder those of the same significance.
 
 | | |
 |---|---|
@@ -404,13 +416,14 @@ Settings > Mod tools > Campaign designer. A place to write a campaign's design d
 | Ctrl+Z, Ctrl+Y | undo, redo: up to 200 steps |
 | Ctrl+B, I, U, K | bold, italic, underline, link |
 | Ctrl+click | open a link |
+| Arrow keys, Delete | on the world map: move the chosen circle, take it off |
 | Ctrl+F | search all areas |
 | Zoom | makes everything 80% to 200% of its size. It is remembered. Click the number for 100% |
 | Ctrl+S | save now. It is saved by itself a second after each change |
 
 Every area has the same pages. Leave empty what you don't need. An archived area is out of the way, at the end of the tabs.
 
-Campaigns are in `mod_tools/campaign_designer/campaigns/user/`, one `.json` each. As a campaign is opened, a copy goes into `campaigns/backup/`, in place of the last one. Git leaves both out. Don't open one campaign in two windows: the last to save wins.
+Campaigns are in `mod_tools/campaign_designer/campaigns/user/`, one `.json` each. World map images are in `images/` in there, and stay when they are no longer used, so that undo and backups still work. As a campaign is opened, a copy goes into `campaigns/backup/`, in place of the last one. Git leaves both out. Don't open one campaign in two windows: the last to save wins.
 
 ## Code
 
@@ -419,16 +432,18 @@ Campaigns are in `mod_tools/campaign_designer/campaigns/user/`, one `.json` each
 - `serve.py`, `fallout2.py`, `mapfiles.py`: local server, folder browser, reader for Fallout 2's archives, and saved maps and campaigns. They answer only the game's own page.
 - `game/`: `rules.js` character sheet, to-hit and damage; `weapons.js` table and models;
   `items.js`, `bag.js` what can be carried, and carrying, loading and handing it over; `combat.js` attacks, projectiles and blood; `blasts.js` explosions and fire;
-  `battle.js` turns, real time and enemy decisions; `people.js` townsfolk, dwellers and raiders; `town.js`, `vault.js`, `police.js` generators, `storeys.js` upper floors and stairs, `cutaway.js` which of them are hidden, `ground.js` the ground of towns, `fences.js` their fences; `editor.js` map editor, `assets.js` and `assetlist.js` its assets, `mapedit.js` what it does to a map, `building.js`, `roads.js` its buildings and roads, `mapcheck.js`, `maps.js` what a map is, `mapdraw.js` how the editor draws it, `mapfiles.js`, `maplist.js` loading and saving; `doors.js`; `character.js`; `rig.js` draws the dummy;
+  `battle.js` turns, real time and enemy decisions; `people.js` townsfolk, dwellers and raiders; `town.js`, `vault.js`, `police.js` generators, `storeys.js` upper floors and stairs, `cutaway.js` which of them are hidden, `ground.js` the ground of towns, `fences.js` their fences; `maps.js` what a map is, `assets.js` what can be in one, `building.js`, `roads.js` buildings and roads for the map editor, `mapfiles.js`, `maplist.js` loading and saving; `doors.js`; `character.js`; `rig.js` draws the dummy;
   `poses.js` poses and mixing them, `stance.js` how men and women stand and walk, `animate.js` which move plays when, `moves.js` the moves themselves, `deaths.js` the messy ends; `sun.js`; `changes.js` the change log; `buffs.js` the Dev override's characters; `sounds.js` which sound goes with what; `music.js` tracks and where they play; screens in `title.js`, `creation.js`, `inventory.js`, `panels.js`, `hud.js`, with texts in `texts.js`;
   `main.js` ties it together.
-- `mod_tools/`: a folder for each mod tool. The map editor is older and still in `game/`.
-  `mod_tools/campaign_designer/`: `schema.js` what each kind of card holds and which pages there are, `campaign.js` cards, links, undo and files, `checks.js` warnings, `files.js` saving; `designer.js` the screen, `form.js` its fields and pickers, `rich.js` formatted text, `richbox.js` its boxes and bar, `questpage.js`, `designer.css`.
+- `mod_tools/`: a folder for each mod tool, with what is made with it.
+  `mod_tools/map_editor/`: `editor.js` the screen, `assetlist.js` its assets, `mapedit.js` what it does to a map, `mapcheck.js` warnings, `mapdraw.js` how it draws a map, `editor.css`. What the game needs of maps is in `game/`.
+  `mod_tools/flowchat/`: the dialogue editor, loaded when opened. Its README lists the files.
+  `mod_tools/campaign_designer/`: `schema.js` what each kind of card holds and which pages there are, `campaign.js` cards, links, undo and files, `checks.js` warnings, `files.js` saving; `designer.js` the screen, `form.js` its fields and pickers, `rich.js` formatted text, `richbox.js` its boxes and bar, `questpage.js`, `worldpage.js`, `areapages.js` what the pages of an area work out, `picture.js` images with circles and pins, `designer.css`.
 - `tools/bake_moves.py` (needs NumPy): makes `game/moves.js`.
 - `tools/build_caves.py`, `tools/build_vault.py`, `tools/build_elevator.py`, `tools/build_goth_conc.py`, `tools/build_red_brick.py` (need Blender): make the tiles. `tools/tiles.py` is what they share. `goth_faces.py` paints the
   city's walls, `goth_sculpts.py` shapes its ornaments.
 - `tools/build_ground.py` (needs Blender): makes the ground. `ground_faces.py` paints it, `ground_curbs.py` lays out and shapes the curbs.
-- `npm test` (Node 18+): maps, campaigns, vault, cave, city and ground tiles, vaults, walls, towns, their upper storeys and their ground, paths, cover, rules, every weapon in every mode, whole battles, moves, deaths, blood and blasts, the sun,
+- `npm test` (Node 18+): maps, campaigns, dialogues, vault, cave, city and ground tiles, vaults, walls, towns, their upper storeys and their ground, paths, cover, rules, every weapon in every mode, whole battles, moves, deaths, blood and blasts, the sun,
   the folder link and sound decoding.
 
 The change log on the title page is `game/changes.js`. Add to its first entry with every commit. A commit can't contain its own number, so

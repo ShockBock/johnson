@@ -3,6 +3,7 @@ import { ITEMS, CATEGORIES } from "../../game/items.js";
 import { STATS } from "../../game/rules.js";
 import { weekday } from "../../game/sun.js";
 import { GAME, areasOf, cardOf, nameOf } from "./campaign.js";
+import { imageField } from "./picture.js";
 import { richBox } from "./richbox.js";
 import { TYPES } from "./schema.js";
 
@@ -38,15 +39,15 @@ function field(d, id, path, row, f, tight) {
       input.setAttribute("list", list);
       return el("span.suggest", {}, input, el("datalist", { id: list }, ...f.suggest.map(s => el("option", { value: s }))));
     },
-    text: () => known(richBox(d, { value, prompt: f.prompt, label: name, set: v => set(v, true) }), at),
+    text: () => el(".write.glass", {}, known(richBox(d, { value, prompt: f.prompt, label: name, set: v => set(v, true) }), at)),
     number: () => { const input = known(el("input.glass.number", { type: "number", step: "any", value: value ?? "", placeholder: tight ? name : "", title: name, "aria-label": name, oninput: () => set(Number.isFinite(input.valueAsNumber) ? input.valueAsNumber : undefined, true) }), at); return input; },
     date: () => { const day = el("span.day", {}), show = v => { const t = Date.parse(v + "T00:00:00Z"); day.textContent = Number.isNaN(t) ? "" : weekday(t); }, input = known(el("input.glass", { type: "date", value: value ?? "", "aria-label": name, oninput: () => { set(input.value || undefined, true); show(input.value); } }), at); show(value); return el("span.date", {}, input, day); },
     check: () => known(el("button.box" + (value ? ".on" : ""), { role: "checkbox", "aria-checked": String(!!value), "aria-label": name, onclick: () => set(value ? undefined : true) }, value ? "Yes" : "No"), at),
     choose: () => {
       const options = words(typeof f.options === "function" ? f.options(row, d.look) : f.options);
       if (value != null && !options.some(([v]) => v === value)) options.push([value, value + " (gone)"]);
-      const select = known(el("select.glass", { "aria-label": name, title: name, onchange: () => set(select.value === "" ? undefined : f.number ? Number(select.value) : select.value) }, el("option", { value: "" }, tight ? name + "..." : "-"), ...options.map(([v, text]) => el("option", { value: v, selected: v === value }, text))), at);
-      if (value == null) select.classList.add("empty");
+      const select = known(el("select.glass", { "aria-label": name, title: name, onchange: () => set(select.value === "" ? undefined : f.number ? Number(select.value) : select.value) }, ...(f.must ? [] : [el("option", { value: "" }, tight ? name + "..." : "-")]), ...options.map(([v, text]) => el("option", { value: v, selected: v === value }, text))), at);
+      if (value == null && !f.must) select.classList.add("empty");
       return select;
     },
     tags: () => {
@@ -58,6 +59,7 @@ function field(d, id, path, row, f, tight) {
       const choose = known(el("button.add", { title: name, onclick: e => pickCard(d, e.currentTarget, f, id, all, v => set(f.many ? [...all, v] : v)) }, tight && !all.length ? name + "..." : f.many ? "+" : all.length ? "..." : "Pick"), at);
       return el(".picks", {}, ...all.map(v => el("span.chip", {}, link(d, v), known(el("button.no", { title: "Take out", "aria-label": "Take out", onclick: () => drop(v) }, "\u00d7"), at + "|" + v))), choose);
     },
+    image: () => imageField(d, id, path, row, f),
     list: () => rows(d, id, path, value ?? [], f, at),
     stats: () => {
       const all = value ?? {}, total = el("b", {}), sum = o => { total.textContent = STATS.reduce((n, s) => n + (o[s] ?? 5), 0); };
@@ -66,7 +68,7 @@ function field(d, id, path, row, f, tight) {
     }
   }[f.kind]();
   if (tight) return make;
-  const wide = ["text", "list", "tags", "stats"].includes(f.kind) || f.many;
+  const wide = ["text", "list", "tags", "stats", "image"].includes(f.kind) || f.many;
   return el(".field" + (wide ? ".wide" : "") + ".is-" + f.kind, {}, el("span.label", {}, name), make);
 }
 
@@ -78,7 +80,7 @@ function rows(d, id, path, all, f, at) {
     const no = known(el("button.no", { title: "Remove", "aria-label": "Remove", onclick: () => set(all.filter((_, k) => k !== i)) }, "\u00d7"), `${at}|${i}|no`);
     const again = f.inline ? [] : [known(el("button.add", { onclick: () => set([...all.slice(0, i + 1), structuredClone(r), ...all.slice(i + 1)]) }, "Duplicate"), `${at}|${i}|again`)];
     const inner = form(d, id, [...path, i], r, f.fields, f.inline);
-    const box = f.inline ? el(".row", {}, grip, ...inner, no) : el(".block", {}, el(".top", {}, grip, el("b", {}, `${f.add} ${i + 1}`), ...again, no), el(".fields", {}, ...inner));
+    const box = f.inline ? el(".row", {}, grip, ...(f.numbered ? [el("b.nr", {}, String(i + 1))] : []), ...inner, no) : el(".block", {}, el(".top", {}, grip, el("b", {}, `${f.add} ${i + 1}`), ...again, no), el(".fields", {}, ...inner));
     return d.drag(grip, box, at, i, (from, after) => move(from, i + (after ? 1 : 0) - (from < i + (after ? 1 : 0) ? 1 : 0)));
   };
   const add = known(el("button.add", { onclick: () => { const fresh = f.fresh?.(all) ?? {}; d.focusNext = `${at}|${all.length}|${f.fields.find(x => x.key)?.key}`; set([...all, fresh]); } }, "+ " + f.add), at + "|add");

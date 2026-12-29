@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newCampaign, add, change, remove, duplicate, reorder, usesOf, linksOf, nameOf, cardOf, search, read, write, History, GAME } from "../mod_tools/campaign_designer/campaign.js";
+import { newCampaign, add, change, remove, duplicate, reorder, usesOf, linksOf, nameOf, cardOf, search, read, write, ranked, History, GAME } from "../mod_tools/campaign_designer/campaign.js";
 import { warnings } from "../mod_tools/campaign_designer/checks.js";
 import { passes } from "../mod_tools/campaign_designer/questpage.js";
-import { fieldsOf, TYPES, QUEST_SKILLS, AREA_PAGES, CAMPAIGN_PAGES, INFO } from "../mod_tools/campaign_designer/schema.js";
+import { fieldsOf, TYPES, QUEST_SKILLS, AREA_PAGES, CAMPAIGN_PAGES, INFO, ATTRIBUTES, pageFields } from "../mod_tools/campaign_designer/schema.js";
+import { attributes, rosterXp, readingTime, minutes } from "../mod_tools/campaign_designer/areapages.js";
 import { SKILLS } from "../game/rules.js";
 import { readFileSync } from "node:fs";
 
@@ -123,9 +124,29 @@ test("campaign: the status that cards once had is dropped, and the search only f
   assert.deepEqual(search(state, "stimpak").map(c => c.name), ["Rats"]);
 });
 
-test("campaign: major characters and companions have the hero's journey, and minor ones don't", () => {
+test("campaign: significant characters and companions have the hero's journey, and generic ones don't", () => {
   const parts = kind => fieldsOf({ type: "character", kind }).find(f => f.head === "Hero's journey")?.fields.length;
   assert.deepEqual(["major", "companion", "generic"].map(parts), [8, 8, undefined]);
+});
+
+test("campaign: significant characters are listed by how much they matter, then the rest, each in their own order", () => {
+  let { s, town } = sample(); const who = [["a", "generic"], ["b", "major", "Minor"], ["c", "major", "Moderate"], ["d", "major"], ["e", "major", "Minor"], ["f", "major", "Major"], ["g", "companion"]];
+  s = { ...s, cards: s.cards.filter(c => c.type !== "character") };
+  for (const [name, kind, significance] of who) [s] = add(s, "character", { name, kind, area: town, ...(significance ? { significance } : {}) });
+  const all = again(s).state.cards.filter(c => c.type === "character");
+  assert.deepEqual(ranked(all).map(([, group]) => group.map(c => c.name).join("")), ["df", "c", "be", "ag"]);
+  assert.deepEqual(ranked([]), []);
+});
+
+test("campaign: what was taken out of the designer is dropped, but not what was written for a sound", () => {
+  let { s, town, inn } = sample();
+  s = change(change(change(s, town, ["gear"], [{}]), town, ["crafts"], [{}]), inn, ["mood"], ["Eerie"]); s = change(s, inn, ["purpose"], ["Shop"]);
+  const n = s.cards.length; let empty, crowd, friend;
+  [s, empty] = add(s, "sound", { area: town, kind: "walla" }); [s, crowd] = add(s, "sound", { area: town, kind: "walla", about: "Low murmur" }); [s, friend] = add(s, "character", { area: town, kind: "companion", gear: [{ count: 1 }] });
+  const { state, lost } = read(JSON.parse(write(s)));
+  assert.deepEqual([lost, state.cards.length, cardOf(state, empty), cardOf(state, crowd).kind, cardOf(state, crowd).about], [0, n + 2, undefined, "sfx", "Low murmur"]);
+  assert.ok(["gear", "crafts"].every(k => !(k in cardOf(state, town))) && ["mood", "purpose"].every(k => !(k in cardOf(state, inn))));
+  assert.deepEqual(cardOf(state, friend).gear, [{ count: 1 }]);
 });
 
 test("campaign: a front has a goal and three grim portents, and there are no acts", () => {
@@ -138,11 +159,57 @@ test("campaign: a front has a goal and three grim portents, and there are no act
   assert.deepEqual(search(s, "siren").map(c => c.id), [a]);
 });
 
+test("campaign: areas on the world map keep their place, and nothing but a place and a picture's name gets through", () => {
+  const { s, town } = sample(), map = "0123456789abcdef".repeat(2) + ".png", put = (at, m = map) => read(JSON.parse(write(change(change(s, town, ["at"], at), null, ["map"], m)))).state;
+  assert.deepEqual([cardOf(put({ x: 0.25, y: 1 }), town).at, put(null).info.map], [{ x: 0.25, y: 1 }, map]);
+  const size = size => cardOf(put({ x: 0, y: 0, size }), town).at.size;
+  assert.deepEqual(["small", "medium", "large", "huge", 5].map(size), ["small", "medium", undefined, undefined, undefined]);
+  for (const bad of [{ x: 2, y: 0 }, { x: "0", y: 0 }, { x: 0 }, [0, 0], "x", null]) assert.ok(!("at" in cardOf(put(bad), town)), JSON.stringify(bad));
+  for (const bad of ["../x.png", "http://example.com/x.png", "x.svg", 5]) assert.ok(!("map" in put(null, bad).info), String(bad));
+  const placed = put({ x: 0.5, y: 0.5 }), [t, copy] = duplicate(placed, town);
+  assert.ok(cardOf(t, town).at && !("at" in cardOf(t, copy)), "a copy isn't put on top of it");
+});
+
 test("campaign: skills fit the game's", () => {
   assert.equal(QUEST_SKILLS.length, SKILLS.length - 5);
   const { s, quest } = sample();
   assert.ok(passes(cardOf(s, quest), { skill: "Combat" }) && !passes(cardOf(s, quest), { skill: "Speech" }) && passes(cardOf(s, quest), {}));
   for (const type of Object.keys(TYPES)) assert.ok(fieldsOf({ type }).length);
+});
+
+test("campaign: every page is made, and no two pages of an area share a field", () => {
+  for (const p of [...AREA_PAGES, ...CAMPAIGN_PAGES]) assert.ok(p.form || TYPES[p.type], p.title);
+  const keys = fields => fields.flatMap(f => f.head ? keys(f.fields) : [f.key]), all = AREA_PAGES.filter(p => p.form === "area").flatMap(p => keys(pageFields(p.key, { type: "area" })));
+  assert.equal(new Set(all).size, all.length); assert.deepEqual(new Set(all), new Set(keys(fieldsOf({ type: "area" }))));
+  for (const k of ["id", "type", "name", "area", "kind", "at", "color", "archived"]) assert.ok(!all.includes(k), k);
+});
+
+test("campaign: warnings about scripts, endings and pins", () => {
+  let { s, town, flag, inn } = sample(), first, second, map; const of = id => warnings(s).get(id) ?? [];
+  s = change(s, town, ["scripts"], [{ when: "Enters", if: [{ what: "Quest" }], then: [{ what: "Set flag", flag, stage: 99 }] }, { when: "Dies" }]);
+  assert.equal(of(town).filter(w => w.startsWith("Scripting: ")).length, 3);
+  assert.ok(usesOf(s, flag).some(u => u.from.id === town && u.role === "sets"));
+  [s, first] = add(s, "ending", { area: town }); [s, second] = add(s, "ending", { area: town, when: [{ what: "Karma", than: "At least", amount: 5 }] });
+  assert.deepEqual([of(first), of(second)], [["No condition."], ["No ending for when nothing else fits."]]);
+  s = change(s, first, ["otherwise"], true); assert.deepEqual(of(first), []); assert.match(of(second)[0], /^Never shown/);
+  assert.ok(!of(inn).some(w => /pin/.test(w)));
+  [s, map] = add(s, "map", { area: town, pins: [{ x: 0.1, y: 0.2 }] }); assert.deepEqual(of(map), ["A pin has no location."]);
+  let other; [s, other] = add(s, "location", { area: town, name: "Well" }); s = change(s, map, ["pins"], [{ x: 0.1, y: 0.2, location: other }]);
+  assert.ok(of(inn).some(w => /pin/.test(w)) && !of(other).some(w => /pin/.test(w)));
+  s = remove(s, other); assert.deepEqual(cardOf(s, map).pins, [{ x: 0.1, y: 0.2 }], "the pin stays, without its location");
+});
+
+test("campaign: what the pages of an area work out", () => {
+  let { s, town, quest } = sample(), rat; [s, rat] = add(s, "creature", { xp: 25 });
+  s = change(s, town, ["roster"], [{ creature: rat, from: 2, to: 4 }, { creature: rat, from: 3, xp: 10 }, { creature: rat }]);
+  assert.deepEqual(rosterXp(s, cardOf(s, town)), [105, 155]);
+  s = change(s, town, ["checklist"], [{ what: "Ghoul" }]); s = change(s, town, ["scripts"], [{ if: [{ what: "Skill", skill: "Big Guns" }, { what: "Stat", stat: "Luck" }] }]);
+  const found = attributes(s, cardOf(s, town)), names = ATTRIBUTES.flatMap(([, all]) => all);
+  assert.ok(["Ghoul", "Luck", "Combat"].every(a => found.has(a)) && [...found.keys()].every(a => names.includes(a)));
+  assert.ok([...found.values()].some(ids => ids.has(quest)));
+  assert.deepEqual([minutes(readingTime("word ".repeat(161))), readingTime(undefined)], ["1:10", 0]);
+  const bad = change(change(s, town, ["pipboyImage"], "../x.png"), town, ["roster"], "x"), back = cardOf(read(JSON.parse(write(bad))).state, town);
+  assert.ok(!("pipboyImage" in back) && !("roster" in back));
 });
 
 test("campaign: an area has the pages of CLAUDE.md", () => {

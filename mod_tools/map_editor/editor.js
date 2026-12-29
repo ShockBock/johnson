@@ -1,21 +1,21 @@
-import { DROP, STEP, rayBox } from "../engine/world.js";
-import { Batch, KIND } from "../engine/renderer.js";
-import { clamp, mad } from "../engine/math.js";
-import { el } from "./dom.js";
-import { panel } from "./panels.js";
-import { mapList } from "./maplist.js";
+import { DROP, STEP, rayBox } from "../../engine/world.js";
+import { Batch, KIND } from "../../engine/renderer.js";
+import { clamp, mad } from "../../engine/math.js";
+import { el } from "../../game/dom.js";
+import { panel } from "../../game/panels.js";
+import { mapList } from "../../game/maplist.js";
 import { AssetList } from "./assetlist.js";
-import { ASSETS } from "./assets.js";
-import { newMap, toMap, cellsOf, SMALLEST, LARGEST, LOWEST, HIGHEST, LEVEL } from "./maps.js";
+import { ASSETS } from "../../game/assets.js";
+import { newMap, toMap, cellsOf, SMALLEST, LARGEST, LOWEST, HIGHEST, LEVEL } from "../../game/maps.js";
 import { change, build, pave, move, erase, breakApart, pack, unpack, wallLine, wallRoom, area, line, isWall, isPaint, nextId, placeOf, meters, canLift } from "./mapedit.js";
-import { NARROWEST, WIDEST, HIGHEST_BUILDING } from "./building.js";
-import { LOCAL, ARTERIAL, SIDEWALK, asphalt, joinEnds } from "./roads.js";
+import { NARROWEST, WIDEST, HIGHEST_BUILDING } from "../../game/building.js";
+import { LOCAL, ARTERIAL, SIDEWALK, asphalt, joinEnds } from "../../game/roads.js";
 import { checkMap } from "./mapcheck.js";
 import { drawMap, drawObject, frame, handles, zoneOf, groupOf } from "./mapdraw.js";
-import { savedMaps, loadMap, saveMap, autosave, dropAutosave, lostMap } from "./mapfiles.js";
-import { makeTown } from "./town.js";
-import { makeVault } from "./vault.js";
-import { sunAt, LAMPS } from "./sun.js";
+import { savedMaps, loadMap, saveMap, autosave, dropAutosave, lostMap } from "../../game/mapfiles.js";
+import { makeTown } from "../../game/town.js";
+import { makeVault } from "../../game/vault.js";
+import { sunAt, LAMPS } from "../../game/sun.js";
 
 const GENERATORS = [["Urban", "urban", makeTown], ["Vault", "vault", makeVault]];
 const SIZE = 40, START_DRAG = 4, YELLOW = [1, 0.85, 0.2], RED = [1, 0.2, 0.15], NAME = /^[A-Za-z0-9]([A-Za-z0-9 _-]{0,58}[A-Za-z0-9_-])?$/;
@@ -24,10 +24,14 @@ const BACK = 200, MANY = 1500, AUTOSAVE = 30000;   // steps one can go back, obj
 const TOOLS = [["select", "Select", "V"], ["paint", "Paint", "B"], ["fill", "Rectangle", "U"], ["road", "Road", "T"], ["building", "Building", "H"], ["pick", "Pick", "I"]];
 const GROUND_ONLY = "Ground lies at 0 or -0.1 m.";
 const ONE_WAY = ["car"];   // can't be turned
+let style = null;
 const roleOf = o => ASSETS[o.t].role;
 
 /** The map editor: a screen of its own. leave() is called to go back. The map is only ever changed by #commit, with what mapedit.js makes of it. */
 export class Editor {
+  /** Load the style sheet, once. Resolves when it can be opened. */
+  static ready() { return style ??= new Promise((done, fail) => document.head.append(el("link", { rel: "stylesheet", href: new URL("editor.css", import.meta.url).href, onload: done, onerror: () => { style = null; fail(new Error("Can't load the editor.")); } }))); }
+
   z = 0;                   // the height things are put at, in steps of 0.1 m
   grid = true;
   tool = "select";

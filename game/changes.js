@@ -10,7 +10,17 @@ const FO2 = "Black Isle Studios, 1998", MORGAN = "Morgan, 1998", CE = "Batalov, 
  */
 export const CHANGES = [
   {
-    commit: null, date: "2026-12-29", title: "Companions",
+    commit: null, date: "2026-12-29", title: "World map in the Campaign designer",
+    UI: [
+      ["Campaign designer: a world map with your own image, and green circles in three sizes for its areas", FO2],
+      ["Campaign designer: pages for art, scripting, monsters, cool stuff, sound, maps, the checklist and end movies", "Avellone, no date"],
+      "Campaign designer: significant NPCs are major, moderate or minor, and are listed in that order",
+      "Dialogue editor in Mod tools: Flowchat, for conversations with NPCs and what they say in passing",
+      "Campaign designer: the formatting bar opens inside the text box you are writing in"
+    ]
+  },
+  {
+    commit: "d015d37", date: "2026-12-29", title: "Companions",
     UI: [
       "After making a character, choose companions from six ready-made ones",
       ["New interface bar: a tab with a health bar for each of the squad, both hands, and buttons for stances", TACTICS],

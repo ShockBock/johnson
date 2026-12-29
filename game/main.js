@@ -25,7 +25,6 @@ import { loadTiles } from "../engine/tiles.js";
 import { URBAN_SETS, VAULT_SETS, ALL_SETS } from "./assets.js";
 import { toPlace, tilesOf, roomFor } from "./maps.js";
 import { loadMap } from "./mapfiles.js";
-import { Editor } from "./editor.js";
 import { Hud } from "./hud.js";
 import { sunAt, LAMPS, START, HOUR, hourOf } from "./sun.js";
 import { titleScreen, settingsScreen, toolsScreen, changesScreen, folderScreen, exitGame } from "./title.js";
@@ -132,8 +131,16 @@ class Game {
 
   modTools() {
     this.beyondTitle = true;
-    const screen = toolsScreen({ maps: () => this.editMaps(screen), campaigns: () => this.designCampaign(screen), back: () => this.settings() });
+    const screen = toolsScreen({ dialogues: () => this.writeDialogue(screen), maps: () => this.editMaps(screen), campaigns: () => this.designCampaign(screen), back: () => this.settings() });
     this.#show(screen);
+  }
+
+  /** Open Flowchat, the dialogue editor, which is loaded only then. */
+  async writeDialogue(from) {
+    from.say("Loading...");
+    let flowchat;
+    try { flowchat = await (await import("../mod_tools/flowchat/flowchat.js")).openFlowchat(() => { flowchat.dispose(); this.modTools(); }); } catch (e) { console.error(e); return from.say("Can't open the dialogue editor."); }
+    if (this.screen === from) this.#show(flowchat); else flowchat.dispose();
   }
 
   /** Open the campaign designer, which is loaded only then. */
@@ -144,10 +151,12 @@ class Game {
     if (this.screen === from) this.#show(designer); else designer.dispose();
   }
 
-  /** Open the map editor, once all tiles have loaded. */
+  /** Open the map editor, which is loaded only then, along with all tiles. */
   async editMaps(from) {
     from.say("Loading...");
     try { await this.#loadTiles("all"); } catch (e) { console.error(e); return from.say("Can't load the tiles."); }
+    let Editor;
+    try { ({ Editor } = await import("../mod_tools/map_editor/editor.js")); await Editor.ready(); } catch (e) { console.error(e); return from.say("Can't open the map editor."); }
     if (this.screen !== from || this.state === "edit") return;   // went elsewhere meanwhile
     const { zoomGoal } = this.camera;
     this.state = "edit";

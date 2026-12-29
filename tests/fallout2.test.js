@@ -107,7 +107,7 @@ test("the server links a Fallout 2 folder, reads its sounds and minds who asks",
 });
 
 test("the server saves, lists and reads maps, minds their names, and never writes over one unasked", async t => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "johnson-")), folder = path.join(tmp, "maps", "user"), official = path.join(tmp, "maps", "official");
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "johnson-")), made = path.join(tmp, "mod_tools", "map_editor"), folder = path.join(made, "maps", "user"), official = path.join(made, "maps", "official");
   const p = spawn("python3", ["-B", new URL("../serve.py", import.meta.url).pathname.replace(/%20/g, " "), "--no-open"], { env: { ...process.env, PORT: "0", JOHNSON_MAPS: tmp, XDG_CONFIG_HOME: tmp, APPDATA: tmp } });
   t.after(() => { p.kill(); fs.rmSync(tmp, { recursive: true }); });
   const base = (await new Promise((ok, no) => { p.stdout.once("data", d => ok(String(d))); p.once("exit", () => no(new Error("server ended"))); })).match(/http:\S+\//)[0], Origin = base.slice(0, -1);
@@ -132,6 +132,26 @@ test("the server saves, lists and reads maps, minds their names, and never write
   assert.deepEqual(await post("Shady%20Sands?replace", body({ a: 8 })), [200, { saved: true }]);
   assert.equal((await get("/Shady%20Sands"))[1].a, 8); assert.equal(JSON.parse(fs.readFileSync(path.join(official, "Shady Sands.json"))).a, 7);
   assert.deepEqual((await get(""))[1].map(m => m.official), [false, false]);
+  // Dialogues are plain text, and the universal context lies beside them
+  const talks = path.join(tmp, "mod_tools", "flowchat", "dialogues"), script = "# DIALOGUE SCRIPT v1\n# \u2622\n", say = async (at, data, origin = Origin) => { const r = await fetch(base + "api/" + at, { method: "POST", body: data, headers: origin ? { Origin: origin } : {} }); return [r.status, r.status === 403 ? null : (await r.json()).saved]; };
+  assert.deepEqual([await say("dialogues/Joe", script), await say("dialogues/joe", script), await say("dialogues/Joe?replace", script + "x")], [[200, true], [200, false], [200, true]]);
+  const joe = await fetch(base + "api/dialogues/Joe");
+  assert.deepEqual([joe.headers.get("content-type"), await joe.text()], ["text/plain; charset=utf-8", script + "x"]);
+  for (const bad of ["Dear diary", Buffer.concat([Buffer.from(script), Buffer.from([255])])]) assert.equal((await say("dialogues/x", bad))[0], 400);
+  for (const origin of [null, "http://example.com"]) assert.equal((await say("dialogues/x", script, origin))[0], 403);
+  assert.deepEqual([(await say("dialogues/..%2Fx", script))[0], (await fetch(base + "api/dialogues/none")).status], [400, 404]);
+  assert.equal((await say("dialogue_context/CONTEXT?replace", "- Idle\n"))[0], 200);
+  assert.deepEqual([fs.readdirSync(talks).sort(), (await (await fetch(base + "api/dialogues")).json()).map(d => d.name)], [["CONTEXT.md", "Joe.txt"], ["Joe"]]);
   const other = await fetch(base + "api/prefabs/Shack", { method: "POST", body: body(), headers: { Origin } });
-  assert.deepEqual([other.status, fs.readdirSync(path.join(tmp, "prefabs", "user"))], [200, ["Shack.json"]]);
+  assert.deepEqual([other.status, fs.readdirSync(path.join(made, "prefabs", "user"))], [200, ["Shack.json"]]);
+  // Pictures are named after what is in them, whatever they are said to be
+  const images = path.join(tmp, "mod_tools", "campaign_designer", "campaigns", "user", "images"), send = async (data, origin = Origin) => { const r = await fetch(base + "api/campaign_images", { method: "POST", body: data, headers: origin ? { Origin: origin } : {} }); return [r.status, r.status === 403 ? null : await r.json()]; };
+  const gif = Buffer.from("GIF89a and so on"), [, { saved }] = await send(gif);
+  assert.match(saved, /^[0-9a-f]{32}\.gif$/); assert.equal((await send(gif))[1].saved, saved); assert.deepEqual(fs.readdirSync(images), [saved]);
+  const back = await fetch(base + "api/campaign_images/" + saved);
+  assert.deepEqual([back.headers.get("content-type"), Buffer.from(await back.arrayBuffer())], ["image/gif", gif]);
+  for (const [start, ending] of [["89504e470d0a1a0a", "png"], ["ffd8ffe0", "jpg"], ["52494646000000005745425056503820", "webp"], ["0000001c667479706d696631000000006d69663161766966", "avif"], ["424d0000", "bmp"]]) assert.ok((await send(Buffer.from(start, "hex")))[1].saved.endsWith("." + ending), ending);
+  for (const bad of ["<svg onload='x'/>", "<html>", "nonsense"]) assert.equal((await send(bad))[0], 400, bad);
+  assert.equal((await send(gif, "http://example.com"))[0], 403);
+  for (const bad of ["..%2FTown.json", "x.gif", "0".repeat(32) + ".png"]) assert.equal((await fetch(base + "api/campaign_images/" + bad)).status, 404, bad);
 });

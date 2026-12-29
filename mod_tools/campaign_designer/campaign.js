@@ -1,15 +1,16 @@
-import { fieldsOf, TYPES, FRESH, INFO } from "./schema.js";
+import { fieldsOf, TYPES, FRESH, INFO, CIRCLES, SIGNIFICANCE } from "./schema.js";
 import { plain, toBlocks, toValue } from "./rich.js";
 import { ITEMS } from "../../game/items.js";
 
 /**
  * A campaign is {info, cards}, and is never changed in place: every change gives a new one that shares all that stayed the same, so undo only has to keep the old ones.
  * A card is {id, type, name, area: the id of the area it belongs to, if any, and what schema.js says}. Areas and cards are in the order they are shown in.
+ * An area on the world map has a place there, at: {x, y, size}, x and y from 0 to 1, size one of CIRCLES or nothing for the first. The picture of the map is info.map, the name of a file.
  * A link to a card is its id. A link to one of the game's own items is "item:" and its name.
  */
 export const FORMAT = "johnson-campaign", VERSION = 1, GAME = "item:";
 export const NAME = /^[A-Za-z0-9]([A-Za-z0-9 _-]{0,58}[A-Za-z0-9_-])?$/;   // of a file, as in mapfiles.py
-const LONGEST = 200;
+const LONGEST = 200, IMAGE = /^[0-9a-f]{32}\.(png|jpg|gif|webp|avif|bmp)$/;   // as in mapfiles.py
 
 export const newCampaign = title => ({ info: { title, start: "2132-06-28" }, cards: [] });
 export const cardOf = (state, id) => index(state).byId.get(id);
@@ -34,6 +35,12 @@ export const change = (state, id, path, value) => id == null ? { ...state, info:
 export function reorder(state, id, before = null) {
   const card = cardOf(state, id), rest = state.cards.filter(c => c !== card), k = before == null ? -1 : rest.findIndex(c => c.id === before);
   return id === before ? state : { ...state, cards: k < 0 ? [...rest, card] : [...rest.slice(0, k), card, ...rest.slice(k)] };
+}
+
+/** Cards in the groups they are listed in: significant NPCs by how much they matter, then the rest. Each group keeps its order. */
+export function ranked(cards) {
+  const rank = c => c.type !== "character" ? 0 : c.kind === "major" ? Math.max(0, SIGNIFICANCE.indexOf(c.significance)) : SIGNIFICANCE.length;
+  return [...SIGNIFICANCE.keys(), SIGNIFICANCE.length].map(n => [n, cards.filter(c => rank(c) === n)]).filter(([, group]) => group.length);
 }
 
 /* ---- links ---- */
@@ -87,7 +94,7 @@ export function remove(state, id) {
 /** Copy a card, right behind it. With an area comes all that belongs to it, and links between those lead to the copies. Gives [campaign, id]. */
 export function duplicate(state, id) {
   const from = goesWith(state, id), first = Number(nextId(state).slice(1)), ids = new Map(from.map((c, i) => [c.id, "c" + (first + i)]));
-  const copies = from.map(c => ({ ...relink(structuredClone(c), to => ids.get(to) ?? to), id: ids.get(c.id), ...(ids.has(c.area) ? { area: ids.get(c.area) } : {}), ...(c.id === id ? { name: `${c.name} copy` } : {}) }));
+  const copies = from.map(c => ({ ...relink(structuredClone(c), to => ids.get(to) ?? to), id: ids.get(c.id), ...(ids.has(c.area) ? { area: ids.get(c.area) } : {}), ...(c.id === id ? { name: `${c.name} copy`, at: undefined } : {}) })).map(({ at, ...c }) => at ? { ...c, at } : c);   // no two circles in one place
   const cards = state.cards.flatMap(c => c.id === id ? [c, copies.find(k => k.id === ids.get(id))] : [c]);
   return [{ ...state, cards: [...cards, ...copies.filter(k => k.id !== ids.get(id))] }, ids.get(id)];
 }
@@ -96,10 +103,15 @@ export function duplicate(state, id) {
 export function search(state, words) {
   const want = words.trim().toLowerCase();
   if (!want) return [];
-  const has = v => typeof v === "string" ? v.toLowerCase().includes(want) : Array.isArray(v) && v.some(has), link = v => [].concat(v ?? []).some(x => x.startsWith(GAME) && has(x.slice(GAME.length)));
-  const within = (row, fields) => fields.some(f => f.head ? within(row, f.fields) : f.show && !f.show(row) ? false : f.kind === "list" ? (row[f.key] ?? []).some(r => within(r, f.fields)) : f.kind === "pick" ? link(row[f.key]) : f.kind === "text" ? has(plain(row[f.key])) : has(row[f.key]));   // only what can be seen
-  const named = state.cards.filter(c => has(c.name)), rest = state.cards.filter(c => !has(c.name) && within(c, fieldsOf(c)));
+  const has = v => v.toLowerCase().includes(want);
+  const within = (row, fields) => holds(row, fields, want), named = state.cards.filter(c => has(c.name)), rest = state.cards.filter(c => !has(c.name) && within(c, fieldsOf(c)));
   return [...named, ...rest];
+}
+/** Is there such a word, in lower case, in some fields of a card? */
+export function holds(row, fields, want) {
+  const has = v => typeof v === "string" ? v.toLowerCase().includes(want) : Array.isArray(v) && v.some(has), link = v => [].concat(v ?? []).some(x => x.startsWith(GAME) && has(x.slice(GAME.length)));
+  const within = (row, fields) => fields.some(f => f.head ? within(row, f.fields) : f.show && !f.show(row) ? false : f.kind === "list" ? (row[f.key] ?? []).some(r => within(r, f.fields)) : f.kind === "pick" ? link(row[f.key]) : f.kind === "text" ? has(plain(row[f.key])) : f.kind === "image" ? false : has(row[f.key]));   // only what can be seen
+  return within(row, fields);
 }
 
 /* ---- undo ---- */
@@ -126,6 +138,8 @@ export class History {
 
 export const write = ({ info, cards }) => JSON.stringify({ format: FORMAT, version: VERSION, info, cards }, null, 1);
 
+/** What was once in a card and has no place any more: type -> fields. */
+const DROPPED = { area: ["gear", "crafts", "group"], location: ["purpose", "mood"] };
 const isRow = v => !!v && typeof v === "object" && !Array.isArray(v);
 /** What is in a file, made fit to use: {state, lost: cards that made no sense}. Throws with the reason if it is no campaign. */
 export function read(data) {
@@ -138,19 +152,22 @@ export function read(data) {
       if (f.head) { Object.assign(out, row(out, f.fields)); for (const g of f.fields) if (g.key && !(g.key in row(r, f.fields))) delete out[g.key]; continue; }
       const v = r[f.key], many = f.kind === "tags" || f.many;
       if (v == null) { delete out[f.key]; continue; }
-      const good = f.kind === "list" ? Array.isArray(v) : many ? Array.isArray(v) && v.every(x => typeof x === "string") : f.kind === "number" || f.number ? Number.isFinite(v) : f.kind === "check" ? typeof v === "boolean" : f.kind === "stats" ? isRow(v) : f.kind === "text" ? typeof v === "string" || Array.isArray(v) : typeof v === "string";
+      const good = f.kind === "list" ? Array.isArray(v) : many ? Array.isArray(v) && v.every(x => typeof x === "string") : f.kind === "number" || f.number ? Number.isFinite(v) : f.kind === "check" ? typeof v === "boolean" : f.kind === "stats" ? isRow(v) : f.kind === "text" ? typeof v === "string" || Array.isArray(v) : f.kind === "image" ? IMAGE.test(v) && typeof v === "string" : typeof v === "string";
       if (!good) delete out[f.key]; else if (f.kind === "text") { out[f.key] = toValue(toBlocks(v)); if (out[f.key] === undefined) delete out[f.key]; } else if (f.kind === "list") out[f.key] = v.filter(isRow).map(x => row(x, f.fields));
     }
     return out;
   };
   const seen = new Set(), cards = [];
-  for (const c of data.cards) {
+  const old = data.cards.map(c => isRow(c) && c.type === "sound" && c.kind === "walla" ? { ...c, kind: c.about || c.notes ? "sfx" : null } : c), all = old.filter(c => c?.kind !== null);   // a kind of sound there was. Empty ones go
+  for (const c of all) {
     if (!isRow(c) || !Object.hasOwn(TYPES, c.type) || !/^c[1-9]\d{0,8}$/.test(c.id) || seen.has(c.id)) continue;
     seen.add(c.id);
-    const { status, group, ...card } = row(c, fieldsOf(c));   // cards had a status once, and areas a tab group
-    cards.push({ ...card, name: typeof c.name === "string" ? c.name.slice(0, LONGEST) : TYPES[c.type].name });
+    const { status, at, ...card } = row(c, fieldsOf(c));   // cards had a status once
+    for (const key of DROPPED[c.type] ?? []) delete card[key];
+    cards.push({ ...card, ...(c.type === "area" && [at?.x, at?.y].every(v => Number.isFinite(v) && v >= 0 && v <= 1) ? { at: { x: at.x, y: at.y, ...(CIRCLES.indexOf(at.size) > 0 ? { size: at.size } : {}) } } : {}), name: typeof c.name === "string" ? c.name.slice(0, LONGEST) : TYPES[c.type].name });
   }
   const areas = new Set(cards.filter(c => c.type === "area").map(c => c.id)), kept = cards.filter(c => !TYPES[c.type].local || areas.has(c.area));
   const known = new Set(kept.map(c => c.id));
-  return { state: { info: row(isRow(data.info) ? data.info : {}, INFO), cards: kept.map(c => relink(c, to => to.startsWith(GAME) || known.has(to) ? to : undefined)) }, lost: data.cards.length - kept.length };
+  const { map, ...info } = row(isRow(data.info) ? data.info : {}, INFO);
+  return { state: { info: { ...info, ...(typeof map === "string" && IMAGE.test(map) ? { map } : {}) }, cards: kept.map(c => relink(c, to => to.startsWith(GAME) || known.has(to) ? to : undefined)) }, lost: all.length - kept.length };
 }

@@ -1,14 +1,14 @@
-import { World, STEP, SLAB, FLIGHT } from "../engine/world.js";
-import { wallParts, postParts, postLook, roomIn } from "../engine/walls.js";
-import { Batch, KIND, GROUND } from "../engine/renderer.js";
-import { ASSETS } from "./assets.js";
-import { boxesOf, cellsOf, layOf, edgesOf, LEVEL, LEAVES } from "./maps.js";
-import { drawStairs, drawBent, drawBlock, partColor } from "./storeys.js";
-import { CURB, PAVING } from "./ground.js";
-import { drawLeaves } from "./doors.js";
-import { drawBody } from "./rig.js";
-import { atEase } from "./stance.js";
-import { PLAYER_COLORS } from "./people.js";
+import { World, STEP, SLAB, FLIGHT } from "../../engine/world.js";
+import { wallParts, postParts, postLook, roomIn } from "../../engine/walls.js";
+import { Batch, KIND, GROUND } from "../../engine/renderer.js";
+import { ASSETS } from "../../game/assets.js";
+import { boxesOf, cellsOf, layOf, edgesOf, LEVEL, LEAVES } from "../../game/maps.js";
+import { drawStairs, drawBent, drawBlock, partColor } from "../../game/storeys.js";
+import { CURB, PAVING } from "../../game/ground.js";
+import { drawLeaves } from "../../game/doors.js";
+import { drawBody } from "../../game/rig.js";
+import { atEase } from "../../game/stance.js";
+import { PLAYER_COLORS } from "../../game/people.js";
 
 const FLOOR = [0.784, 0.784, 0.784], PAVED = Array(3).fill(PAVING / 255), BARE = Array(3).fill(150 / 255), BOX = [0.75, 0.75, 0.75], GREEN = [0.1, 0.9, 0.1];
 const GAP = 0.1;     // between a box and the sides of its cell, as in World.build()

@@ -2,14 +2,17 @@ import { el } from "../../game/dom.js";
 import { panel } from "../../game/panels.js";
 import { savedMaps } from "../../game/mapfiles.js";
 import { fullName } from "../../game/names.js";
+import { TRACKS } from "../../game/music.js";
 import { rng } from "../../engine/math.js";
-import { newCampaign, add, change, reorder, remove, duplicate, usesOf, nameOf, cardOf, areasOf, goesWith, search, read, write, History, NAME } from "./campaign.js";
+import { newCampaign, add, change, reorder, remove, duplicate, usesOf, nameOf, cardOf, areasOf, goesWith, holds, ranked, search, read, write, History, NAME } from "./campaign.js";
 import { warnings } from "./checks.js";
 import { form, grabbable, link, placeOf, openAreas } from "./form.js";
 import { FormatBar, choose, chosen } from "./richbox.js";
 import { plain } from "./rich.js";
 import { questPage, questSummary } from "./questpage.js";
-import { AREA_PAGES, CAMPAIGN_PAGES, COLORS, INFO, TYPES, fieldsOf } from "./schema.js";
+import { FACTS, minutes, readingTime } from "./areapages.js";
+import { worldPage } from "./worldpage.js";
+import { AREA_PAGES, CAMPAIGN_PAGES, COLORS, INFO, SIGNIFICANCE, TYPES, fieldsOf, pageFields } from "./schema.js";
 import { savedCampaigns, loadCampaign, saveCampaign, backUp } from "./files.js";
 
 const WAIT = 1000, AGAIN = 5000, MOST_FOUND = 80, SMALL = 80, LARGE = 200, ZOOM = "johnson-designer-zoom", CTRL = /^Mac/.test(navigator.platform ?? "") ? "\u2318" : "Ctrl+", MAC = CTRL !== "Ctrl+";
@@ -30,10 +33,11 @@ class Designer {
   area = null; pages = new Map();            // the open tab: the id of an area, or null for the campaign. And which page is open in each
   opened = new Set();                        // cards that are unfolded
   folds = new Map();                         // sections that were folded or unfolded by hand
+  pictures = new Map();                      // those that are shown, by where
   filters = {};                              // for quests
   box = null; popup = null;                  // an open window, and a list to choose from
   focusNext = null;                          // what gets the focus after the next drawing
-  #live = []; #written = null; #timer = 0; #saving = null; #drops = new WeakMap(); #grouping = false; #at = null;
+  #live = []; #written = null; #timer = 0; #saving = null; #drops = new WeakMap(); #grouping = false; #at = null; #gone = null;
 
   constructor(leave) {
     this.leave = leave;
@@ -48,8 +52,7 @@ class Designer {
       find, this.title, this.said, this.#zoomer(), button("EXIT", () => this.#leaving(this.leave)));
     this.tabs = el("nav.tabs", { "aria-label": "Areas" }); this.side = el("nav.side.metal", { "aria-label": "Pages" }); this.main = el("main.paper.glass", { tabIndex: -1 });
     this.root = el(".screen.designer.metal", { onkeydown: e => { if (e.key !== "Escape") e.stopPropagation(); }, onpointerdown: e => { if (this.popup && !this.popup.contains(e.target)) this.#shut(); if (!e.target.closest(".menu")) this.#closeMenus(); } }, this.bar, this.tabs, this.side, this.main);
-    this.bar2 = new FormatBar(this, CTRL);
-    this.main.before(this.bar2.root);
+    this.format = new FormatBar(this, CTRL);
     this.zoom(this.percent, true);
     this.onKey = e => this.#shortcut(e);
     this.onUnload = e => { if (this.unsaved) { this.#save(); e.preventDefault(); } };
@@ -60,7 +63,7 @@ class Designer {
   }
 
   dispose() {
-    this.bar2.dispose();
+    this.format.dispose();
     clearTimeout(this.#timer);
     window.removeEventListener("keydown", this.onKey, true);
     window.removeEventListener("beforeunload", this.onUnload);
@@ -96,7 +99,7 @@ class Designer {
   }
   #shortcut(e) {
     if (!(MAC ? e.metaKey : e.ctrlKey) || e.altKey || this.box || this.name == null) return;
-    const act = { z: () => e.shiftKey ? this.redo() : this.undo(), y: () => this.redo(), s: () => this.#save(true), f: () => this.#search(this.find), ...(document.activeElement?.classList.contains("rich") ? { b: () => this.bar2.mark("b"), i: () => this.bar2.mark("i"), u: () => this.bar2.mark("u"), k: () => this.bar2.link() } : {}) }[e.key.toLowerCase()];
+    const act = { z: () => e.shiftKey ? this.redo() : this.undo(), y: () => this.redo(), s: () => this.#save(true), f: () => this.#search(this.find), ...(document.activeElement?.classList.contains("rich") ? { b: () => this.format.mark("b"), i: () => this.format.mark("i"), u: () => this.format.mark("u"), k: () => this.format.link() } : {}) }[e.key.toLowerCase()];
     if (act) { e.preventDefault(); e.stopPropagation(); act(); }
   }
   #closeMenus() { for (const m of this.bar.querySelectorAll(".menu.open")) m.classList.remove("open"); }
@@ -162,7 +165,7 @@ class Designer {
   }
   #start(name, state, saved) {
     this.#close();
-    Object.assign(this, { name, history: new History(state), area: null, pages: new Map(), opened: new Set(), folds: new Map(), filters: {} });
+    Object.assign(this, { name, history: new History(state), area: null, pages: new Map(), opened: new Set(), folds: new Map(), pictures: new Map(), filters: {} });
     this.#written = saved ? state : null;
     this.say("");
     this.render();
@@ -214,8 +217,8 @@ class Designer {
 
   /* ---- a list to choose from, with a box to type in ---- */
 
-  /** find(words) gives [{name, note, act}]. make: [{name(text), act(text)}], ways to add what isn't there. */
-  choose(anchor, label, find, make = []) {
+  /** find(words) gives [{name, note, act}]. make: [{name(text), act(text)}], ways to add what isn't there. gone(): it has been closed. */
+  choose(anchor, label, find, make = [], gone = null) {
     this.#shut();
     const input = el("input.glass", { type: "text", placeholder: label, spellcheck: false, "aria-label": label }), list = el(".found", {});
     let all = [], on = 0;
@@ -237,17 +240,18 @@ class Designer {
     fill();
     const a = anchor.getBoundingClientRect(), { width: w, height: h } = this.popup.getBoundingClientRect(), px = v => v / (this.percent / 100) + "px";
     Object.assign(this.popup.style, { left: px(Math.max(4, Math.min(a.left, innerWidth - w - 4))), top: px(a.bottom + h + 6 < innerHeight ? a.bottom + 2 : Math.max(4, a.top - h - 2)) });
-    this.#at = anchor.dataset.at ?? null;
+    this.#at = anchor.dataset.at ?? null; this.#gone = gone;
     input.focus();
   }
   #shut() {
     if (!this.popup) return;
     this.popup.remove(); this.popup = null;
+    this.#gone?.(); this.#gone = null;
     if (this.#at) this.root.querySelector(`[data-at="${CSS.escape(this.#at)}"]`)?.focus();
   }
   #search(anchor) {
     if (this.name == null) return;
-    this.choose(anchor, "Search the campaign", words => search(this.state, words).map(c => ({ name: c.name || "Unnamed", note: placeOf(this, c), act: () => this.open(c.id) })));
+    this.choose(anchor, "Search the campaign", words => search(this.state, words).map(c => ({ name: c.name || "Unnamed", note: placeOf(this, c), act: () => this.open(c.id, words) })));
   }
 
   /* ---- dragging ---- */
@@ -263,6 +267,7 @@ class Designer {
   #take(e, grip, box, kind, what) {
     const from = [e.clientX, e.clientY], along = kind === "tab";
     let moving = false, over = null, after = false, scroll = 0, timer = 0, y = 0;
+    grip.setPointerCapture(e.pointerId);   // at once: a quick move leaves a small grip behind
     const mark = () => { over?.classList.remove("before", "after"); };
     const find = (x, y) => {
       mark();
@@ -274,7 +279,7 @@ class Designer {
     };
     const move = e => {
       if (!moving && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 5) return;
-      if (!moving) { moving = true; grip.setPointerCapture(e.pointerId); box.classList.add("dragged"); this.root.classList.add("dragging"); timer = setInterval(() => { if (scroll) { this.main.scrollTop += scroll; find(from[0], y); } }, 30); }
+      if (!moving) { moving = true; box.classList.add("dragged"); this.root.classList.add("dragging"); timer = setInterval(() => { if (scroll) { this.main.scrollTop += scroll; find(from[0], y); } }, 30); }
       const r = this.main.getBoundingClientRect(); y = e.clientY; from[0] = e.clientX;
       scroll = along ? 0 : y < r.top + 40 ? -14 : y > r.bottom - 40 ? 14 : 0;
       find(e.clientX, y);
@@ -303,7 +308,7 @@ class Designer {
     this.focusNext = null;
     this.#live = [];
     if (this.area && !cardOf(this.state, this.area)) this.area = null;
-    for (const part of [this.tabs, this.side, this.main, this.bar2.root]) part.hidden = this.name == null;
+    for (const part of [this.tabs, this.side, this.main]) part.hidden = this.name == null;
     if (this.name == null) return;
     this.title.textContent = this.name;
     this.live(() => { this.tabs.replaceChildren(...this.#tabs()); this.side.replaceChildren(...this.#side()); });
@@ -316,13 +321,13 @@ class Designer {
   get page() { const all = this.area ? AREA_PAGES : CAMPAIGN_PAGES; return all.find(p => p.key === this.pages.get(this.area)) ?? all[0]; }
   /** Go to a tab and a page. */
   go(area, page) { this.#shut(); this.area = area; if (page) this.pages.set(area, page); this.render(); this.main.scrollTop = 0; }
-  /** Go to a card, wherever it is. */
-  open(id) {
+  /** Go to a card, wherever it is. words: what was searched for, to find the right page of an area. */
+  open(id, words = "") {
     const card = cardOf(this.state, id);
     if (!card) return;
     this.opened.add(id);
     this.filters = {};
-    if (card.type === "area") return this.go(id, "overview");
+    if (card.type === "area") return this.go(id, words && !card.name.toLowerCase().includes(words) ? AREA_PAGES.find(p => p.form && holds(card, pageFields(p.key, card), words))?.key ?? "overview" : "overview");
     this.go(card.area ?? null, (card.area ? AREA_PAGES : CAMPAIGN_PAGES).find(p => p.type === card.type).key);
     const at = this.main.querySelector(`[data-card="${id}"]`);
     at?.scrollIntoView({ block: "start" });
@@ -345,9 +350,8 @@ class Designer {
   #side() {
     const area = this.area && cardOf(this.state, this.area), { page } = this, wrong = warnings(this.state), at = (e, key) => { e.dataset.at = key; return e; };
     const entry = p => {
-      const cards = p.type ? this.state.cards.filter(c => c.type === p.type && (!area || c.area === area.id)) : p.form === "area" ? [area] : [], bad = cards.reduce((n, c) => n + (wrong.get(c.id)?.length ?? 0), 0);
-      const made = p.type || p.form;
-      return at(el("button.entry" + (p === page ? ".on" : ""), { disabled: !made, title: made ? "" : "Not available yet", onclick: () => this.go(this.area, p.key) }, el("span", {}, p.title), ...(bad ? [el("b.warned", { title: bad === 1 ? "1 warning" : bad + " warnings" }, "!" + bad)] : []), el("span.count", {}, p.type && cards.length ? String(cards.length) : "")), "page|" + p.key);
+      const cards = p.type ? this.state.cards.filter(c => c.type === p.type && (!area || c.area === area.id)) : p.form === "area" ? [area] : [], bad = cards.reduce((n, c) => n + (wrong.get(c.id) ?? []).filter(w => p.type || p.key === "overview" !== w.startsWith(p.title + ":") && (p.key !== "overview" || !AREA_PAGES.some(o => w.startsWith(o.title + ":")))).length, 0);
+      return at(el("button.entry" + (p === page ? ".on" : ""), { onclick: () => this.go(this.area, p.key) }, el("span", {}, p.title), ...(bad ? [el("b.warned", { title: bad === 1 ? "1 warning" : bad + " warnings" }, "!" + bad)] : []), el("span.count", {}, p.type && cards.length ? String(cards.length) : "")), "page|" + p.key);
     };
     const tools = area ? [el(".areaTools", {},
       el(".colors", { role: "group", "aria-label": "Tab color" }, ...COLORS.map((c, i) => at(el("button" + ((area.color ?? "") === c ? ".on" : ""), { title: c ? "Tab color " + i : "No color", "aria-label": c ? "Tab color " + i : "No color", style: { background: c || "#3a3129" }, onclick: () => this.edit(area.id, ["color"], c || undefined) }), "color|" + i))),
@@ -375,11 +379,17 @@ class Designer {
   #page() {
     const { page } = this, area = this.area && cardOf(this.state, this.area), title = text => el("h2", {}, text);
     if (page.form === "info") return [title("Campaign"), el(".fields", {}, ...form(this, null, [], this.state.info, INFO)), this.#areas()];
-    if (page.form === "area") return [title(page.title), this.#warned(area), el(".fields", {}, this.#name(area), ...form(this, area.id, [], area, fieldsOf(area))), this.#uses(area)];
+    if (page.form === "world") return [title(page.title), worldPage(this)];
+    const prompt = page.prompt ? [el("p.prompt", {}, page.prompt)] : [];
+    if (page.form === "area" && page.key !== "overview") {
+      const parts = [...(FACTS[page.key] ? [FACTS[page.key](this, area)] : []), el(".fields", {}, ...form(this, area.id, [], area, pageFields(page.key, area)))];
+      return [title(page.title), ...prompt, this.#warned(area, page.title), ...(page.key === "checklist" ? parts.reverse() : parts)];
+    }
+    if (page.form === "area") return [title(page.title), this.#warned(area), el(".fields", {}, this.#name(area), ...form(this, area.id, [], area, pageFields("overview", area))), this.#uses(area)];
     if (page.type === "quest") return [title(page.title), ...questPage(this, area)];
-    if (area) return [title(page.title), ...(TYPES[page.type].kinds ?? [[null, null, null]]).map(([kind, , plural]) => this.section(area, page.type, kind, kind === "major" ? null : plural))];
+    if (area) return [title(page.title), ...prompt, ...(TYPES[page.type].kinds ?? [[null, null, null]]).map(([kind, , plural]) => this.section(area, page.type, kind, plural))];
     if (page.type === "character") return [title(page.title), ...this.everywhere(page.type)];
-    return [title(page.title), ...(page.prompt ? [el("p.prompt", {}, page.prompt)] : []), this.section(null, page.type, null, null)];
+    return [title(page.title), ...prompt, this.section(null, page.type, null, null)];
   }
   /** Cards from all areas, sorted by them. keep: which. */
   everywhere(type, keep = () => true) {
@@ -394,11 +404,12 @@ class Designer {
     return el("section.kind", {}, ...(heading ? [el("h3", {}, heading)] : []), ...this.cards(cards, type + (kind ?? "")), ...(cards.length < all.length ? [el("p.none", {}, `${all.length - cards.length} hidden by the filters.`)] : []),
       el(".more", {}, el("button.add", { onclick: make }, "+ New " + one)));
   }
-  cards(cards, kind) { const shown = cards.map(c => c.id); return cards.map(c => this.card(c, kind, shown)); }
+  /** Cards can be dragged about within their group. */
+  cards(cards, kind) { return ranked(cards).flatMap(([rank, group]) => { const shown = group.map(c => c.id); return group.map(c => this.card(c, kind + rank, shown)); }); }
 
   card(card, kind, shown) {
     const open = this.opened.has(card.id), name = el("b", {}), about = el("span.about", {}), bad = el("b.warned", {});
-    this.live(() => { const c = cardOf(this.state, card.id), n = warnings(this.state).get(c.id)?.length ?? 0; name.textContent = (c.type === "front" ? shown.indexOf(c.id) + 1 + ". " : "") + (c.name || "Unnamed"); about.textContent = this.summary(c); bad.textContent = n ? "!" + n : ""; });
+    this.live(() => { const c = cardOf(this.state, card.id), n = warnings(this.state).get(c.id)?.length ?? 0; name.textContent = (["front", "ending"].includes(c.type) ? shown.indexOf(c.id) + 1 + ". " : "") + (c.name || "Unnamed"); about.textContent = this.summary(c); bad.textContent = n ? "!" + n : ""; });
     const head = el("button.head", { "aria-expanded": String(open), onclick: () => { if (!this.opened.delete(card.id)) this.opened.add(card.id); this.render(); } }, name, about, bad);
     head.dataset.at = card.id + "|head";
         const grip = grabbable("span.grip", { title: "Drag, or press Up or Down", "aria-label": "Move", onkeydown: e => { const by = { ArrowUp: -1, ArrowDown: 1 }[e.key], other = by && shown[shown.indexOf(card.id) + by]; if (by) e.preventDefault(); if (other) this.place(card.id, other, by > 0, shown); } }, "\u2261");
@@ -409,8 +420,9 @@ class Designer {
   }
   summary(c) {
     const at = id => id ? nameOf(this.state, id) : null, part = {
-      quest: () => questSummary(this, c), character: () => [c.role, at(c.faction)], location: () => [at(c.inside) && "in " + at(c.inside), c.size, (c.purpose ?? []).join(", ")],
-      flag: () => [`${c.stages?.length ?? 0} stages`], front: () => [plain(c.goal)], item: () => [c.forQuest && "Quest item"], creature: () => [c.xp && c.xp + " XP"]
+      quest: () => questSummary(this, c), character: () => [c.kind === "major" && (c.significance ?? SIGNIFICANCE[0]), c.role, at(c.faction)], location: () => [at(c.inside) && "in " + at(c.inside), c.size],
+      flag: () => [`${c.stages?.length ?? 0} stages`], front: () => [plain(c.goal)], ending: () => [c.otherwise ? "When nothing else fits" : c.when?.length && `${c.when.length} condition${c.when.length > 1 ? "s" : ""}`, c.narration && minutes(readingTime(c.narration)) + " aloud"],
+      sound: () => [c.track && TRACKS[c.track], c.sort, c.distance, at(c.location)], map: () => [c.saved, c.pins?.length && `${c.pins.length} pin${c.pins.length > 1 ? "s" : ""}`], item: () => [c.forQuest && "Quest item"], creature: () => [c.xp && c.xp + " XP"]
     }[c.type]?.() ?? [];
     return part.filter(Boolean).join(" \u00b7 ");
   }
@@ -422,14 +434,15 @@ class Designer {
     const dice = el("button.add", { title: "A colonial American name", onclick: roll }, "Random"); dice.dataset.at = card.id + "|dice";
     return el(".field.name", {}, el("span.label", {}, "Name"), el(".picks", {}, input, ...(card.type === "character" ? [dice] : [])));
   }
-  #warned(card) {
+  /** page: only what is wrong there. */
+  #warned(card, page = null) {
     const box = el("ul.warnings", { role: "status" });
-    this.live(() => { const all = warnings(this.state).get(card.id) ?? []; box.hidden = !all.length; box.replaceChildren(...all.map(w => el("li", {}, w))); });
+    this.live(() => { const all = (warnings(this.state).get(card.id) ?? []).filter(w => !page || w.startsWith(page + ":")); box.hidden = !all.length; box.replaceChildren(...all.map(w => el("li", {}, w))); });
     return box;
   }
   #uses(card) {
     const uses = usesOf(this.state, card.id), words = { sets: "sets it", checks: "checks it", starts: "starts it", before: "needs it first" };
-    if (!uses.length && (card.type === "front" || (card.type === "quest" && card.kind !== "main"))) return "";   // nothing links to these
+    if (!uses.length && (["front", "ending", "map"].includes(card.type) || (card.type === "quest" && card.kind !== "main"))) return "";   // nothing links to these
     return el(".uses", {}, el("span.label", {}, "Used in"), ...(uses.length ? uses.map(u => el("span.chip", {}, link(this, u.from.id), el("span.note", {}, card.type === "character" && u.role === "starts" ? "started by them" : words[u.role] ?? u.label))) : [el("span.note", {}, "Nowhere yet")]));
   }
   #body(card) {

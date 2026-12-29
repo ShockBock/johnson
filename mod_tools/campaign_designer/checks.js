@@ -10,6 +10,8 @@ export function warnings(state) {
 
 const pays = r => !!(r.xp || r.caps || r.karma || ["items", "reputation", "questItems"].some(k => r[k]?.length));
 
+const endsOn = c => c.type === "ending" && !c.otherwise ? c.when ?? [] : [];
+
 function check(state) {
   const out = new Map(), say = (card, text) => (out.get(card.id) ?? out.set(card.id, []).get(card.id)).push(text);
   const quests = state.cards.filter(c => c.type === "quest");
@@ -21,9 +23,25 @@ function check(state) {
     if (q.importance === "Critical" && q.ways?.length === 1) say(q, "Critical, with only one way through.");
   }
   for (const c of state.cards) {
-    if ([...(c.before ?? []), ...(c.join ?? [])].some(r => !conditionMet(r))) say(c, "A condition isn't filled in.");
-    const rows = [...(c.before ?? []).filter(r => r.what === "Flag"), ...(c.join ?? []).filter(r => r.what === "Flag"), ...(c.flags ?? []), ...(c.ways ?? []).flatMap(w => w.flags ?? [])];
-    for (const r of rows) if (r.flag && !cardOf(state, r.flag)?.stages?.some(s => s.n === r.stage)) say(c, `No stage picked for ${nameOf(state, r.flag)}.`);
+    const stageless = r => r.flag && !cardOf(state, r.flag)?.stages?.some(s => s.n === r.stage);
+    if (c.type === "area") {
+      const scripts = c.scripts ?? [];   // warnings about a page of an area begin with its title
+      if (scripts.some(s => (s.if ?? []).some(r => !conditionMet(r)))) say(c, "Scripting: a condition isn't filled in.");
+      if (scripts.some(s => s.when && !s.then?.length && !s.other)) say(c, "Scripting: a script does nothing.");
+      for (const r of scripts.flatMap(s => [...(s.if ?? []).filter(r => r.what === "Flag"), ...(s.then ?? []).filter(r => r.what === "Set flag")])) if (stageless(r)) say(c, `Scripting: no stage picked for ${nameOf(state, r.flag)}.`);
+      const pinned = new Set(state.cards.filter(m => m.type === "map" && m.area === c.id).flatMap(m => (m.pins ?? []).map(p => p.location)));
+      if (pinned.size) for (const l of state.cards) if (l.type === "location" && l.area === c.id && !l.inside && !pinned.has(l.id)) say(l, "No pin on the area's map.");
+      let whole = null;
+      const endings = state.cards.filter(e => e.type === "ending" && e.area === c.id);
+      for (const e of endings) {
+        if (whole) say(e, `Never shown: ${whole.name || "one above it"} always fits first.`); else if (e.otherwise) whole = e; else if (!e.when?.length) say(e, "No condition.");
+      }
+      if (endings.length && !whole) say(endings.at(-1), "No ending for when nothing else fits.");
+    }
+    if (c.type === "map" && (c.pins ?? []).some(p => !p.location)) say(c, "A pin has no location.");
+    if ([...(c.before ?? []), ...(c.join ?? []), ...endsOn(c)].some(r => !conditionMet(r))) say(c, "A condition isn't filled in.");
+    const rows = [...(c.before ?? []).filter(r => r.what === "Flag"), ...(c.join ?? []).filter(r => r.what === "Flag"), ...endsOn(c).filter(r => r.what === "Flag"), ...(c.flags ?? []), ...(c.ways ?? []).flatMap(w => w.flags ?? [])];
+    for (const r of rows) if (stageless(r)) say(c, `No stage picked for ${nameOf(state, r.flag)}.`);
     if (c.type === "flag") {
       const uses = usesOf(state, c.id), sets = uses.some(u => u.role === "sets"), checks = uses.some(u => u.role === "checks");
       if (sets && !checks) say(c, "Set, but never checked.");

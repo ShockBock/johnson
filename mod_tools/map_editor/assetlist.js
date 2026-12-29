@@ -1,11 +1,11 @@
-import { Batch } from "../engine/renderer.js";
-import { Camera } from "../engine/camera.js";
-import { DROP } from "../engine/world.js";
-import { el } from "./dom.js";
-import { ASSETS, CATALOG } from "./assets.js";
-import { cellsOf } from "./maps.js";
+import { Batch } from "../../engine/renderer.js";
+import { Camera } from "../../engine/camera.js";
+import { DROP } from "../../engine/world.js";
+import { el } from "../../game/dom.js";
+import { ASSETS, CATALOG } from "../../game/assets.js";
+import { cellsOf } from "../../game/maps.js";
 import { drawObject } from "./mapdraw.js";
-import { sunAt } from "./sun.js";
+import { sunAt } from "../../game/sun.js";
 
 const THUMB = 66, RECENT = 9, KEY = "johnson-editor", LOOK = { egg: null, grid: false, flashes: [], shocks: [], time: 0, shown: null };
 const idOf = make => make.prefab ? "prefab " + make.prefab : make.door ? make.t + " " + make.door : make.t;

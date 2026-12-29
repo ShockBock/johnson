@@ -10,7 +10,7 @@ import { findPath } from "../engine/nav.js";
 import { rng } from "../engine/math.js";
 import { WALL } from "../engine/walls.js";
 import { policeMap } from "../game/police.js";
-import { checkMap } from "../game/mapcheck.js";
+import { checkMap } from "../mod_tools/map_editor/mapcheck.js";
 
 const n3 = v => (Math.round(v * 1e3) / 1e3 || 0).toString(), box = b => [b.x0, b.y0, b.z0, b.x1, b.y1, b.z1].map(n3).join(" ") + " " + [b.storey ?? 0, !!b.tall, !!b.crate, !!b.post, !!b.step, !!b.rail, !!b.door, b.color ?? "", !!b.glow, b.part ?? "", b.part && b.tall ? b.look ?? "" : "", !!b.tiled];
 const tile = t => [t.name, n3(t.x), n3(t.y), n3(t.z ?? 0), t.turns, t.kind, t.tint ?? [1, 1, 1], t.storey ?? 0].join(" ");

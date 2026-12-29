@@ -1,0 +1,58 @@
+/* Map editor: a bar on top, the assets on the left, and a scale for the height beside them. The map is behind all of it */
+.editor { pointer-events: none; --side: 236px; --top: 32px; }
+.editor > * { pointer-events: auto; position: absolute; }
+.editor .toolbar { inset: 0 0 auto; height: var(--top); display: flex; align-items: center; gap: 4px; padding: 0 6px; z-index: 2; }
+.editor .toolbar .word { padding: 6px 12px; white-space: nowrap; }
+.editor .toolbar .word:hover { background: #54473a; }
+.editor .name { color: #e9dcb8; margin-left: 14px; white-space: pre; }
+.editor .said { color: #ffff80; margin-left: 14px; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.editor .where { white-space: pre; margin-right: 10px; }
+.editor .menu { position: relative; }
+.editor .entries { display: none; position: absolute; left: 0; top: 100%; min-width: 130px; padding: 3px; }
+.editor .menu.open > .entries { display: grid; }
+.editor .menu.open > .word { background: #54473a; }
+.editor .menu.inner > .entries { left: 100%; top: -4px; }
+.editor .entries .word { width: 100%; text-align: left; display: flex; justify-content: space-between; gap: 22px; }
+.editor .entries kbd { color: #b9a67c; font: 10px/1.6 Fallouty, monospace; }
+.editor .entries hr { width: 100%; margin: 3px 0; border: 0; border-top: 1px solid var(--dark); border-bottom: 1px solid var(--light); }
+.editor .assets { top: var(--top); left: 0; bottom: 0; width: var(--side); padding: 4px; display: flex; flex-direction: column; gap: 4px; }
+.editor .assets input { padding: 6px 8px; font: 11px/1.2 Fallouty, monospace; user-select: text; width: 100%; box-sizing: border-box; }
+.editor .list { flex: 1; min-height: 0; overflow-y: scroll; scrollbar-color: var(--light) var(--dark); }
+.editor .assets .word { width: 100%; padding: 7px 8px; text-align: left; }
+.editor .assets .word::before { content: "+"; display: inline-block; width: 14px; }
+.editor .assets .word[aria-expanded=true]::before { content: "-"; }
+.editor h4 { margin: 6px 4px 3px; color: #b9a67c; font: 11px/1.2 Fallouty, monospace; }
+.editor .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
+.editor .tile { background: #000; border: 1px solid; border-color: var(--dark) var(--light) var(--light) var(--dark); cursor: grab; display: grid; justify-items: center; align-content: start; padding-bottom: 3px; overflow: hidden; }
+.editor .tile { position: relative; }
+.editor .tile:hover, .editor .tile.on { border-color: var(--gold); }
+.editor .tile.on { background: #2c2410; }
+.editor .star { position: absolute; top: 1px; right: 2px; font: 13px/1 sans-serif; color: #6b5f45; opacity: 0; cursor: pointer; }
+.editor .tile:hover .star, .editor .star.on { opacity: 1; }
+.editor .star.on, .editor .star:hover { color: var(--gold); }
+.editor .tile canvas { width: 66px; height: 66px; }
+.editor .tile span { font-size: 10px; line-height: 1.15; text-align: center; overflow-wrap: anywhere; }
+.editor .height { top: var(--top); left: var(--side); bottom: 0; width: 62px; padding: 6px; display: flex; flex-direction: column; gap: 14px; }
+.editor .height h3 { margin: 0; color: var(--gold); font: 15px/1 Gothic, sans-serif; letter-spacing: 0.6px; text-align: center; }
+.editor .scale { position: relative; flex: 1; margin-bottom: 8px; cursor: ns-resize; touch-action: none; }
+.editor .ticks { position: absolute; inset: 0 60% 0 0; background-image: linear-gradient(to top, #1c7a1c 1px, transparent 1px); background-position: bottom; }
+.editor .zone { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--green); pointer-events: none; }
+.editor .zone span { position: absolute; right: 3px; bottom: 2px; font-size: 9px; }
+.editor .level { position: absolute; left: -3px; right: -3px; height: 0; border-top: 2px solid var(--gold); pointer-events: none; }
+.editor .level b { position: absolute; right: 0; top: -9px; background: var(--gold); color: #1c1206; padding: 2px 4px; font-weight: normal; font-size: 10px; }
+
+/* Tools, what is selected, and the handles of roads and buildings */
+.editor .tools { top: calc(var(--top) + 8px); left: calc(var(--side) + 70px); display: flex; padding: 3px; }
+.editor .tools .word { padding: 6px 10px; }
+.editor .tools .word:hover, .editor .props .word:hover { background: #54473a; }
+.editor .tools .on, .editor .props .on { background: #0c3a0c; color: #ffff80; }
+.editor .props { top: calc(var(--top) + 8px); right: 8px; padding: 8px; display: grid; gap: 5px; min-width: 190px; }
+.editor .props[hidden] { display: none; }
+.editor .props h3 { margin: 0 0 2px; color: var(--gold); font: 16px/1 Gothic, sans-serif; letter-spacing: 0.6px; }
+.editor .props .row { display: flex; align-items: center; gap: 2px; }
+.editor .props .row span { flex: 1; min-width: 62px; }
+.editor .props .word { padding: 5px 8px; }
+.editor .knobs, .editor .lasso { position: absolute; pointer-events: none; }
+.editor .knobs { inset: 0; overflow: hidden; }
+.editor .knobs button { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; padding: 0; background: var(--gold); border: 2px solid #1c1206; pointer-events: auto; cursor: move; }
+.editor .lasso { border: 1px solid var(--gold); background: #d8b04018; }

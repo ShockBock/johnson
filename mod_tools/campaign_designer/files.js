@@ -10,3 +10,7 @@ export const loadCampaign = name => ask(at("campaigns", name));
 export const saveCampaign = async (name, body, replace = false) => (await ask(at("campaigns", name) + (replace ? "?replace" : ""), { method: "POST", body })).saved;
 /** Keep a copy of how a campaign was when it was opened. */
 export const backUp = (name, body) => ask(at("campaign_backups", name) + "?replace", { method: "POST", body });
+/** Keep a picture. Resolves to the name it got, which is made from what is in it. */
+export const saveImage = async file => (await ask("campaign_images", { method: "POST", body: file })).saved;
+/** The address of a picture. */
+export const imageAt = name => "api/" + at("campaign_images", name);

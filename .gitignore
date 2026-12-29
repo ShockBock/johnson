@@ -2,8 +2,8 @@ node_modules/
 __pycache__/
 *.log
 assets/source/
-maps/user/
-maps/autosave/
-prefabs/user/
+mod_tools/map_editor/maps/user/
+mod_tools/map_editor/maps/autosave/
+mod_tools/map_editor/prefabs/user/
 mod_tools/campaign_designer/campaigns/user/
 mod_tools/campaign_designer/campaigns/backup/

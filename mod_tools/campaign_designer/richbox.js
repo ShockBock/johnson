@@ -86,7 +86,7 @@ export function choose(box, [from, to]) {
 
 /** set(value) is called with what is written. d is the Designer. */
 export function richBox(d, { value, prompt, label, set }) {
-  const box = el(".glass.rich", { contentEditable: "true", spellcheck: true, role: "textbox", "aria-multiline": "true", "aria-label": label });
+  const box = el(".rich", { contentEditable: "true", spellcheck: true, role: "textbox", "aria-multiline": "true", "aria-label": label });
   box.dataset.prompt = prompt ?? "";
   const bare = () => box.classList.toggle("empty", !box.textContent && !box.querySelector("h1, h2, h3, li") && box.querySelectorAll("p, div").length < 2);
   const fill = blocks => { box.replaceChildren(...build(blocks)); bare(); };
@@ -98,7 +98,7 @@ export function richBox(d, { value, prompt, label, set }) {
     fill(next); box.focus({ preventScroll: true }); choose(box, go ?? [from, to]);
     set(toValue(next));
     d.history.cut();
-    d.bar2.show();
+    d.format.show();
   };
   box.oninput = () => { if (!box.firstElementChild && !box.textContent) { fill([{ runs: [] }]); choose(box, [{ b: 0, at: 0 }, { b: 0, at: 0 }]); } bare(); set(toValue(read(box).blocks)); };
   box.addEventListener("beforeinput", e => {
@@ -121,11 +121,15 @@ export function richBox(d, { value, prompt, label, set }) {
 
 /* ---- the bar ---- */
 
+const CLICKS = 250;   // ms
 const NATIVE = { b: "bold", i: "italic", u: "underline", s: "strikeThrough" };
 
-/** The formatting bar above the page. It works on the box that was last written in. ctrl: how that key is shown. */
+/**
+ * The formatting bar. It is inside the box that is being written in, above the text, and nowhere else. ctrl: how that key is shown.
+ * It never comes or goes while a button is held or a double-click may follow: what is under the pointer would move away.
+ */
 export class FormatBar {
-  box = null; at = null;
+  box = null; at = null; wait = null;
   constructor(d, ctrl) {
     this.d = d;
     const tool = (key, text, title, act) => { const b = el("button.tool." + key, { title, "aria-label": title.split(" (")[0], onpointerdown: e => e.preventDefault(), onclick: act }, text); return b; };
@@ -135,12 +139,29 @@ export class FormatBar {
     this.url = tool("url", "URL", `Link (${ctrl}K)`, () => this.link());
     this.root = el(".format.metal", { role: "toolbar", "aria-label": "Formatting" }, this.kind, ...Object.values(this.marks), ...Object.values(this.lists), this.url, tool("clear", "Clear formatting", "Clear formatting", () => this.#do((b, x, y) => [clear(b, x, y)])));
     this.onSelect = () => this.show();
-    this.onFocus = e => { if (!this.root.contains(e.target) && !e.target.classList?.contains("rich")) { this.box = null; this.show(); } };
+    this.onDown = () => { clearTimeout(this.wait); this.wait = true; };
+    this.onUp = () => { if (!this.wait) return; clearTimeout(this.wait); this.wait = setTimeout(() => { this.wait = null; this.settle(); }, CLICKS); };
     document.addEventListener("selectionchange", this.onSelect);
-    d.root.addEventListener("focusin", this.onFocus);
+    window.addEventListener("pointerdown", this.onDown, true);
+    for (const e of ["pointerup", "pointercancel"]) window.addEventListener(e, this.onUp, true);
+    d.root.addEventListener("focusin", () => this.settle());
+    d.root.addEventListener("focusout", () => setTimeout(() => this.settle()));
+  }
+  dispose() {
+    clearTimeout(this.wait);
+    document.removeEventListener("selectionchange", this.onSelect);
+    window.removeEventListener("pointerdown", this.onDown, true);
+    for (const e of ["pointerup", "pointercancel"]) window.removeEventListener(e, this.onUp, true);
+  }
+
+  /** Go to the box that has the cursor, or away. */
+  settle() {
+    const active = document.activeElement;
+    if (this.wait || this.d.box || this.root.contains(active)) return;
+    const box = active?.classList.contains("rich") ? active : null;
+    if (box && this.root.nextSibling !== box) box.before(this.root); else if (!box) this.root.remove();
     this.show();
   }
-  dispose() { document.removeEventListener("selectionchange", this.onSelect); }
 
   /** Show how it is where the cursor is. */
   show() {
@@ -148,7 +169,6 @@ export class FormatBar {
     if (active?.classList.contains("rich")) { const it = read(active), at = chosen(active, it); if (at) { this.box = active; this.at = at; this.now = look(it.blocks, ...at); } }
     if (!this.box?.isConnected) this.box = null;
     const now = this.box ? this.now : { as: "" }, press = (b, on) => { b.classList.toggle("on", !!on); b.setAttribute("aria-pressed", String(!!on)); };
-    for (const c of this.root.children) c.disabled = !this.box;
     if (document.activeElement !== this.kind) this.kind.value = now.as ?? "";
     const none = this.box && active === this.box && this.at[0].b === this.at[1].b && this.at[0].at === this.at[1].at;
     for (const [k, b] of Object.entries(this.marks)) press(b, none ? document.queryCommandState(NATIVE[k]) && !(now.as?.startsWith("h") && k === "b" && !now.b) && !(k === "u" && now.to && !now.u) : now[k]);

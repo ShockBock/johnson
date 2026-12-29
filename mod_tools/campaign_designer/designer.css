@@ -1,7 +1,7 @@
 /* The campaign designer. Colors and the look of .metal, .glass and .word are the game's own, see style.css. Titles and buttons are in Gothic, all else in the system's own sans serif */
 
-.designer { display: grid; grid-template: auto auto auto 1fr / calc(236px * var(--zoom)) 1fr; font: 13px/1.4 sans-serif; color-scheme: dark; color: var(--gold); --green: var(--gold); --dim: #8f7a3a; --cream: #e9dcb8; --faint: #b9a67c; }
-.designer > :is(.tabs, .side, .paper, .popup, .format) { zoom: var(--zoom); }
+.designer { display: grid; grid-template: auto auto 1fr / calc(236px * var(--zoom)) 1fr; font: 13px/1.4 sans-serif; color-scheme: dark; color: var(--gold); --green: var(--gold); --dim: #8f7a3a; --cream: #e9dcb8; --faint: #b9a67c; }
+.designer > :is(.tabs, .side, .paper, .popup) { zoom: var(--zoom); }
 .designer > .toolbar { zoom: var(--barZoom); }
 .designer [hidden] { display: none; }
 .designer .word:hover:enabled, .designer .add:hover, .designer .tag:hover:enabled { background: #54473a; }
@@ -10,7 +10,7 @@
 .designer option { background: var(--glass); color: var(--green); }
 .designer select.empty { color: var(--dim); }
 .designer ::placeholder { color: var(--dim); }
-.designer :is(.rich, select, .paper):focus-visible { outline: 1px solid var(--gold); outline-offset: 0; }
+.designer :is(select, .paper):focus-visible { outline: 1px solid var(--gold); outline-offset: 0; }
 .designer .paper:focus-visible { outline: none; }
 
 .designer .toolbar { grid-column: 1 / -1; min-height: 32px; display: flex; align-items: center; gap: 4px; padding: 0 6px; z-index: 3; }
@@ -37,12 +37,11 @@
 .designer .tab.new { padding: 7px 12px 8px; }
 .designer .tabs > .word { flex: none; padding: 7px 10px 8px; }
 
-.designer .side { grid-row: 3 / 5; padding: 6px; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; scrollbar-color: var(--light) var(--dark); }
+.designer .side { padding: 6px; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; scrollbar-color: var(--light) var(--dark); }
 .designer .side .entry { flex: none; display: flex; align-items: baseline; gap: 6px; padding: 7px 8px; text-align: left; color: var(--gold); font: 15px/1.05 Gothic, sans-serif; letter-spacing: 0.5px; }
 .designer .side .entry span:first-child { flex: 1; }
 .designer .side .entry:hover:enabled { background: #54473a; }
 .designer .side .entry.on { background: #0c3a0c; color: #ffff80; }
-.designer .side .entry:disabled { color: #7a6a44; }
 .designer .count { color: var(--faint); font: 11px/1 sans-serif; letter-spacing: 0; }
 .designer .warned { color: #ffb030; font: 12px/1 sans-serif; letter-spacing: 0; }
 .designer .areaTools { margin-top: auto; padding-top: 14px; display: grid; gap: 2px; }
@@ -146,20 +145,60 @@
 @media (max-width: 760px) { .designer { grid-template-columns: calc(150px * var(--zoom)) 1fr; } .designer .paper { padding: 12px 10px 60vh; } }
 
 /* Formatted text, and the bar for it */
-.designer .rich { min-height: 46px; cursor: text; white-space: pre-wrap; overflow-wrap: anywhere; position: relative; }
+.designer .write:focus-within { outline: 1px solid var(--gold); }
+.designer .rich { outline: none; min-height: 46px; cursor: text; white-space: pre-wrap; overflow-wrap: anywhere; position: relative; }
 .designer .rich.empty::before { content: attr(data-prompt); position: absolute; left: 7px; right: 7px; color: var(--dim); pointer-events: none; }
 .designer .paper .rich :is(h1, h2, h3) { margin: 0; color: var(--cream); font: 28px/1.25 Gothic, sans-serif; letter-spacing: 0.6px; }
 .designer .paper .rich h2 { font-size: 23px; }
 .designer .paper .rich h3 { font-size: 18px; }
 .designer .rich :is(ul, ol) { margin: 0; padding-left: 26px; }
 .designer .rich a { color: #ffff80; }
-.designer .format { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 4px 22px; }
-.designer .format select { padding: 3px 7px; margin-right: 6px; }
-.designer .format .tool { min-width: 28px; padding: 5px 8px; color: var(--gold); font: 13px/1.2 sans-serif; border: 1px solid transparent; }
+.designer .format { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 3px 4px; background: var(--metal); border-bottom: 1px solid var(--dark); }
+.designer .format select { padding: 2px 5px; margin-right: 4px; }
+.designer .format .tool { min-width: 26px; padding: 3px 7px; color: var(--gold); font: 13px/1.2 sans-serif; border: 1px solid transparent; }
 .designer .format .tool:hover:enabled { background: #54473a; }
 .designer .format .on { background: #0c3a0c; color: #ffff80; border-color: var(--dark) var(--light) var(--light) var(--dark); }
 .designer .format .b { font-weight: bold; }
 .designer .format .i { font-style: italic; }
 .designer .format .u { text-decoration: underline; }
 .designer .format .s { text-decoration: line-through; }
-.designer .format :disabled { color: #7a6a44; cursor: default; }
+
+/* World map */
+.designer .paper > .world { max-width: none; }
+.designer .paper > .world.none { min-height: 200px; }
+.designer .map { position: relative; width: fit-content; max-width: 100%; border: 1px solid; border-color: var(--dark) var(--light) var(--light) var(--dark); cursor: crosshair; user-select: none; }
+.designer .map img { display: block; max-width: 100%; }
+.designer .map .gone { padding: 40px; }
+.designer .circle { --size: 29px; position: absolute; width: var(--size); height: var(--size); margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2); cursor: pointer; touch-action: none; }
+.designer .circle i { display: block; width: 100%; height: 100%; border: 2px solid #00fc00; border-radius: 50%; background: rgb(0 252 0 / 0.28); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55), inset 0 0 0 1px rgb(0 0 0 / 0.35); }
+.designer .circle span { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); width: max-content; max-width: 180px; padding-top: 2px; text-align: center; color: #ffe27a; font: 12px/1.15 Fallouty, monospace; text-shadow: 0 0 2px #000, 0 0 3px #000, 1px 1px 1px #000; }
+.designer .circle.medium { --size: 20px; }
+.designer .circle.small { --size: 12px; }
+.designer .chip select { padding: 1px 3px; font-size: 12px; }
+.designer .circle.new { --size: 20px; }
+.designer .circle::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; }
+.designer .circle:hover i, .designer .circle:focus-visible i { background: rgb(0 252 0 / 0.5); }
+.designer .circle:focus-visible { outline: none; z-index: 1; }
+.designer .circle.moving { cursor: grabbing; z-index: 2; }
+.designer .circle.archived { opacity: 0.5; }
+.designer .circle.new i { border-style: dashed; }
+.designer .world > .uses { margin-top: 12px; }
+.designer .map.still { cursor: default; }
+.designer .pin { position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; cursor: pointer; touch-action: none; }
+.designer .pin i { display: block; background: #1d1813; border: 1px solid var(--gold); border-radius: 50%; color: #ffff80; font: 15px/22px Gothic, sans-serif; text-align: center; box-shadow: 0 0 3px #000; }
+.designer .pin span { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); width: max-content; max-width: 180px; text-align: center; color: #ffe27a; font: 14px/1.1 Gothic, sans-serif; letter-spacing: 0.5px; text-shadow: 0 0 2px #000, 0 0 3px #000, 1px 1px 1px #000; }
+.designer .pin:hover i, .designer .pin:focus-visible i { background: #54473a; }
+.designer .pin:focus-visible { outline: none; z-index: 1; }
+.designer .pin.moving { cursor: grabbing; z-index: 2; }
+.designer .nr { width: 20px; color: var(--cream); font: 16px/1 Gothic, sans-serif; text-align: right; }
+
+/* What the pages work out by themselves */
+.designer .facts { display: grid; gap: 8px; margin-bottom: 16px; }
+.designer .fields + .facts { margin-top: 18px; }
+.designer .facts b { color: var(--cream); font-weight: normal; }
+.designer .coverage { width: 100%; margin: 0; }
+.designer .coverage td:nth-child(2) { width: 65%; }
+.designer .coverage td > * { margin-right: 6px; }
+.designer .coverage th { padding-top: 14px; }
+.designer .coverage .idle { color: var(--dim); }
+.designer .coverage tr > :last-child { text-align: right; white-space: nowrap; }

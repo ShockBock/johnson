@@ -1,0 +1,185 @@
+/* The dialogue editor. The look of .metal, .glass and .word is the game's own, see style.css. The toolbar, tabs and menus are like those of the campaign designer; nodes have a look of their own */
+
+.flowchat { display: grid; grid-template: auto auto 1fr / 1fr auto; font: 13px/1.4 sans-serif; color-scheme: dark; color: var(--gold); --cream: #e9dcb8; --faint: #b9a67c; }
+.flowchat [hidden] { display: none !important; }
+.flowchat :is(input, textarea) { font: inherit; user-select: text; }
+.flowchat .word:hover:enabled { background: #54473a; }
+
+.flowchat .toolbar { zoom: var(--barZoom); grid-column: 1 / -1; min-height: 32px; display: flex; align-items: center; gap: 4px; padding: 0 6px; z-index: 3; min-width: 0; }
+.flowchat .toolbar .word { flex: none; padding: 6px 12px; white-space: nowrap; }
+.flowchat .toolbar .file { color: var(--cream); margin-left: 14px; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.flowchat .toolbar .said { color: #ffff80; margin-left: 14px; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.flowchat .toolbar .count { flex: none; color: var(--faint); margin-right: 8px; }
+.flowchat .zoom { display: flex; align-items: center; flex: none; }
+.flowchat .zoom input { width: 120px; padding: 0; background: none; accent-color: var(--gold); cursor: pointer; }
+.flowchat .zoom button.word { width: 58px; padding: 6px 4px; text-align: right; }
+
+.flowchat > .tabs { zoom: var(--barZoom); grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; padding: 6px 8px 0; background: var(--dark); min-width: 0; }
+.flowchat .sheets { display: flex; align-items: end; align-self: end; gap: 3px; flex: none; }
+.flowchat .tab { --tab: #3a3129; padding: 7px 14px 8px; color: var(--gold); background: color-mix(in srgb, var(--tab) 70%, #000); font: 15px/1 Gothic, sans-serif; letter-spacing: 0.6px; border: 1px solid; border-color: var(--light) var(--dark) transparent var(--light); clip-path: polygon(0 100%, 0 7px, 7px 0, calc(100% - 7px) 0, 100% 7px, 100% 100%); }
+.flowchat .tab:hover { color: #fff3c4; }
+.flowchat .tab.on { background: var(--tab); color: #fff3c4; padding-top: 10px; }
+.flowchat .field { display: flex; align-items: center; gap: 6px; min-width: 0; font: 14px/1 Gothic, sans-serif; letter-spacing: 0.5px; padding-bottom: 5px; }
+.flowchat .field input { font: 13px/1.3 sans-serif; letter-spacing: 0; color: var(--gold); padding: 3px 7px; min-width: 60px; }
+
+/* Menus */
+.flowchat .popup { position: fixed; z-index: 7; padding: 3px; box-shadow: 0 6px 18px #000; }
+.flowchat .entries { display: grid; min-width: 150px; max-height: min(520px, 90vh); overflow-y: auto; scrollbar-color: var(--light) var(--dark); }
+.flowchat .entries button { display: flex; justify-content: space-between; gap: 22px; padding: 6px 12px; text-align: left; white-space: nowrap; color: var(--gold); font: 15px/1 Gothic, sans-serif; letter-spacing: 0.6px; }
+.flowchat .entries button:focus { background: #54473a; outline: none; }
+.flowchat .entries button:disabled { color: #7a6a44; }
+.flowchat .entries hr { width: 100%; margin: 3px 0; border: 0; border-top: 1px solid var(--dark); border-bottom: 1px solid var(--light); }
+.flowchat kbd { color: var(--faint); font: 11px/1.5 sans-serif; letter-spacing: 0; }
+.flowchat .palette { position: relative; display: grid; grid-template-columns: repeat(6, 28px); gap: 4px; padding: 5px; }
+.flowchat .swatch { height: 24px; border: 1px solid #888; }
+.flowchat .swatch:hover { border-color: #fff; }
+.flowchat .swatch.on { outline: 2px solid var(--gold); }
+.flowchat .palette .word { grid-column: span 3; padding: 7px 0; }
+.flowchat .palette input { position: absolute; right: 40px; bottom: 6px; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+
+/* Windows */
+.flowchat > .dim { z-index: 6; opacity: 1; font-size: 13px; }
+.flowchat .panel p { color: var(--cream); max-width: 420px; }
+.flowchat .panel .said { color: #ffff80; }
+.flowchat .panel .ends .word { padding: 6px 14px; }
+.flowchat .panel .told { max-height: calc(60vh / var(--bar)); overflow-y: auto; display: grid; gap: 6px; }
+.flowchat .panel textarea { width: min(440px, calc(80vw / var(--bar))); height: min(340px, calc(55vh / var(--bar))); padding: 8px; color: var(--gold); resize: none; }
+.flowchat .panel .help { display: grid; grid-template-columns: auto auto; gap: 3px 24px; padding: 8px 10px; max-height: calc(60vh / var(--bar)); overflow-y: auto; scrollbar-color: var(--light) var(--glass); }
+.flowchat .panel :is(input, textarea):focus-visible { outline: 1px solid var(--gold); outline-offset: 0; }
+.flowchat .panel .help span:nth-child(even) { color: var(--faint); }
+.flowchat .settings { display: grid; grid-template-columns: 1fr auto; gap: 8px 24px; align-items: center; }
+.flowchat .settings input[type=color] { width: 54px; height: 26px; cursor: pointer; }
+.flowchat .panel canvas { width: 280px; height: 50px; background: #1d1d1d; }
+
+/* The list of problems */
+.flowchat .bugs { grid-area: 3 / 2; width: 340px; display: grid; grid-template-rows: auto 1fr; min-height: 0; padding: 6px; gap: 6px; }
+.flowchat .bugs .top { display: flex; align-items: center; }
+.flowchat .bugs b { flex: 1; padding-left: 4px; font: 16px/1 Gothic, sans-serif; letter-spacing: 0.5px; }
+.flowchat .bugs .word { padding: 6px 10px; }
+.flowchat .bugs .found { overflow-y: auto; scrollbar-color: var(--light) var(--glass); }
+.flowchat .bugs .found button { display: grid; grid-template-columns: 110px 1fr; gap: 10px; width: 100%; padding: 5px 7px; text-align: left; color: var(--gold); }
+.flowchat .bugs .found button:hover:enabled { background: #0c3a0c; }
+.flowchat .bugs .found span:first-child { color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The canvas. All nodes but the open one are drawn on it, see render.js */
+.flowchat .sheet { grid-area: 3 / 1; position: relative; min-width: 0; min-height: 0; overflow: hidden; overflow: clip; background: #1d1d1d; outline: none; touch-action: none; user-select: none; }
+.flowchat .sheet.panning { cursor: grabbing; }
+.flowchat .sheet > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.flowchat .sheet > .over { pointer-events: none; }
+.flowchat .namer, .flowchat .noter { position: absolute; background: #1d1d1d; color: #fff; border: 1px solid #4772b3; border-radius: 4px; padding: 4px 8px; font-size: 14px; outline: none; }
+.flowchat .namer { height: 30px; }
+.flowchat .namer.centered { text-align: center; }
+.flowchat .namer.bad { border-color: #e06060; color: #ff9090; }
+.flowchat .noter { color: #e6e6e6; resize: none; overflow: hidden; padding: 6px 7px; }
+
+/* The open node, and an open set of float speech */
+.flowchat .node { display: flex; flex-direction: column; background: #303030; border: 2px solid #ffa033; border-radius: 6px; color: #e6e6e6; font: 14px/1.36 sans-serif; }
+.flowchat .node.open { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.flowchat .node .head { display: flex; align-items: center; gap: 8px; border-radius: 4px 4px 0 0; padding: 3px 8px; background: #3a5f8f; }
+.flowchat .node .head .name { flex: 1; overflow: hidden; white-space: pre; text-overflow: ellipsis; }
+.flowchat .node .head input { flex: 1; font-weight: bold; }
+.flowchat .node .inner { flex: 1; display: flex; flex-direction: column; gap: 5px; padding: 10px; }
+.flowchat .node button { background: #545454; border-radius: 4px; padding: 5px 9px; color: #e6e6e6; white-space: nowrap; }
+.flowchat .node button:hover { background: #656565; }
+.flowchat .node button:is(:active, .on) { background: #4772b3; }
+.flowchat .node button.flat { background: none; padding: 4px 6px; color: inherit; }
+.flowchat .node button.flat:hover { background: rgb(255 255 255 / 0.15); }
+.flowchat .node button:disabled { color: #8a8a8a; background: #3c3c3c; }
+.flowchat .node :is(input[type=text], textarea) { background: #1d1d1d; color: #e6e6e6; border: 1px solid #3d3d3d; border-radius: 4px; padding: 4px 6px; min-width: 0; outline: none; }
+.flowchat .node textarea { flex: 1; width: 100%; resize: none; overflow: hidden; border-radius: 0; padding: 5px 6px; overflow-wrap: anywhere; }
+.flowchat .node :is(input[type=text], textarea):focus { border-color: #4772b3; }
+.flowchat .node ::placeholder { color: rgb(255 255 255 / 0.4); opacity: 1; }
+.flowchat .dim:not(.screen) { color: rgb(255 255 255 / 0.5); font-size: 12px; display: inline; background: none; }
+.flowchat .node .row { display: flex; align-items: center; gap: 6px; }
+.flowchat .node .says { flex: 1; display: flex; flex-direction: column; gap: 5px; }
+.flowchat .node .says .row { flex: 1; align-items: stretch; }
+.flowchat .node .symbol { flex: none; width: 18px; font-size: 18px; line-height: 1.2; }
+.flowchat .node button.gender { padding: 2px 7px; font-size: 16px; }
+.flowchat .node .goodMood:is(textarea) { color: #c0ecc0; }
+.flowchat .node .badMood:is(textarea) { color: #f4c0c0; }
+.flowchat .node input.goodMood { color: #63c763; }
+.flowchat .node input.badMood { color: #e06060; }
+.flowchat .node input.bad { border-color: #e06060; color: #ff9090; }
+.flowchat .node .notes { flex: none; color: #a9c7e8; }
+.flowchat .node .limit { width: 56px; }
+.flowchat .node .context { color: #d9c25a; font-size: 12px; }
+.flowchat .node .responses { display: flex; flex-direction: column; gap: 7px; }
+.flowchat .node .response { display: flex; gap: 4px; }
+.flowchat .node .handle { flex: none; display: flex; flex-direction: column; gap: 8px; min-width: 12px; padding-top: 7px; cursor: grab; touch-action: none; }
+.flowchat .moving, .flowchat .moving * { cursor: grabbing !important; }
+.flowchat .node .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.flowchat .node .said { display: flex; align-items: flex-start; gap: 4px; }
+.flowchat .node .said .tick { margin-top: 6px; }
+.flowchat .node .under { display: flex; align-items: center; gap: 8px; }
+.flowchat .node .under .context { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flowchat .node .under .tick { margin-right: 30px; }
+.flowchat .tick { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.flowchat .tick input { width: 14px; height: 14px; margin: 0; accent-color: #3584e4; cursor: pointer; }
+.flowchat .node .tick input { color-scheme: light; }
+.flowchat .node .tick.end { color: #e06060; }
+.flowchat .node .tick.dumb { color: #c98f5a; }
+
+.flowchat .node .form { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 6px; background: #262626; border-radius: 4px; padding: 8px; }
+.flowchat .node .form :is(button, input[type=text]), .flowchat .number :is(button, input) { padding: 3px 7px; font-size: 13px; }
+.flowchat .node .form .indent { margin-left: 16px; }
+.flowchat .node .boxes { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 22px; }
+.flowchat .node .boxes > input:not(.limit) { flex: 1; }
+.flowchat .number { display: inline-flex; flex: none; }
+.flowchat .number input { width: 48px; }
+.flowchat .node .number input { border-radius: 4px 0 0 4px; }
+.flowchat .node .number button { border-radius: 0; padding: 3px 9px; }
+.flowchat .node .number button:last-child { border-radius: 0 4px 4px 0; }
+.flowchat .node .choice { display: inline-flex; gap: 6px; }
+.flowchat .names { display: grid; text-align: left; }
+.flowchat .names > * { grid-area: 1 / 1; font-style: normal; }
+.flowchat .names i { visibility: hidden; height: 0; }
+
+/* Float speech */
+.flowchat .floats { grid-area: 3 / 1; display: grid; grid-template-rows: auto 1fr; min-width: 0; min-height: 0; background: #1d1d1d; }
+.flowchat .find { padding: 6px; }
+.flowchat .find input { width: 100%; padding: 6px 8px; color: var(--gold); }
+.flowchat .find ::placeholder { color: #8f7a3a; }
+.flowchat .scroll { overflow-y: auto; padding: 16px; outline: none; scrollbar-color: var(--light) var(--dark); }
+.flowchat .sets { display: grid; gap: 12px; zoom: var(--zoom); }
+.flowchat .float { background: #303030; border: 2px solid #161616; border-radius: 6px; font-size: 14px; color: #e6e6e6; cursor: pointer; min-width: 0; }
+.flowchat .float:hover { border-color: #545454; }
+.flowchat .float .head { display: flex; align-items: center; gap: 8px; background: #3a5f8f; border-radius: 4px 4px 0 0; padding: 2px 10px 2px 2px; color: #fff; touch-action: none; user-select: none; }
+.flowchat .float .heading { flex: 0 1 auto; font-weight: bold; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.flowchat .float .context { color: #d9c25a; }
+.flowchat .float .head .context { flex: 1; min-width: 0; color: #f0dc82; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.flowchat .float .fold { padding: 2px 8px; color: #fff; }
+.flowchat .float .inner { display: grid; gap: 5px; padding: 10px; }
+.flowchat .float p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.flowchat .sets .node .head { padding: 3px 8px 3px 6px; }
+.flowchat .sets .node .inner { gap: 6px; }
+.flowchat .sets .node .inner > button { align-self: flex-start; }
+.flowchat .sets .node .inner > button:not(:last-child) { margin-bottom: 8px; }
+.flowchat .lines { display: grid; gap: 6px; }
+.flowchat .lines .row > input { flex: 1; }
+.flowchat .lines .row > input.context, .flowchat .lines .fixed { font-size: 14px; color: #d9c25a; }
+.flowchat .lines .fixed { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.flowchat .lines .handle { width: 40px; padding: 4px 0; }
+
+/* Test-run: a dialogue as the classic games show it */
+.flowchat .play { width: min(840px, 94vw); height: min(620px, 92vh); padding: 12px; display: grid; grid-template-rows: 1fr 1fr auto auto; gap: 8px; outline: none; }
+.flowchat .play > .glass { padding: 14px; overflow-y: auto; min-height: 0; color: #3cf800; scrollbar-color: var(--light) var(--glass); }
+.flowchat .play .upper { display: flex; flex-direction: column; gap: 8px; }
+.flowchat .play .who { color: var(--gold); font: 19px/1 Gothic, sans-serif; letter-spacing: 0.6px; }
+.flowchat .play .who:empty { display: none; }
+.flowchat .play .said { flex: 1; font-size: 17px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.flowchat .play .context { color: #d9c25a; }
+.flowchat .play .answers { display: flex; flex-direction: column; }
+.flowchat .play .answers button { flex: none; padding: 5px 8px; font-size: 16px; line-height: 1.35; text-align: left; color: #3cf800; white-space: pre-wrap; overflow-wrap: anywhere; }
+.flowchat .play .answers button:is(:hover, :focus-visible) { background: #1e3a14; color: #fcfc7c; }
+.flowchat .play .answers .broken { color: #ff6a50; }
+.flowchat .play .conditions { display: flex; flex-wrap: wrap; gap: 4px 14px; max-height: 90px; overflow-y: auto; }
+.flowchat .play .conditions:empty { display: none; }
+.flowchat .play .skill { display: flex; align-items: center; gap: 5px; }
+.flowchat .play .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.flowchat .play .foot > .context:nth-last-child(2) { flex: 1; text-align: right; overflow-wrap: anywhere; }
+.flowchat .play .word { padding: 6px 10px; border: 1px solid; border-color: var(--light) var(--dark) var(--dark) var(--light); }
+.flowchat .play .word.on { background: #0c3a0c; color: #ffff80; }
+.flowchat .play :is(.pc, .number input) { background: var(--glass); color: #3cf800; border: 1px solid; border-color: var(--dark) var(--light) var(--light) var(--dark); padding: 4px 7px; }
+.flowchat .play .pc { width: 100px; }
+.flowchat .play .number button { padding: 3px 9px; font-size: 15px; color: var(--gold); }
+.flowchat .play .number button:hover { background: #54473a; }

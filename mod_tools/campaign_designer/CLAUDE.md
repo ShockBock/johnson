@@ -10,7 +10,7 @@ It is not a project tracker. Nothing in it tracks how far along the work is.
 
 **Layout**
 
-1. Same style as the map editor. Titles are always in `fonts/gothic_condensed.TTF`, and so are tabs and buttons. All other text is in the system's default sans serif. `fonts/r_fallouty.ttf` is not used here. Text is in the yellow of the titles, never green, and prompts in a dimmer shade of it.
+1. Same style as the map editor. Titles are always in `fonts/gothic_condensed.TTF`, and so are tabs and buttons. All other text is in the system's default sans serif. `fonts/r_fallouty.ttf` is only used for the names of areas on the world map. Text is in the yellow of the titles, never green, and prompts in a dimmer shade of it.
 2. Areas (settlements, dungeons and so on) are folder-like tabs across the top. The first tab is always Campaign.
 3. An open area lists its pages down the left, with the open page beside the list.
 4. Area tabs can be reordered, colored, duplicated and archived.
@@ -27,7 +27,7 @@ Most entries are cards, not loose text: Area, Location, Character, Faction, Crea
 
 - Autosave, undo and redo, duplicate, drag to reorder, collapse.
 - Search across all areas.
-- Formatting in all text boxes, from one bar above the page: headers (1 to 3), bold, italic, underline, strikethrough, bulleted and numbered lists, URL, clear formatting. One-line boxes, such as names, have none.
+- Formatting in all text boxes. The bar is only there inside the box that is being edited, and pushes its text down, never covering it: headers (1 to 3), bold, italic, underline, strikethrough, bulleted and numbered lists, URL, clear formatting. One-line boxes, such as names, have none.
 - Warnings are shown beside the entry and never stop the designer from saving.
 - Lists of items, skills, stats, traits, music and assets come from the game's own code, so that they never differ from it.
 - Skills are Johnson's 18, not those of *Van Buren*. For quest writing the combat skills are combined into Combat.
@@ -42,17 +42,21 @@ Every new area has the same design: all pages and sections below. There are no t
 - Fronts and Grim Portents, a page of its own right under Campaign. It holds the grander arcs of the campaign; there are no acts.
   - A front is an antagonist force, and what it will do if the player doesn't step in. One card each: name, the front, its goal and three grim portents.
   - Fronts are numbered, and each follows the one before it in time. Drag to reorder.
-- World map: areas as pins, with the ties between them.
+- World map: an image (.png, .jpg, .gif, .webp, .avif or .bmp) with areas on it.
+  - Click the map to place an area: a new one, which gets its own tab like any other, or one that isn't on the map yet.
+  - Each placed area has a green circle, as on the classic games' world map (29, 20 or 12 pixels wide). Click it to open the area, drag it to move it.
+  - Circles are large, medium or small, each area its own. Large unless changed.
+  - Not every area needs a circle. Taking one off the map keeps the area.
 - Factions: name, goals, attitude to each other faction, areas they hold.
 - Quest flags: name, what it stands for, stages. *Auto:* where each is set and checked. Warns of flags that are set but never checked, or checked but never set.
 - Creatures: the campaign's own list, for every Monster Roster.
-- Checklist grid: stats, skills and character types against areas. Shows at a glance what is never used.
 - All quests and all characters, with filters.
 
 **Limits for now**
 
+- Every page of an area is there in its first version. Still to come: thumbnails of assets, play buttons for sounds and music, "Open in map editor", pins on saved maps (pins need an image), teams as a picker, and a shared tie that shows in both areas.
 - Planning only. The game has no creatures, experience, karma, reputation or quests yet, so it does nothing with those entries.
-- Dialogue stays in Flowchat. This tool links to its files.
+- Dialogue stays in Flowchat (`mod_tools/flowchat/`). This tool links to its files.
 
 # Overview and history
 - *Pick:* controlling faction, level range, main tile set.
@@ -85,11 +89,10 @@ Every new area has the same design: all pages and sections below. There are no t
 # Locations
 "List of locations in the area"
 - One card each. Cards can sit inside one another, such as a room in a building.
-- *Pick:* map size (small, medium, large), indoor or outdoor, purpose (shop, doctor, lodging, home, quest, combat, secret), mood tags, tile set, how it is reached.
+- *Pick:* map size (small, medium, large), indoor or outdoor, tile set, how it is reached.
 - *Pick* a saved map. "Open in map editor" button.
 - Physical aspects, for artists. Feel and tone, for audio.
 - *Auto:* characters, creatures, quests, items and sounds found here.
-- Often visited (shops, lodging, doctor). Warns if it is far from the area's entrance.
 
 # Cast of Characters
 "The Cast of Characters section describes the major NPCs found in the location."
@@ -99,7 +102,7 @@ Every new area has the same design: all pages and sections below. There are no t
 - Voiced or not. "What do they sound like? Name an actor to compare them with."
 - Dialogue: link to a Flowchat file.
 - *Auto:* quests they start or are part of.
-- Hero's journey worksheet, for major NPCs and companions. Under the description, folded up until it is used:
+- Hero's journey worksheet, for significant NPCs and companions. Under the description, folded up until it is used:
   - Ordinary world. "Who is your hero? What is their normal life like?"
   - The call to adventure. "What happens to interrupt their normal life? What problem do they have to solve?"
   - Meeting the mentor. "Who helps your hero? What help do they offer?"
@@ -108,7 +111,9 @@ Every new area has the same design: all pages and sections below. There are no t
   - The ordeal. "What is the final challenge they must face? How do they overcome the odds?"
   - The reward. "What does your hero get for overcoming the ordeal? How does it help them?"
   - The return home. "What does your hero’s ordinary life look like now? How have they changed?"
-## Minor NPCs
+## Significant NPCs
+- *Pick* significance: major (default), moderate, minor. Major ones are always listed first, then moderate, then minor. Dragging sorts within each of these.
+## Generic NPCs
 "Describes their background, personality, their function, any ties to quests in the area."
 - One card can stand for many: number, *pick* locations.
 ## Companions
@@ -144,14 +149,11 @@ Every new area has the same design: all pages and sections below. There are no t
 - "What should never turn up near here?"
 
 # Cool Stuff
-1. "The weapons, armor, or item progression that occurs in the area." *Pick* items, how each is had (shop, loot, quest, crafted, stolen), location, related skill. Out of reach at first or not.
-2. "Can the player get any merit badges in the area?"
-3. "What skills are especially useful in this area?" *Auto:* counted from Quests and items.
-4. "Can the player either build cool new items or learn how to build cool new items in this location?" *Pick* the result and its parts.
-5. "What would keep the player coming back to this area?"
-6. "Is there an interesting gaming technique, quest, or RPG element about the location?"
-7. "Are there any quest items in the area?" *Auto:* from Quests.
-- *Auto:* shows skills that have no matching item here.
+Four text boxes and nothing else.
+1. "Can the player get any merit badges in the area?"
+2. "What skills are especially useful in this area?"
+3. "What would keep the player coming back to this area?"
+4. "Is there an interesting gaming technique, quest, or RPG element about the location?"
 
 # Quests
 - One card each, under the sub-section it belongs to. There is no drop-down for the kind of quest.
@@ -193,12 +195,6 @@ Small random jobs, as on a notice board.
 - *Pick* kind: environment, item, wildlife, business, daily life.
 - *Pick:* distance (near, middling, far), time of day, once or over and over.
 - Link to a sound file, with a play button.
-## "Walla" SFX
-Voices heard in the background.
-- *Pick:* distance, time of day.
-- Crowd: number, sexes and species.
-- Mood. "How should the voices sound?"
-- *Pick* any SFX it needs with it, and whether they come before or during.
 
 # Map and Map Key
 - A saved map or a picture. Several maps in one area.

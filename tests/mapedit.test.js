@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { newMap, toPlace, toMap, readMap, writeMap, edgesOf, LEVEL } from "../game/maps.js";
-import { build, pave, change, move, erase, breakApart, pack, unpack, canLift, wallLine, wallRoom, area, nextId, placeOf } from "../game/mapedit.js";
+import { build, pave, change, move, erase, breakApart, pack, unpack, canLift, wallLine, wallRoom, area, nextId, placeOf } from "../mod_tools/map_editor/mapedit.js";
 import { makeBuilding } from "../game/building.js";
 import { joinEnds } from "../game/roads.js";
-import { checkMap } from "../game/mapcheck.js";
+import { checkMap } from "../mod_tools/map_editor/mapcheck.js";
 import { makeTown } from "../game/town.js";
 import { makeVault } from "../game/vault.js";
 import { ASSETS } from "../game/assets.js";

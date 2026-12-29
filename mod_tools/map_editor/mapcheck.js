@@ -1,5 +1,5 @@
-import { ASSETS } from "./assets.js";
-import { toPlace, LEVEL } from "./maps.js";
+import { ASSETS } from "../../game/assets.js";
+import { toPlace, LEVEL } from "../../game/maps.js";
 
 const LEAST = 4, SHOWN = 100;   // cells: smaller gaps that can't be reached are left alone
 
