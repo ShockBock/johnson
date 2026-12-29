@@ -91,6 +91,7 @@
 .designer .part > .fields { padding-left: 14px; }
 .designer .picks { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .designer .chip { display: inline-flex; align-items: center; gap: 4px; font: 12px/1.2 sans-serif; letter-spacing: 0; padding: 3px 4px 3px 8px; }
+.designer .chip.gone { color: #ff6a50; }
 .designer .rows { display: grid; gap: 6px; justify-items: start; }
 .designer .row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; width: 100%; }
 .designer .row > input[type=text] { flex: 1 1 180px; }

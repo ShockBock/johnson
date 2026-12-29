@@ -2,6 +2,7 @@ import { el } from "../../game/dom.js";
 import { panel } from "../../game/panels.js";
 import { savedMaps } from "../../game/mapfiles.js";
 import { fullName } from "../../game/names.js";
+import { savedDialogues } from "../flowchat/files.js";
 import { TRACKS } from "../../game/music.js";
 import { rng } from "../../engine/math.js";
 import { newCampaign, add, change, reorder, remove, duplicate, usesOf, nameOf, cardOf, areasOf, goesWith, holds, ranked, search, read, write, History, NAME } from "./campaign.js";
@@ -41,8 +42,9 @@ class Designer {
 
   constructor(leave) {
     this.leave = leave;
-    this.look = Object.assign(id => cardOf(this.state, id), { maps: [] });
+    this.look = Object.assign(id => cardOf(this.state, id), { maps: [], dialogues: null });
     savedMaps().then(all => { this.look.maps = all.map(m => m.name); }).catch(() => {});
+    this.readDialogues();
     this.title = el("span.name", {}); this.said = el("span.said", { role: "status" });
     const find = button("Search", e => this.#search(e.currentTarget), { title: CTRL + "F" });
     this.find = find;
@@ -72,6 +74,12 @@ class Designer {
   get state() { return this.history.state; }
   get unsaved() { return this.name != null && this.state !== this.#written; }
   say(text) { this.said.textContent = text; }
+
+  /** The paths of the dialogues made with Flowchat, or null until they are known. */
+  async readDialogues() {
+    try { const all = (await savedDialogues()).map(f => f.name), was = this.look.dialogues; this.look.dialogues = all; if (this.name != null && !this.popup && was?.join("\n") !== all.join("\n")) this.render(); } catch { /* as it was, then */ }
+    return this.look.dialogues ?? [];
+  }
 
   /* ---- how large everything is ---- */
 

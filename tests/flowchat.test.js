@@ -5,6 +5,7 @@ import { STARTER, parse } from "../mod_tools/flowchat/context.js";
 import { SKILLS, SPECIAL, TRAITS, chance, checkText, moodLimits, requirements } from "../mod_tools/flowchat/fallout.js";
 import { blankChoice, blankNode, npcLine, playsDumb, read, seenBy, targets, write } from "../mod_tools/flowchat/script.js";
 import { floatProblems, problems } from "../mod_tools/flowchat/check.js";
+import { baseOf, findDialogue, folderOf, inFolder } from "../mod_tools/flowchat/files.js";
 import { Doc, snap, splitStart } from "../mod_tools/flowchat/model.js";
 import { clean, letter } from "../mod_tools/flowchat/naming.js";
 
@@ -229,4 +230,10 @@ test("flowchat: float speech", () => {
 test("flowchat: universal context", () => {
   assert.deepEqual(parse("# Notes\n\n- Idle\n* Hit\r\nPlayer near\n-\n- Idle\n-5 karma\n"), ["Idle", "Hit", "Player near", "-5 karma"]);
   assert.equal(parse(STARTER).length, 6);
+});
+
+test("flowchat: links to dialogues hold when folders are made", () => {
+  assert.deepEqual([folderOf("a/b/c"), baseOf("a/b/c"), folderOf("c"), baseOf("c"), inFolder("", "c"), inFolder("a/b", "c")], ["a/b", "c", "", "c", "c", "a/b/c"]);
+  const all = ["harold", "Vault 30/hopkins", "Vault 30/guard", "Hub/Old Town/guard"];
+  for (const [link, found] of [["harold", all[0]], ["Vault 30/hopkins", all[1]], ["hopkins", all[1]], ["Hopkins.txt", all[1]], ["Upper/hopkins", all[1]], ["mod_tools/flowchat/dialogues/vault 30/hopkins.txt", all[1]], ["C:\\\\johnson\\\\dialogues\\\\Hub\\\\Old Town\\\\guard.txt", all[3]], ["Vault 30/guard", all[2]], ["guard", null], ["Junktown/guard", null], ["gone", null], ["", null]]) assert.equal(findDialogue(link.replaceAll("\\\\", "\\"), all), found, link);
 });

@@ -11,14 +11,28 @@ Dialogue editor. It runs in the browser, like the rest of the game, so there is 
 
 Dialogues are kept in `mod_tools/flowchat/dialogues/`. Git leaves yours out.
 
-* **New** (Alt+N), **Open** (Ctrl+O), **Save** (Ctrl+S) and **Save as** (Ctrl+Shift+S) are in the File menu. Open
-  lists the last changed first.
-* **Import** takes a script from anywhere on your computer. It is not in the folder until you save it.
+* **New** (Alt+N), **Open** (Ctrl+O), **Save** (Ctrl+S) and **Save as** (Ctrl+Shift+S) are in the File menu.
 * A `*` before the name means there are changes you have not saved. Nothing is saved by itself; you are asked
   before anything is lost.
 * The dialogue you had open last opens again the next time.
 
-Names may have letters, digits, spaces, `-` and `_`.
+Names of dialogues and folders may have letters, digits, spaces, `-` and `_`. To bring in a script from elsewhere, copy
+its `.txt` into the dialogues folder.
+
+### Folders
+
+Open and Save as show a file browser. Folders can hold other folders, for example one for each area.
+
+| Action | How |
+|---|---|
+| Make a folder | NEW FOLDER, in the folder you are looking at |
+| Go into one, or back out | Click it; click the path above the list, or Backspace |
+| Move a dialogue or folder | Drag it onto a folder or onto the path, or ⋯ > Move to |
+| Rename | ⋯ > Rename, or F2 |
+| Remove a folder | ⋯ > Remove. Only empty ones can be |
+
+Folders come first, then dialogues, the last changed on top. If the open dialogue is moved, it goes on being saved where it now is.
+In the Campaign designer, a character's Dialogue is picked from all of these folders.
 
 On a Mac, use Cmd where this page says Ctrl.
 
@@ -252,7 +266,8 @@ const { dialogue, warnings } = read(fs.readFileSync("mod_tools/flowchat/dialogue
 * `fallout.js`: skill, SPECIAL and trait names, and context summaries
 * `preferences.js`: what the browser remembers
 * `play.js`: Test-run
-* `files.js`: opening and saving, through the game's server (`mapfiles.py`)
+* `browser.js`: the file browser
+* `files.js`: opening, saving and folders, through the game's server (`mapfiles.py`)
 
 ## Tests
 

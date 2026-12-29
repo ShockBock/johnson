@@ -10,7 +10,15 @@ const FO2 = "Black Isle Studios, 1998", MORGAN = "Morgan, 1998", CE = "Batalov, 
  */
 export const CHANGES = [
   {
-    commit: null, date: "2026-12-29", title: "World map in the Campaign designer",
+    commit: null, date: "2026-12-29", title: "Folders for dialogues",
+    UI: [
+      "Dialogue editor: Open and Save as show a file browser, with folders you can make, rename and drag dialogues into",
+      "Dialogue editor: Import is gone",
+      "Campaign designer: a character's dialogue is picked from the dialogue editor's folders"
+    ]
+  },
+  {
+    commit: "4fa4b03", date: "2026-12-29", title: "World map in the Campaign designer",
     UI: [
       ["Campaign designer: a world map with your own image, and green circles in three sizes for its areas", FO2],
       ["Campaign designer: pages for art, scripting, monsters, cool stuff, sound, maps, the checklist and end movies", "Avellone, no date"],

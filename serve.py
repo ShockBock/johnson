@@ -56,7 +56,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         store, _, one = name.partition("/")
         if store in stores:
             try:
-                return self.reply(stores[store].read(one), kind=stores[store].kind(one)) if one else self.reply(stores[store].list())
+                return self.reply(stores[store].read(one), kind=stores[store].kind(one)) if one and hasattr(stores[store], "read") else self.reply(stores[store].list())
             except ValueError as e:
                 return self.reply({"problem": str(e)}, 404)
             except OSError:
@@ -102,8 +102,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 if not 0 < size <= mapfiles.LARGEST:
                     raise ValueError("This file is too large.")
                 data = self.rfile.read(size)
+                kept = stores[store]
                 with lock:
-                    self.reply({"saved": stores[store].save(name, data, url.query == "replace")})
+                    if url.query == "move" and hasattr(kept, "move"):
+                        done = kept.move(name, data.decode())
+                    elif url.query == "remove" and hasattr(kept, "remove"):
+                        done = kept.remove(name)
+                    elif url.query in ("", "replace"):
+                        done = kept.save(name, data, url.query == "replace")
+                    else:
+                        raise ValueError("That can't be done here.")
+                self.reply({"saved": done})
             except (ValueError, AttributeError) as e:
                 self.reply({"problem": str(e)}, 400)
             except OSError:

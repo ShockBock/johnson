@@ -96,6 +96,113 @@ class Texts(Maps):
         if not text.startswith(self.begins):
             raise ValueError("That is not a dialogue script.")
 
+class Tree(Texts):
+    """The same, in folders within folders. A name is a path there: "Vault 30/Lower level/hopkins"."""
+    @staticmethod
+    def parts(path):
+        parts = path.split("/")
+        if not all(NAME.fullmatch(p) and not RESERVED.fullmatch(p) for p in parts):
+            raise ValueError("Use letters, digits, spaces, - and _ for the name.")
+        return parts
+
+    @staticmethod
+    def within(place):
+        """The names of the folders in a folder."""
+        try:
+            with os.scandir(place) as all:
+                return [e.name for e in all if e.is_dir(follow_symlinks=False) and NAME.fullmatch(e.name)]
+        except FileNotFoundError:
+            return []
+
+    def place(self, parts):
+        """Where a folder is, or would be: whatever its case, if there is one."""
+        at = self.user
+        for part in parts:
+            there = self.within(at)
+            at = os.path.join(at, part if part in there else next((t for t in there if t.lower() == part.lower()), part))
+        return at
+
+    def path(self, name):
+        *folder, last = self.parts(name)
+        return os.path.join(self.place(folder), last + self.ending)
+
+    def find(self, name, folders=None):
+        folder, file = os.path.split(self.path(name))
+        there = self.files(folder)
+        file = file if file in there else next((f for f in there if f.lower() == file.lower()), None)
+        return file and os.path.join(folder, file)
+
+    def folders(self, inside=""):
+        """The paths of all folders."""
+        found = []
+        for name in self.within(os.path.join(self.user, *inside.split("/"))):
+            path = inside + "/" + name if inside else name
+            found += [path, *self.folders(path)]
+        return found
+
+    def list(self):
+        found = []
+        for folder in ["", *self.folders()]:
+            place = os.path.join(self.user, *folder.split("/"))
+            found += [{"name": (folder + "/" if folder else "") + f[:-len(self.ending)], "changed": os.path.getmtime(os.path.join(place, f)), "official": False} for f in self.files(place)]
+        return sorted(found, key=lambda m: -m["changed"])
+
+    def move(self, name, to):
+        """Give one another name or folder. Returns False if there is one there already."""
+        old, there = self.find(name), self.find(to)
+        if not old:
+            raise ValueError("There is none by that name.")
+        if there and there != old:
+            return False
+        new = self.path(to)
+        if not os.path.isdir(os.path.dirname(new)):
+            raise ValueError("There is no such folder.")
+        os.rename(old, new)
+        return True
+
+class Folders:
+    """The folders of a Tree."""
+    def __init__(self, tree):
+        self.tree = tree
+
+    def list(self):
+        return self.tree.folders()
+
+    def at(self, name):
+        """Where the folder of that name is."""
+        place = self.tree.place(self.tree.parts(name))
+        if not os.path.isdir(place):
+            raise ValueError("There is no such folder.")
+        return place
+
+    def save(self, name, data, replace):
+        """Make one. Returns False if it is there already."""
+        place = self.tree.place(self.tree.parts(name))
+        if os.path.isdir(place):
+            return False
+        os.makedirs(place)
+        return True
+
+    def move(self, name, to):
+        old, parts = self.at(name), self.tree.parts(to)
+        if (to.lower() + "/").startswith(name.lower() + "/") and len(parts) > len(name.split("/")):
+            raise ValueError("A folder can't go inside itself.")
+        there, folder = self.tree.place(parts), self.tree.place(parts[:-1])
+        if os.path.isdir(there) and there != old:
+            return False
+        if not os.path.isdir(folder):
+            raise ValueError("There is no such folder.")
+        os.rename(old, os.path.join(folder, parts[-1]))
+        return True
+
+    def remove(self, name):
+        """Only an empty one."""
+        place = self.at(name)
+        if os.listdir(place):
+            raise ValueError("It isn't empty.")
+        os.rmdir(place)
+        return True
+
 class Images:
     """Pictures, each named after what is in it. So the same one is only kept once, and none is ever overwritten."""
     NAME = re.compile(r"[0-9a-f]{32}\.(png|jpg|gif|webp|avif|bmp)")
@@ -147,7 +254,8 @@ def stores(root):
     made = lambda what, kind: at("mod_tools", "map_editor", what, kind)
     dialogues = at("mod_tools", "flowchat", "dialogues")
     campaigns = lambda kind: at("mod_tools", "campaign_designer", "campaigns", kind)
+    talks = Tree(dialogues, "# DIALOGUE SCRIPT v1\n")
     return {"maps": Maps(made("maps", "user"), made("maps", "official")), "prefabs": Maps(made("prefabs", "user"), made("prefabs", "official")), "autosave": Maps(made("maps", "autosave")),
             "campaigns": Maps(campaigns("user"), campaigns("official"), "campaign"), "campaign_backups": Maps(campaigns("backup"), what="campaign"),
             "campaign_images": Images(os.path.join(campaigns("user"), "images")),
-            "dialogues": Texts(dialogues, "# DIALOGUE SCRIPT v1\n"), "dialogue_context": Texts(dialogues, ending=".md")}
+            "dialogues": talks, "dialogue_folders": Folders(talks), "dialogue_context": Texts(dialogues, ending=".md")}

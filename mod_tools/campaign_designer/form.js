@@ -3,6 +3,7 @@ import { ITEMS, CATEGORIES } from "../../game/items.js";
 import { STATS } from "../../game/rules.js";
 import { weekday } from "../../game/sun.js";
 import { GAME, areasOf, cardOf, nameOf } from "./campaign.js";
+import { baseOf, findDialogue, folderOf } from "../flowchat/files.js";
 import { imageField } from "./picture.js";
 import { richBox } from "./richbox.js";
 import { TYPES } from "./schema.js";
@@ -59,6 +60,11 @@ function field(d, id, path, row, f, tight) {
       const choose = known(el("button.add", { title: name, onclick: e => pickCard(d, e.currentTarget, f, id, all, v => set(f.many ? [...all, v] : v)) }, tight && !all.length ? name + "..." : f.many ? "+" : all.length ? "..." : "Pick"), at);
       return el(".picks", {}, ...all.map(v => el("span.chip", {}, link(d, v), known(el("button.no", { title: "Take out", "aria-label": "Take out", onclick: () => drop(v) }, "\u00d7"), at + "|" + v))), choose);
     },
+    dialogue: () => {
+      const all = d.look.dialogues, now = value && all ? findDialogue(value, all) : value, shown = now ?? value;
+      const chip = value ? [el("span.chip" + (now ? "" : ".gone"), { title: shown }, trail(shown) + (now ? "" : " (gone)"), known(el("button.no", { title: "Take out", "aria-label": "Take out", onclick: () => set(undefined) }, "\u00d7"), at + "|no"))] : [];
+      return el(".picks", {}, ...chip, known(el("button.add", { title: name, onclick: e => pickDialogue(d, e.currentTarget, id, now, set) }, value ? "..." : "Pick"), at));
+    },
     image: () => imageField(d, id, path, row, f),
     list: () => rows(d, id, path, value ?? [], f, at),
     stats: () => {
@@ -108,6 +114,14 @@ function pickCard(d, anchor, { types, label }, from, taken, done) {
     act: text => { const id = d.make(t, { ...(text ? { name: text } : {}), ...(TYPES[t].local ? { area } : {}) }); done(id); d.say(`${nameOf(d.state, id)} made.`); }
   }));
   d.choose(anchor, label, words => rows.filter(r => r.name.toLowerCase().includes(words)), make);
+}
+
+const trail = path => path.split("/").join(" \u203a ");
+/** Pick one of Flowchat's dialogues, from all its folders. Those in a folder called after the card's area come first. */
+async function pickDialogue(d, anchor, from, now, done) {
+  const paths = await d.readDialogues(), here = cardOf(d.state, from), plain = s => s.toLowerCase().replace(/[^a-z0-9]+/g, ""), area = plain((here?.area && nameOf(d.state, here.area)) || ""), near = p => !!area && folderOf(p).split("/").some(f => plain(f) === area);
+  const rows = paths.filter(p => p !== now).sort((a, b) => near(b) - near(a) || folderOf(a).localeCompare(folderOf(b), "en", { numeric: true }) || baseOf(a).localeCompare(baseOf(b), "en", { numeric: true }));
+  d.choose(anchor.isConnected ? anchor : d.root.querySelector(`[data-at="${CSS.escape(anchor.dataset.at)}"]`) ?? d.main, "Dialogue or folder", words => rows.filter(p => p.toLowerCase().includes(words) || trail(p).toLowerCase().includes(words)).map(p => ({ name: baseOf(p), note: trail(folderOf(p)), act: () => done(p) })));
 }
 
 /** Cards of a type to look through everywhere, for the search. */

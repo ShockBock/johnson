@@ -100,7 +100,7 @@ Every new area has the same design: all pages and sections below. There are no t
 - *Pick:* role, faction, location by day and by night, sex, species, attitude to the player.
 - Random name button, from the game's own names.
 - Voiced or not. "What do they sound like? Name an actor to compare them with."
-- Dialogue: link to a Flowchat file.
+- Dialogue: *pick* a Flowchat file, from all of its folders. The link is its path there. If it has been moved, it is found by its name, unless several have that name.
 - *Auto:* quests they start or are part of.
 - Hero's journey worksheet, for significant NPCs and companions. Under the description, folded up until it is used:
   - Ordinary world. "Who is your hero? What is their normal life like?"

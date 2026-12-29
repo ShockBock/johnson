@@ -51,6 +51,28 @@
 .flowchat .settings input[type=color] { width: 54px; height: 26px; cursor: pointer; }
 .flowchat .panel canvas { width: 280px; height: 50px; background: #1d1d1d; }
 
+/* The file browser */
+.flowchat .browser .finds { width: min(520px, calc(80vw / var(--bar))); height: min(320px, calc(50vh / var(--bar))); }
+.flowchat .browser .long { width: 100%; }
+.flowchat .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; max-width: min(520px, calc(80vw / var(--bar))); color: var(--faint); }
+.flowchat .crumbs .word { padding: 4px 7px; font-size: 14px; }
+.flowchat .crumbs .word.on { color: #fff3c4; }
+.flowchat .browser :is(.row, .editing) { display: flex; align-items: center; gap: 9px; padding: 3px 4px 3px 7px; min-height: 30px; }
+.flowchat .browser .row { cursor: pointer; user-select: none; touch-action: pan-y; }
+.flowchat .browser .row:is(:hover, :focus-visible) { background: #0c3a0c; outline: none; }
+.flowchat .browser .row.on { color: #ffff80; }
+.flowchat .browser .row.moving { opacity: 0.5; }
+.flowchat .browser .called { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.flowchat .browser .note { flex: none; color: var(--faint); }
+.flowchat .browser .more { flex: none; width: auto; padding: 2px 7px; color: var(--faint); }
+.flowchat .browser .more:hover { color: #fff3c4; background: #54473a; }
+.flowchat .browser .editing input { flex: 1; min-width: 0; padding: 3px 6px; color: var(--gold); }
+.flowchat .browser .into { background: #54473a !important; outline: 1px solid var(--gold); }
+.flowchat .browser.dragging, .flowchat .browser.dragging * { cursor: grabbing !important; }
+/* A sheet of paper, or a folder */
+.flowchat .browser i { flex: none; width: 11px; height: 14px; margin: 0 3px; background: #b9a67c; clip-path: polygon(0 0, 65% 0, 100% 28%, 100% 100%, 0 100%); }
+.flowchat .browser .folder i { width: 17px; height: 13px; margin: 0; background: var(--gold); clip-path: polygon(0 0, 40% 0, 52% 18%, 100% 18%, 100% 100%, 0 100%); }
+
 /* The list of problems */
 .flowchat .bugs { grid-area: 3 / 2; width: 340px; display: grid; grid-template-rows: auto 1fr; min-height: 0; padding: 6px; gap: 6px; }
 .flowchat .bugs .top { display: flex; align-items: center; }

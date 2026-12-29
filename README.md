@@ -385,7 +385,7 @@ They overwrite `assets/caves/`, `assets/vault/`, `assets/elevator/`, and `caves.
 
 Settings > Mod tools > Dialogue editor. This is Flowchat, a node editor for conversations with NPCs and what they say in passing. It runs in the browser. [Its README](mod_tools/flowchat/README.md) explains how to use it. The game doesn't use its dialogues yet.
 
-Dialogues are saved in `mod_tools/flowchat/dialogues/`. Git leaves yours out.
+Dialogues are saved in `mod_tools/flowchat/dialogues/`, in folders if you like, for example one for each area. Git leaves yours out.
 
 ## Campaign designer
 

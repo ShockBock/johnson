@@ -1,9 +1,10 @@
 import { el } from "../../game/dom.js";
 import { panel } from "../../game/panels.js";
+import { Browser } from "./browser.js";
 import { Canvas, ZOOM } from "./canvas.js";
 import { floatProblems, problems } from "./check.js";
 import { parse } from "./context.js";
-import { NAME, loadContext, loadDialogue, saveContext, saveDialogue, savedDialogues } from "./files.js";
+import { baseOf, folderOf, loadContext, loadDialogue, saveContext, saveDialogue } from "./files.js";
 import { Floats } from "./floats.js";
 import { Doc } from "./model.js";
 import { Play } from "./play.js";
@@ -17,7 +18,7 @@ const MAC = /^Mac/.test(navigator.platform ?? ""), CTRL = MAC ? "\u2318" : "Ctrl
 const PALETTE = "f2a0a0 f5c78e f0e68c a8d8a0 9cc9f0 cfaee8 e05252 e8893a e0c23a 5cb85c 4a90d9 a066d0 a83232 b0602a 8f7d1e 3d7a45 3a5f8f 6b4596 e6e6e6 a8a8a8 6e6e6e 5a3a24 1f7a7a c2407f".split(" ").map(c => "#" + c);
 const HELP = [["Click node", "Open"], ["Click name bar", "Select"], ["Double-click name bar or group title", "Rename"], ["Esc, or click empty space", "Close"], ["Enter, in a response", "Next response"], ["Drag a response's number", "Reorder"], ["Drag socket to a node", "Link"], ["Drag socket to empty space", "New node"], ["Drag wire off its input", "Unlink"], ["Right-click", "Node, wire and canvas menus"], ["Shift+A", "Add node"], ["Shift+D", "Duplicate selected"], ["Drag, Shift+click", "Select several"], [CTRL + "J", "Group selected"], ["Drag node in or out of a group", "Add, remove"], ["Triangle on group", "Collapse, expand"], ["Square on group", "Color"], ["Delete", "Delete selected"], [`${CTRL}Z / ${CTRL}Y`, "Undo / redo"], ["Wheel", "Zoom"], ["Drag bottom right corner", "Resize node"], ["Middle-drag, Space+drag", "Pan"], ["Home", "Show all"]];
 const TIP = "Use <PC> in dialogue if you want the NPC to refer to the player character by name.";
-const day = t => new Date(t * 1000).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }), many = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const many = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const button = (text, onclick, more = {}) => el("button.word", { onclick, ...more }, text);
 let style = null;
 /** The style sheet, loaded the first time the editor opens. */
@@ -43,7 +44,7 @@ class Flowchat {
     this.name = el("span.file", {}); this.said = el("span.said", { role: "status" }); this.count = el("span.count", {});
     this.canvas = new Canvas(this); this.floats = new Floats(this);
     this.bar = el(".toolbar.metal", {},
-      this.#menuButton("File", () => [["New", () => this.newFile(), "Alt+N"], ["Open", () => this.askOpen(), CTRL + "O"], ["Import...", () => this.#import()], null, ["Save", () => this.save(), CTRL + "S"], ["Save as...", () => this.saveAs(), CTRL + "Shift+S"]]),
+      this.#menuButton("File", () => [["New", () => this.newFile(), "Alt+N"], ["Open...", () => this.askOpen(), CTRL + "O"], null, ["Save", () => this.save(), CTRL + "S"], ["Save as...", () => this.saveAs(), CTRL + "Shift+S"]]),
       this.#menuButton("Edit", () => [["Undo", this.doc.past.length && (() => this.undo()), CTRL + "Z"], ["Redo", this.doc.future.length && (() => this.redo()), CTRL + "Y"], null, ["Socket colors...", () => this.#socketColors()], ["Wire dash length...", () => this.#dashLength()]]),
       this.#menuButton("Tools", () => this.page === "floats"
         ? [["Sort by context", () => this.floats.sort()], ["Collapse all", () => this.floats.collapseAll(true)], ["Expand all", () => this.floats.collapseAll(false)], null, ["Debug", () => this.findBugs()]]
@@ -171,9 +172,10 @@ class Flowchat {
   /* ---- state ---- */
 
   say(text) { this.said.textContent = this.said.title = text; }
+  #showName() { this.name.textContent = this.name.title = (this.doc.dirty ? "*" : "") + (this.doc.name ?? "untitled"); }
   /** Call after every change to the dialogue. */
   changed() {
-    this.name.textContent = (this.doc.dirty ? "*" : "") + (this.doc.name ?? "untitled");
+    this.#showName();
     this.#showCount();
     this.say("");
     this.canvas.viewChanged();
@@ -299,30 +301,25 @@ class Flowchat {
     this.#opened(doc);
     return true;
   }
-  async askOpen() {
-    if (!await this.mayDiscard()) return;
-    const list = el(".finds.glass", { tabIndex: -1 }, el("p", {}, "Loading...")), note = el("p.said", { role: "alert" });
-    const open = async name => { if (await this.#open(name)) { if (!this.doc.warnings.length) this.close(); } else note.textContent = this.said.textContent; };
-    this.show(panel("DIALOGUES", this.close, {}, list, note, el(".ends", {}, button("CANCEL", this.close))));
-    try {
-      const all = await savedDialogues();
-      list.replaceChildren(...(all.length ? all.map(f => el("button.map", { onclick: () => open(f.name) }, el("span", {}, f.name), el("span", {}, day(f.changed)))) : [el("p", {}, "No dialogues yet.")]));
-      list.querySelector("button")?.focus();
-    } catch (e) { list.replaceChildren(); note.textContent = e.message; }
+  askOpen() {
+    const pick = async path => {
+      const { doc } = this;
+      if (!await this.mayDiscard()) return;
+      if (await this.#open(path)) { if (!this.doc.warnings.length) this.close(); } else if (this.box === browser) browser.say(this.said.textContent); else this.tell("NOT OPENED", [this.said.textContent]);
+      if (this.doc !== doc) this.focusPage();
+    };
+    const browser = new Browser(this, { title: "OPEN DIALOGUE", folder: this.#folder, close: () => { this.close(); this.focusPage(); }, pick });
+    this.show(browser);
+    return browser.ready;
   }
-  /** Take in a script from elsewhere on this computer. */
-  async #import() {
-    if (!await this.mayDiscard()) return;
-    const pick = el("input", { type: "file", accept: ".txt,text/plain", onchange: async () => {
-      const [file] = pick.files;
-      if (!file) return;
-      try {
-        const doc = Doc.load(null, await file.text());
-        Object.assign(doc, { saved: null, was: file.name.replace(/\.txt$/i, "") });       // it is not in the folder yet
-        this.#opened(doc);
-      } catch (e) { this.tell("NOT IMPORTED", [e.message]); }
-    } });
-    pick.click();
+  /** The folder that was last used. */
+  get #folder() { return folderOf(this.doc.name ?? prefs.last ?? ""); }
+  /** A dialogue or a folder has another path now. The open dialogue may be the one, or in it. */
+  moved(from, to, isFolder) {
+    const now = path => path === from && !isFolder ? to : isFolder && path?.startsWith(from + "/") ? to + path.slice(from.length) : path;
+    this.doc.name = now(this.doc.name);
+    set({ last: now(prefs.last) });
+    this.#showName();
   }
   async #write(doc, name, replace) {
     const text = doc.text();
@@ -338,20 +335,13 @@ class Flowchat {
     try { return await this.#write(this.doc, this.doc.name, true); } catch (e) { this.tell("NOT SAVED", [e.message]); return false; }
   }
   saveAs() {
-    const { doc } = this, tidy = s => s.normalize("NFD").replace(/[^A-Za-z0-9 _-]+/g, "").trim().slice(0, 60), words = tidy(doc.d.title).toLowerCase().split(/\s+/).join("_");
+    const { doc } = this, words = doc.d.title.normalize("NFD").replace(/[^A-Za-z0-9 _-]+/g, "").trim().slice(0, 60).toLowerCase().split(/\s+/).join("_");
     return new Promise(done => {
-      const input = el("input.glass.long", { type: "text", maxLength: 60, spellcheck: false, value: doc.name ?? (tidy(doc.was ?? "") || words || "dialogue"), "aria-label": "Name" }), note = el("p.said", { role: "alert" });
-      let sure = null;
       const end = value => { this.close(); this.focusPage(); done(value); };
-      const go = async () => {
-        const name = input.value.trim().replace(/\.txt$/i, "");
-        if (!NAME.test(name)) { note.textContent = "Letters, digits, spaces, - and _ only."; return; }
-        try { if (await this.#write(doc, name, sure === name)) return end(true); } catch (e) { note.textContent = e.message; return; }
-        sure = name; note.textContent = `There is one called ${name}. Press again to replace it.`;
-      };
-      input.onkeydown = e => { if (e.key === "Enter") go(); };
-      this.show(panel("SAVE DIALOGUE AS", () => end(false), {}, input, note, el(".ends", {}, button("SAVE", go), button("CANCEL", () => end(false)))));
-      input.select();
+      const go = async (path, sure) => { const good = await this.#write(doc, path, sure); if (good) end(true); return good; };
+      const browser = new Browser(this, { title: "SAVE DIALOGUE AS", folder: this.#folder, close: () => end(false), save: { name: doc.name == null ? words || "dialogue" : baseOf(doc.name), go } });
+      this.show(browser);
+      browser.input.select();
     });
   }
 

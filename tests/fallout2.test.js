@@ -142,6 +142,19 @@ test("the server saves, lists and reads maps, minds their names, and never write
   assert.deepEqual([(await say("dialogues/..%2Fx", script))[0], (await fetch(base + "api/dialogues/none")).status], [400, 404]);
   assert.equal((await say("dialogue_context/CONTEXT?replace", "- Idle\n"))[0], 200);
   assert.deepEqual([fs.readdirSync(talks).sort(), (await (await fetch(base + "api/dialogues")).json()).map(d => d.name)], [["CONTEXT.md", "Joe.txt"], ["Joe"]]);
+  // They can be kept in folders
+  const e = encodeURIComponent, all = async what => (await (await fetch(base + "api/" + what)).json()).map(x => x.name ?? x).sort(), make = f => say("dialogue_folders/" + e(f), f), shift = (kind, from, to) => say(kind + "/" + e(from) + "?move", to), kinds = ["dialogues", "dialogue_folders"];
+  assert.deepEqual([await make("Vault 30"), await make("vault 30"), await make("Vault 30/Lower/Cells")], [[200, true], [200, false], [200, true]]);
+  assert.deepEqual([await shift(kinds[0], "Joe", "vault 30/Joe"), await say("dialogues/Joe", script), await shift(kinds[0], "Joe", "Vault 30/joe"), await shift(kinds[0], "Joe", "JOE")], [[200, true], [200, true], [200, false], [200, true]]);
+  assert.deepEqual([await all(kinds[0]), await all(kinds[1])], [["JOE", "Vault 30/Joe"], ["Vault 30", "Vault 30/Lower", "Vault 30/Lower/Cells"]]);
+  assert.deepEqual([await say("dialogues/" + e("VAULT 30/lower/Ann"), script), await shift(kinds[1], "Vault 30/Lower", "Upper"), await shift(kinds[1], "Upper", "Vault 30"), await shift(kinds[1], "Vault 30", "vault 30")], [[200, true], [200, true], [200, false], [200, true]]);
+  assert.deepEqual([await all(kinds[0]), await all(kinds[1])], [["JOE", "Upper/Ann", "vault 30/Joe"], ["Upper", "Upper/Cells", "vault 30"]]);
+  assert.equal(await (await fetch(base + "api/dialogues/" + e("Upper/Ann"))).text(), script);
+  for (const [kind, from, to] of [[kinds[1], "Upper", "Upper/Cells/Upper"], [kinds[1], "gone", "x"], [kinds[1], "Upper", "../Upper"], [kinds[0], "JOE", "nowhere/JOE"], [kinds[0], "JOE", "../../JOE"], [kinds[0], "gone", "x"], ["campaigns", "a", "b"], ["maps", "a", "b"]]) assert.equal((await shift(kind, from, to))[0], 400, from + " to " + to);
+  for (const bad of ["../x", "/x", "x/", "a//b", "con", "a/.."]) assert.equal((await make(bad))[0], 400, bad);
+  for (const [f, status] of [["Upper", 400], ["Upper/Cells", 200], ["Upper/Cells", 400], ["", 400]]) assert.equal((await say("dialogue_folders/" + e(f) + "?remove", "x"))[0], status, f);
+  for (const origin of [null, "http://example.com"]) assert.equal((await say("dialogue_folders/" + e("vault 30") + "?move", "x", origin))[0], 403);
+  assert.deepEqual([await all(kinds[1]), fs.existsSync(path.join(talks, "Upper", "Ann.txt"))], [["Upper", "vault 30"], true]);
   const other = await fetch(base + "api/prefabs/Shack", { method: "POST", body: body(), headers: { Origin } });
   assert.deepEqual([other.status, fs.readdirSync(path.join(made, "prefabs", "user"))], [200, ["Shack.json"]]);
   // Pictures are named after what is in them, whatever they are said to be

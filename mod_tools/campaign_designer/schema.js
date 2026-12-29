@@ -77,7 +77,7 @@ const PERSON = [
   pick("day", "By day", "location"), pick("night", "By night", "location"),
   text("about", "Description", "Their background, personality, function, and any ties to quests in the area.")
 ];
-const VOICE = shut("Voice and dialogue", { key: "voiced", label: "Voiced", kind: "check" }, line("voice", "Sounds like", { prompt: "Name an actor to compare them with" }), line("dialogue", "Flowchat file"));
+const VOICE = shut("Voice and dialogue", { key: "voiced", label: "Voiced", kind: "check" }, line("voice", "Sounds like", { prompt: "Name an actor to compare them with" }), { key: "dialogue", label: "Dialogue", kind: "dialogue" });
 // A worksheet for those who have a story of their own
 const JOURNEY = shut("Hero's journey",
   text("heroWorld", "Ordinary world", "Who is your hero? What is their normal life like?"),
