@@ -39,8 +39,8 @@ function check(state) {
       if (endings.length && !whole) say(endings.at(-1), "No ending for when nothing else fits.");
     }
     if (c.type === "map" && (c.pins ?? []).some(p => !p.location)) say(c, "A pin has no location.");
-    if ([...(c.before ?? []), ...(c.join ?? []), ...endsOn(c)].some(r => !conditionMet(r))) say(c, "A condition isn't filled in.");
-    const rows = [...(c.before ?? []).filter(r => r.what === "Flag"), ...(c.join ?? []).filter(r => r.what === "Flag"), ...endsOn(c).filter(r => r.what === "Flag"), ...(c.flags ?? []), ...(c.ways ?? []).flatMap(w => w.flags ?? [])];
+    if ([...(c.before ?? []), ...endsOn(c)].some(r => !conditionMet(r))) say(c, "A condition isn't filled in.");
+    const rows = [...(c.before ?? []).filter(r => r.what === "Flag"), ...endsOn(c).filter(r => r.what === "Flag"), ...(c.flags ?? []), ...(c.ways ?? []).flatMap(w => w.flags ?? [])];
     for (const r of rows) if (stageless(r)) say(c, `No stage picked for ${nameOf(state, r.flag)}.`);
     if (c.type === "flag") {
       const uses = usesOf(state, c.id), sets = uses.some(u => u.role === "sets"), checks = uses.some(u => u.role === "checks");

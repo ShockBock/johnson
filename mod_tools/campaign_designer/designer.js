@@ -10,11 +10,13 @@ import { warnings } from "./checks.js";
 import { form, grabbable, link, placeOf, openAreas } from "./form.js";
 import { FormatBar, choose, chosen } from "./richbox.js";
 import { plain } from "./rich.js";
+import { portrait } from "./portrait.js";
 import { questPage, questSummary } from "./questpage.js";
 import { FACTS, minutes, readingTime } from "./areapages.js";
 import { worldPage } from "./worldpage.js";
 import { AREA_PAGES, CAMPAIGN_PAGES, COLORS, INFO, SIGNIFICANCE, TYPES, fieldsOf, pageFields } from "./schema.js";
 import { savedCampaigns, loadCampaign, saveCampaign, backUp } from "./files.js";
+import { SyncButton } from "../sync.js";
 
 const WAIT = 1000, AGAIN = 5000, MOST_FOUND = 80, SMALL = 80, LARGE = 200, ZOOM = "johnson-designer-zoom", CTRL = /^Mac/.test(navigator.platform ?? "") ? "\u2318" : "Ctrl+", MAC = CTRL !== "Ctrl+";
 const day = t => new Date(t * 1000).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
@@ -42,16 +44,17 @@ class Designer {
 
   constructor(leave) {
     this.leave = leave;
-    this.look = Object.assign(id => cardOf(this.state, id), { maps: [], dialogues: null });
+    this.look = Object.assign(id => cardOf(this.state, id), { maps: [], dialogues: null, creatures: () => this.state.cards.filter(c => c.type === "creature") });
     savedMaps().then(all => { this.look.maps = all.map(m => m.name); }).catch(() => {});
     this.readDialogues();
     this.title = el("span.name", {}); this.said = el("span.said", { role: "status" });
     const find = button("Search", e => this.#search(e.currentTarget), { title: CTRL + "F" });
     this.find = find;
+    this.sync = new SyncButton(() => this.name && `campaigns/${this.name}.json`, () => this.#save());
     this.bar = el(".toolbar.metal", {},
       this.#menu("File", [["New", () => this.#leaving(() => this.#new())], ["Open", () => this.#leaving(() => this.#load())], ["Save", () => this.#save(true), CTRL + "S"], ["Save as...", () => this.#saveAs()]]),
       this.#menu("Edit", [["Undo", () => this.undo(), CTRL + "Z"], ["Redo", () => this.redo(), CTRL + "Y"], null, ["Fold all", () => { this.opened.clear(); this.render(); }]]),
-      find, this.title, this.said, this.#zoomer(), button("EXIT", () => this.#leaving(this.leave)));
+      find, this.title, this.said, this.sync.root, this.#zoomer(), button("EXIT", () => this.#leaving(this.leave)));
     this.tabs = el("nav.tabs", { "aria-label": "Areas" }); this.side = el("nav.side.metal", { "aria-label": "Pages" }); this.main = el("main.paper.glass", { tabIndex: -1 });
     this.root = el(".screen.designer.metal", { onkeydown: e => { if (e.key !== "Escape") e.stopPropagation(); }, onpointerdown: e => { if (this.popup && !this.popup.contains(e.target)) this.#shut(); if (!e.target.closest(".menu")) this.#closeMenus(); } }, this.bar, this.tabs, this.side, this.main);
     this.format = new FormatBar(this, CTRL);
@@ -66,6 +69,7 @@ class Designer {
 
   dispose() {
     this.format.dispose();
+    this.sync.dispose();
     clearTimeout(this.#timer);
     window.removeEventListener("keydown", this.onKey, true);
     window.removeEventListener("beforeunload", this.onUnload);
@@ -430,7 +434,7 @@ class Designer {
     const at = id => id ? nameOf(this.state, id) : null, part = {
       quest: () => questSummary(this, c), character: () => [c.kind === "major" && (c.significance ?? SIGNIFICANCE[0]), c.role, at(c.faction)], location: () => [at(c.inside) && "in " + at(c.inside), c.size],
       flag: () => [`${c.stages?.length ?? 0} stages`], front: () => [plain(c.goal)], ending: () => [c.otherwise ? "When nothing else fits" : c.when?.length && `${c.when.length} condition${c.when.length > 1 ? "s" : ""}`, c.narration && minutes(readingTime(c.narration)) + " aloud"],
-      sound: () => [c.track && TRACKS[c.track], c.sort, c.distance, at(c.location)], map: () => [c.saved, c.pins?.length && `${c.pins.length} pin${c.pins.length > 1 ? "s" : ""}`], item: () => [c.forQuest && "Quest item"], creature: () => [c.xp && c.xp + " XP"]
+      sound: () => [c.track && TRACKS[c.track], c.sort, c.distance, at(c.location)], map: () => [c.saved, c.pins?.length && `${c.pins.length} pin${c.pins.length > 1 ? "s" : ""}`], item: () => [c.forQuest && "Quest item"], creature: () => [c.xp && c.xp + " XP", c.npc && "Can be NPC"]
     }[c.type]?.() ?? [];
     return part.filter(Boolean).join(" \u00b7 ");
   }
@@ -455,14 +459,16 @@ class Designer {
   }
   #body(card) {
     const act = (text, key, onclick) => { const b = button(text, onclick); b.dataset.at = card.id + "|" + key; return b; };
-    return el(".body", {}, this.#warned(card), el(".fields", {}, this.#name(card), ...form(this, card.id, [], card, fieldsOf(card))),
+    const all = fieldsOf(card), k = all.findIndex(f => f.head || f.kind === "text"), fill = fields => form(this, card.id, [], card, fields);
+    const fields = card.type === "character" ? [el(".person", {}, portrait(this, card), el(".fields", {}, this.#name(card), ...fill(all.slice(0, k)))), el(".fields", {}, ...fill(all.slice(k)))] : [el(".fields", {}, this.#name(card), ...fill(all))];
+    return el(".body", {}, this.#warned(card), ...fields,
       this.#uses(card),
       el(".ends", {}, ...(card.type === "character" && card.kind === "companion" ? [act("Make a quest of it", "quest", () => this.#joining(card.id))] : []),
         act("Duplicate", "again", () => { const [state, id] = duplicate(this.state, card.id); this.#set(state); this.opened.delete(card.id); this.opened.add(id); this.focusNext = id + "|name"; this.render(); }), act("Delete", "delete", () => this.delete(card.id))));
   }
-  // A quest to get a companion to join, with what they ask for as its conditions
+  // A quest to get a companion to join
   #joining(id) {
-    const c = cardOf(this.state, id), quest = this.make("quest", { name: `Recruit ${c.name}`, area: c.area, initiator: id, ...(c.join ? { before: structuredClone(c.join) } : {}) });
+    const c = cardOf(this.state, id), quest = this.make("quest", { name: `Recruit ${c.name}`, area: c.area, initiator: id });
     this.open(quest);
   }
 

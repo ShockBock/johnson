@@ -385,7 +385,7 @@ They overwrite `assets/caves/`, `assets/vault/`, `assets/elevator/`, and `caves.
 
 Settings > Mod tools > Dialogue editor. This is Flowchat, a node editor for conversations with NPCs and what they say in passing. It runs in the browser. [Its README](mod_tools/flowchat/README.md) explains how to use it. The game doesn't use its dialogues yet.
 
-Dialogues are saved in `mod_tools/flowchat/dialogues/`, in folders if you like, for example one for each area. Git leaves yours out.
+Dialogues are saved in `mod_tools/flowchat/dialogues/`, in folders if you like, for example one for each area. Git leaves yours out. See also [Private files](#private-files).
 
 ## Campaign designer
 
@@ -398,6 +398,8 @@ Settings > Mod tools > Campaign designer. A place to write a campaign's design d
 **Fronts and Grim Portents** hold the grander arcs: who is against the player, what they are after, and three signs that they are getting there. They are numbered in order of time. Drag to reorder.
 
 **World map:** add an image (.png, .jpg, .gif, .webp, .avif or .bmp) on the Campaign tab, or drop one on the page. Click the map to place an area there: type a name for a new one, or pick one that isn't on the map yet. Each has a green circle. Click a circle to open its area, or drag it to move it. Under the map, choose whether it is large, medium or small, or press × to take it off. An area doesn't need a circle, and keeps its tab without one.
+
+**Portraits:** a character can have a square image, to the left of the name. Click the empty square to add one, or drop an image on it, then drag the frame to what you want to show, and its corners to resize it. Click a portrait to crop it anew, change it or remove it. The whole image is kept.
 
 **Formatting:** click into a text box, and a bar opens at its top. It has headers, bold, italic, underline, strikethrough, lists, URL and Clear formatting. Pasted text keeps its headers, lists, links and the like; pictures and colors are left out. One-line boxes, such as names, have no formatting.
 
@@ -423,12 +425,23 @@ Settings > Mod tools > Campaign designer. A place to write a campaign's design d
 
 Every area has the same pages. Leave empty what you don't need. An archived area is out of the way, at the end of the tabs.
 
-Campaigns are in `mod_tools/campaign_designer/campaigns/user/`, one `.json` each. World map images are in `images/` in there, and stay when they are no longer used, so that undo and backups still work. As a campaign is opened, a copy goes into `campaigns/backup/`, in place of the last one. Git leaves both out. Don't open one campaign in two windows: the last to save wins.
+Campaigns are in `mod_tools/campaign_designer/campaigns/user/`, one `.json` each. Images are in `images/` in there, and stay when they are no longer used, so that undo and backups still work. As a campaign is opened, a copy goes into `campaigns/backup/`, in place of the last one. Git leaves both out. Don't open one campaign in two windows: the last to save wins.
+
+### Private files
+
+Campaigns and dialogues can be kept in a git repository of their own, to work on them from more than one device. Clone it, and add its folder to
+`~/.config/project-johnson/settings.json` (`%APPDATA%\project-johnson\settings.json` on Windows) as `"mod_files": "/path/to/it"`. It has `campaigns/` and `dialogues/`; put `backup/` in its `.gitignore`. The branch is `main`.
+
+- The game commits, fetches, merges and pushes when it starts, before a list of files is shown, 20 seconds after the last save, and when it ends. Sync in the toolbar does it at once.
+- Campaigns are merged card by card, and field by field within a card. If the same field was changed in two places, this device's stays and the other version is kept whole as "... conflict (date)". So is a dialogue that was changed in two places.
+- "Changed elsewhere: reopen" means a newer version of the open file came in. Saving is still safe: it is merged, too.
+- Git doesn't keep empty folders.
 
 ## Code
 
 - `engine/`: renderer (matcap, cavity, outlines, wire figures), camera, input, textured tiles, grid world and collision, `walls.js` what walls are made of, pathfinding, particles, `effects.js` how blood, fire and smoke look, audio, and `acm.js` for
   Fallout 2's sound format.
+- `sync.py`: keeps campaigns and dialogues in step with a private repository; `mod_tools/sync.js` is its button.
 - `serve.py`, `fallout2.py`, `mapfiles.py`: local server, folder browser, reader for Fallout 2's archives, and saved maps and campaigns. They answer only the game's own page.
 - `game/`: `rules.js` character sheet, to-hit and damage; `weapons.js` table and models;
   `items.js`, `bag.js` what can be carried, and carrying, loading and handing it over; `combat.js` attacks, projectiles and blood; `blasts.js` explosions and fire;
@@ -438,7 +451,7 @@ Campaigns are in `mod_tools/campaign_designer/campaigns/user/`, one `.json` each
 - `mod_tools/`: a folder for each mod tool, with what is made with it.
   `mod_tools/map_editor/`: `editor.js` the screen, `assetlist.js` its assets, `mapedit.js` what it does to a map, `mapcheck.js` warnings, `mapdraw.js` how it draws a map, `editor.css`. What the game needs of maps is in `game/`.
   `mod_tools/flowchat/`: the dialogue editor, loaded when opened. Its README lists the files.
-  `mod_tools/campaign_designer/`: `schema.js` what each kind of card holds and which pages there are, `campaign.js` cards, links, undo and files, `checks.js` warnings, `files.js` saving; `designer.js` the screen, `form.js` its fields and pickers, `rich.js` formatted text, `richbox.js` its boxes and bar, `questpage.js`, `worldpage.js`, `areapages.js` what the pages of an area work out, `picture.js` images with circles and pins, `designer.css`.
+  `mod_tools/campaign_designer/`: `schema.js` what each kind of card holds and which pages there are, `campaign.js` cards, links, undo and files, `checks.js` warnings, `files.js` saving; `designer.js` the screen, `form.js` its fields and pickers, `rich.js` formatted text, `richbox.js` its boxes and bar, `questpage.js`, `worldpage.js`, `areapages.js` what the pages of an area work out, `portrait.js` portraits and cropping, `picture.js` images with circles and pins, `designer.css`.
 - `tools/bake_moves.py` (needs NumPy): makes `game/moves.js`.
 - `tools/build_caves.py`, `tools/build_vault.py`, `tools/build_elevator.py`, `tools/build_goth_conc.py`, `tools/build_red_brick.py` (need Blender): make the tiles. `tools/tiles.py` is what they share. `goth_faces.py` paints the
   city's walls, `goth_sculpts.py` shapes its ornaments.

@@ -71,9 +71,12 @@ const QUESTS = {
   floating: [text("about", "Description", "What small jobs might turn up here, as on a notice board?")]
 };
 
+// Humans, and the campaign's own creatures that can be NPCs. One that no longer can stays with whoever has it
+const species = (row, look) => ["Human", ...look.creatures().filter(c => c.npc || c.id === row.species).map(c => [c.id, (c.name || "Unnamed") + (c.npc ? "" : " (can't be NPC)")])];
 const PERSON = [
+  { key: "portrait", label: "Portrait", kind: "portrait", show: () => false },   // shown by portrait.js, beside the rest
   line("role", "Role", { suggest: ["Mayor", "Overseer", "Sheriff", "Guard", "Merchant", "Caravan master", "Doctor", "Bartender", "Mechanic", "Scientist", "Farmer", "Raider", "Gambler", "Prisoner", "Drifter"] }), pick("faction", "Faction", "faction"),
-  choose("sex", "Sex", ["Female", "Male", "None"]), choose("species", "Species", ["Human", "Ghoul", "Super mutant", "Robot", "Animal", "Other"]), choose("attitude", "Attitude", ["Friendly", "Neutral", "Hostile"]),
+  choose("sex", "Sex", ["Female", "Male", "None"]), choose("species", "Species", species, { link: true }), choose("attitude", "Attitude", ["Friendly", "Neutral", "Hostile"]),
   pick("day", "By day", "location"), pick("night", "By night", "location"),
   text("about", "Description", "Their background, personality, function, and any ties to quests in the area.")
 ];
@@ -95,8 +98,7 @@ const PEOPLE = {
   major: [choose("significance", "Significance", SIGNIFICANCE, { must: true }), ...PERSON, JOURNEY, VOICE],
   generic: [number("count", "Number"), ...PERSON, VOICE],
   companion: [...PERSON, JOURNEY, VOICE,
-    head("Character sheet", { key: "stats", label: "Stats", kind: "stats" }, tags("tagSkills", "Tag skills", skills, { most: MAX_TAGS }), tags("traits", "Traits", TRAITS, { most: MAX_TRAITS }), gains("gear", "Brings along", "Item")),
-    conditions("join", "Joins only if")]
+    head("Character sheet", { key: "stats", label: "Stats", kind: "stats" }, tags("tagSkills", "Tag skills", skills, { most: MAX_TAGS }), tags("traits", "Traits", TRAITS, { most: MAX_TRAITS }), gains("gear", "Brings along", "Item"))]
 };
 
 /** An area is one card, but each page of it only shows some of its fields. */
@@ -175,7 +177,7 @@ const CARDS = {
     { key: "otherwise", label: "When nothing else fits", kind: "check" }, choose("match", "Shown if", ["All of these are so", "Any of these is so"], { show: row => !row.otherwise }), { ...conditions("when", "Conditions"), show: row => !row.otherwise },
     text("narration", "Narration", "Write it as the classic games' narrator would read it."), text("scene", "Picture", "What is shown while it is read?"), image("image", "Image")
   ],
-  creature: () => [text("about", "Description", "What is it, and how does it fight?"), number("xp", "Experience points"), number("hp", "Hit points")],
+  creature: () => [text("about", "Description", "What is it, and how does it fight?"), number("xp", "Experience points"), number("hp", "Hit points"), { key: "npc", label: "Can be NPC", kind: "check" }],
   item: () => [{ key: "forQuest", label: "Quest item", kind: "check" }, text("about", "Description", "What is it, and what is it for?")]
 };
 /** The fields of a card, by its type and kind. All cards also have a name, and most have notes and files. */

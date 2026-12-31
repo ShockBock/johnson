@@ -56,7 +56,7 @@ export class Floats {
   move(id, place) { this.app.doc.moveFloat(id, place); this.app.changed(); }
   toggle(id) { this.app.doc.collapseFloats([id], !this.app.doc.floatSet(id).collapsed); this.rebuild(); this.app.changed(); }
   collapseAll(collapsed) { this.#all(() => this.app.doc.collapseFloats(this.app.doc.d.floats.map(f => f.id), collapsed)); }
-  async sort() { const all = await this.app.readUniversal(); this.#all(() => this.app.doc.sortFloats(all)); }
+  async sort() { const all = await this.app.readUniversal("floats"); this.#all(() => this.app.doc.sortFloats(all)); }
   goTo(id, kind = "strings", i = 0) {
     this.app.showPage("floats");
     if (!this.#found(this.app.doc.floatSet(id))) this.search.value = "";
@@ -141,7 +141,7 @@ class Editor {
     this.app.changed();
   }
   async #chooseContext() {
-    const free = (await this.app.readUniversal()).filter(c => !this.set?.conditions.includes(c));
-    if (this.root.isConnected) this.app.menu(this.adds.conditions, [["New...", () => this.#add("conditions")], ...(free.length ? [null, ...free.map(c => [c, () => this.#add("conditions", c)])] : []), null, ["Edit universal context...", () => this.app.editUniversal()]]);
+    const free = (await this.app.readUniversal("floats")).filter(c => !this.set?.conditions.includes(c));
+    if (this.root.isConnected) this.app.menu(this.adds.conditions, [["New...", () => this.#add("conditions")], ...(free.length ? [null, ...free.map(c => [c, () => this.#add("conditions", c)])] : []), null, ["Edit universal context...", () => this.app.editUniversal("floats")]]);
   }
 }

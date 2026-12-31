@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { STARTER, parse } from "../mod_tools/flowchat/context.js";
+import { STARTERS, parse, writtenContext } from "../mod_tools/flowchat/context.js";
 import { SKILLS, SPECIAL, TRAITS, chance, checkText, moodLimits, requirements } from "../mod_tools/flowchat/fallout.js";
 import { blankChoice, blankNode, npcLine, playsDumb, read, seenBy, targets, write } from "../mod_tools/flowchat/script.js";
 import { floatProblems, problems } from "../mod_tools/flowchat/check.js";
@@ -229,7 +229,10 @@ test("flowchat: float speech", () => {
 
 test("flowchat: universal context", () => {
   assert.deepEqual(parse("# Notes\n\n- Idle\n* Hit\r\nPlayer near\n-\n- Idle\n-5 karma\n"), ["Idle", "Hit", "Player near", "-5 karma"]);
-  assert.equal(parse(STARTER).length, 6);
+  assert.deepEqual([parse(STARTERS.floats).length, parse(STARTERS.dialogue)], [6, []]);
+  const doc = make({ s: "a a", a: "END END END" }), on = [...doc.node("s").choices, ...doc.node("a").choices];
+  ["Night", "", " Has met Joe ", "Night", "Has met Joe"].forEach((t, i) => { on[i].condition = t; });
+  assert.deepEqual(writtenContext(doc.d), ["Night", "Has met Joe"]);
 });
 
 test("flowchat: links to dialogues hold when folders are made", () => {

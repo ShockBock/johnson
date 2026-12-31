@@ -16,10 +16,11 @@ export const newCampaign = title => ({ info: { title, start: "2132-06-28" }, car
 export const cardOf = (state, id) => index(state).byId.get(id);
 export const areasOf = state => state.cards.filter(c => c.type === "area");
 
-const nextId = state => "c" + (Math.max(0, ...state.cards.map(c => Number(c.id.slice(1)))) + 1);
+/** An id no card has yet. By chance, as cards may also be made on another device meanwhile. */
+const newId = taken => { for (;;) { const id = "c" + (1e8 + Math.floor(Math.random() * 9e8)); if (!taken.has(id)) return id; } };
 /** Add a card. Gives [campaign, id]. */
 export function add(state, type, more = {}) {
-  const id = nextId(state), card = { name: "New " + (TYPES[type].kinds?.find(k => k[0] === (more.kind ?? FRESH[type]?.kind))?.[1] ?? TYPES[type].name).replace(/^[A-Z](?=[a-z])/, l => l.toLowerCase()), ...structuredClone(FRESH[type] ?? {}), ...more, id, type };
+  const id = newId(index(state).byId), card = { name: "New " + (TYPES[type].kinds?.find(k => k[0] === (more.kind ?? FRESH[type]?.kind))?.[1] ?? TYPES[type].name).replace(/^[A-Z](?=[a-z])/, l => l.toLowerCase()), ...structuredClone(FRESH[type] ?? {}), ...more, id, type };
   return [{ ...state, cards: [...state.cards, card] }, id];
 }
 
@@ -45,6 +46,8 @@ export function ranked(cards) {
 
 /* ---- links ---- */
 
+/** A field to choose from a few words can also have cards among them. Is this one? */
+const isLink = (v, f) => !!f.link && /^c\d+$/.test(v);
 /** Run over all links of a card, and give the card with each replaced by what to() makes of it. undefined takes it away. */
 function relink(card, to) {
   const row = (r, fields, card) => {
@@ -56,7 +59,7 @@ function relink(card, to) {
       if (v == null || (f.show && !f.show(r))) continue;
       if (f.kind === "list") { const rows = v.map(x => row(x, f.fields, card)); if (rows.some((x, i) => x !== v[i])) set(f.key, rows); }
       else if (f.kind === "pick" && f.many) { const all = v.map(x => to(x, f)).filter(x => x !== undefined); if (all.length !== v.length || all.some((x, i) => x !== v[i])) set(f.key, all); }
-      else if (f.kind === "pick") set(f.key, to(v, f));
+      else if (f.kind === "pick" || isLink(v, f)) set(f.key, to(v, f));
     }
     return out;
   };
@@ -93,7 +96,7 @@ export function remove(state, id) {
 
 /** Copy a card, right behind it. With an area comes all that belongs to it, and links between those lead to the copies. Gives [campaign, id]. */
 export function duplicate(state, id) {
-  const from = goesWith(state, id), first = Number(nextId(state).slice(1)), ids = new Map(from.map((c, i) => [c.id, "c" + (first + i)]));
+  const from = goesWith(state, id), ids = new Map(from.map(c => [c.id, newId(index(state).byId)]));
   const copies = from.map(c => ({ ...relink(structuredClone(c), to => ids.get(to) ?? to), id: ids.get(c.id), ...(ids.has(c.area) ? { area: ids.get(c.area) } : {}), ...(c.id === id ? { name: `${c.name} copy`, at: undefined } : {}) })).map(({ at, ...c }) => at ? { ...c, at } : c);   // no two circles in one place
   const cards = state.cards.flatMap(c => c.id === id ? [c, copies.find(k => k.id === ids.get(id))] : [c]);
   return [{ ...state, cards: [...cards, ...copies.filter(k => k.id !== ids.get(id))] }, ids.get(id)];
@@ -110,7 +113,7 @@ export function search(state, words) {
 /** Is there such a word, in lower case, in some fields of a card? */
 export function holds(row, fields, want) {
   const has = v => typeof v === "string" ? v.toLowerCase().includes(want) : Array.isArray(v) && v.some(has), link = v => [].concat(v ?? []).some(x => x.startsWith(GAME) && has(x.slice(GAME.length)));
-  const within = (row, fields) => fields.some(f => f.head ? within(row, f.fields) : f.show && !f.show(row) ? false : f.kind === "list" ? (row[f.key] ?? []).some(r => within(r, f.fields)) : f.kind === "pick" ? link(row[f.key]) : f.kind === "text" ? has(plain(row[f.key])) : f.kind === "image" ? false : has(row[f.key]));   // only what can be seen
+  const within = (row, fields) => fields.some(f => f.head ? within(row, f.fields) : f.show && !f.show(row) ? false : f.kind === "list" ? (row[f.key] ?? []).some(r => within(r, f.fields)) : f.kind === "pick" ? link(row[f.key]) : f.kind === "text" ? has(plain(row[f.key])) : f.kind === "image" || isLink(row[f.key], f) ? false : has(row[f.key]));   // only what can be seen
   return within(row, fields);
 }
 
@@ -139,8 +142,10 @@ export class History {
 export const write = ({ info, cards }) => JSON.stringify({ format: FORMAT, version: VERSION, info, cards }, null, 1);
 
 /** What was once in a card and has no place any more: type -> fields. */
-const DROPPED = { area: ["gear", "crafts", "group"], location: ["purpose", "mood"] };
+const DROPPED = { area: ["gear", "crafts", "group"], location: ["purpose", "mood"], character: ["join"] };
 const isRow = v => !!v && typeof v === "object" && !Array.isArray(v);
+/** A portrait is {image: a file, and the square to show of it: x, y, w, h, in parts of its width and height}. */
+const isPortrait = v => isRow(v) && typeof v.image === "string" && IMAGE.test(v.image) && [v.x, v.y, v.w, v.h].every(n => Number.isFinite(n) && n >= 0 && n <= 1) && v.w > 0 && v.h > 0;
 /** What is in a file, made fit to use: {state, lost: cards that made no sense}. Throws with the reason if it is no campaign. */
 export function read(data) {
   if (!isRow(data) || data.format !== FORMAT || !Array.isArray(data.cards)) throw new Error("That is not a campaign.");
@@ -152,7 +157,7 @@ export function read(data) {
       if (f.head) { Object.assign(out, row(out, f.fields)); for (const g of f.fields) if (g.key && !(g.key in row(r, f.fields))) delete out[g.key]; continue; }
       const v = r[f.key], many = f.kind === "tags" || f.many;
       if (v == null) { delete out[f.key]; continue; }
-      const good = f.kind === "list" ? Array.isArray(v) : many ? Array.isArray(v) && v.every(x => typeof x === "string") : f.kind === "number" || f.number ? Number.isFinite(v) : f.kind === "check" ? typeof v === "boolean" : f.kind === "stats" ? isRow(v) : f.kind === "text" ? typeof v === "string" || Array.isArray(v) : f.kind === "image" ? IMAGE.test(v) && typeof v === "string" : typeof v === "string";
+      const good = f.kind === "list" ? Array.isArray(v) : many ? Array.isArray(v) && v.every(x => typeof x === "string") : f.kind === "number" || f.number ? Number.isFinite(v) : f.kind === "check" ? typeof v === "boolean" : f.kind === "stats" ? isRow(v) : f.kind === "text" ? typeof v === "string" || Array.isArray(v) : f.kind === "image" ? IMAGE.test(v) && typeof v === "string" : f.kind === "portrait" ? isPortrait(v) : typeof v === "string";
       if (!good) delete out[f.key]; else if (f.kind === "text") { out[f.key] = toValue(toBlocks(v)); if (out[f.key] === undefined) delete out[f.key]; } else if (f.kind === "list") out[f.key] = v.filter(isRow).map(x => row(x, f.fields));
     }
     return out;

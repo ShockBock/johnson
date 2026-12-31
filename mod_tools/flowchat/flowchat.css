@@ -7,9 +7,9 @@
 
 .flowchat .toolbar { zoom: var(--barZoom); grid-column: 1 / -1; min-height: 32px; display: flex; align-items: center; gap: 4px; padding: 0 6px; z-index: 3; min-width: 0; }
 .flowchat .toolbar .word { flex: none; padding: 6px 12px; white-space: nowrap; }
-.flowchat .toolbar .file { color: var(--cream); margin-left: 14px; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.flowchat .toolbar .file { flex: none; max-width: 30%; color: var(--cream); margin-left: 14px; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 .flowchat .toolbar .said { color: #ffff80; margin-left: 14px; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.flowchat .toolbar .count { flex: none; color: var(--faint); margin-right: 8px; }
+.flowchat .toolbar .count { flex: 0 100 auto; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--faint); margin-right: 8px; }
 .flowchat .zoom { display: flex; align-items: center; flex: none; }
 .flowchat .zoom input { width: 120px; padding: 0; background: none; accent-color: var(--gold); cursor: pointer; }
 .flowchat .zoom button.word { width: 58px; padding: 6px 4px; text-align: right; }
@@ -30,6 +30,15 @@
 .flowchat .entries button:disabled { color: #7a6a44; }
 .flowchat .entries hr { width: 100%; margin: 3px 0; border: 0; border-top: 1px solid var(--dark); border-bottom: 1px solid var(--light); }
 .flowchat kbd { color: var(--faint); font: 11px/1.5 sans-serif; letter-spacing: 0; }
+.flowchat .entries button[aria-expanded=true] { background: #54473a; }
+.flowchat .entries.beside { position: fixed; padding: 3px; box-shadow: 0 6px 18px #000; }
+/* What the user wrote themself looks as it does in its text box */
+.flowchat .popup:has(> .plain) { padding: 0; border: 1px solid #4772b3; border-radius: 4px; background: #1d1d1d; }
+.flowchat .entries.plain { width: min(420px, 90vw); padding: 4px; scrollbar-color: #545454 #1d1d1d; }
+.flowchat .entries.plain button { padding: 5px 7px; color: #e6e6e6; font: 13px/1.36 sans-serif; letter-spacing: 0; white-space: normal; overflow-wrap: anywhere; border-radius: 3px; }
+.flowchat .entries.plain button:focus { background: #4772b3; }
+.flowchat .entries.plain p { padding: 4px 7px 2px; color: rgb(255 255 255 / 0.5); font-size: 12px; }
+.flowchat .entries.plain hr { border: 0; border-top: 1px solid #3d3d3d; }
 .flowchat .palette { position: relative; display: grid; grid-template-columns: repeat(6, 28px); gap: 4px; padding: 5px; }
 .flowchat .swatch { height: 24px; border: 1px solid #888; }
 .flowchat .swatch:hover { border-color: #fff; }

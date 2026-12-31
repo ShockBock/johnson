@@ -143,7 +143,7 @@
 .designer .panel .short { height: auto; max-height: 200px; }
 .designer .panel .ends .word { padding: 6px 14px; }
 
-@media (max-width: 760px) { .designer { grid-template-columns: calc(150px * var(--zoom)) 1fr; } .designer .paper { padding: 12px 10px 60vh; } }
+@media (max-width: 760px) { .designer { grid-template-columns: calc(150px * var(--zoom)) 1fr; } .designer .paper { padding: 12px 10px 60vh; } .designer .person { grid-template-columns: 1fr; } }
 
 /* Formatted text, and the bar for it */
 .designer .write:focus-within { outline: 1px solid var(--gold); }
@@ -163,6 +163,22 @@
 .designer .format .i { font-style: italic; }
 .designer .format .u { text-decoration: underline; }
 .designer .format .s { text-decoration: line-through; }
+
+/* Portraits, and the window to crop them in */
+.designer .person { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: start; }
+.designer .portrait { position: relative; display: block; width: 124px; height: 124px; padding: 0; overflow: hidden; background: #1d1813; border: 1px solid; border-color: var(--dark) var(--light) var(--light) var(--dark); color: var(--gold); font: 14px/1.2 Gothic, sans-serif; letter-spacing: 0.5px; }
+.designer .portrait.none { border-style: dashed; border-color: var(--light); }
+.designer .portrait:is(:hover, :focus-visible) { outline: 1px solid var(--gold); }
+.designer .portrait img { position: absolute; max-width: none; }
+.designer .stage { position: relative; width: fit-content; margin: 0 auto; overflow: hidden; cursor: crosshair; touch-action: none; user-select: none; }
+.designer .stage img { display: block; max-width: min(560px, calc(80vw / var(--bar))); max-height: calc(58vh / var(--bar)); }
+.designer .square { position: absolute; box-sizing: border-box; border: 1px solid #fff3c4; box-shadow: 0 0 0 2000px rgb(0 0 0 / 0.6); cursor: move; outline: none; }
+.designer .square:focus-visible { border-color: #ffff80; }
+.designer .square i { position: absolute; width: 14px; height: 14px; background: var(--gold); border: 1px solid #000; }
+.designer .square .nw { left: -1px; top: -1px; cursor: nwse-resize; }
+.designer .square .ne { right: -1px; top: -1px; cursor: nesw-resize; }
+.designer .square .sw { left: -1px; bottom: -1px; cursor: nesw-resize; }
+.designer .square .se { right: -1px; bottom: -1px; cursor: nwse-resize; }
 
 /* World map */
 .designer .paper > .world { max-width: none; }

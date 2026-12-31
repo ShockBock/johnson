@@ -10,7 +10,18 @@ const FO2 = "Black Isle Studios, 1998", MORGAN = "Morgan, 1998", CE = "Batalov, 
  */
 export const CHANGES = [
   {
-    commit: null, date: "2026-12-29", title: "Folders for dialogues",
+    commit: null, date: "2026-12-31", title: "Context for dialogues, portraits and private files",
+    UI: [
+      "Dialogue editor: Other context offers what is already written in the dialogue, and has a universal list apart from float speech",
+      "Dialogue editor: Preferences in the Edit menu; clicking a group closes the open node",
+      "Campaign designer: square portraits for characters, which you crop when you add them",
+      "Campaign designer: companions no longer have conditions for joining",
+      "Campaign designer: creatures that can be NPCs are offered as a character's species; without any, there are only humans",
+      "Campaign designer and dialogue editor: files can be kept in a private git repository, which syncs by itself"
+    ]
+  },
+  {
+    commit: "aaad102", date: "2026-12-29", title: "Folders for dialogues",
     UI: [
       "Dialogue editor: Open and Save as show a file browser, with folders you can make, rename and drag dialogues into",
       "Dialogue editor: Import is gone",

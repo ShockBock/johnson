@@ -1,4 +1,5 @@
 // The open node: real text boxes, which lie on the canvas and are scaled along with it
+import { writtenContext } from "./context.js";
 import { el } from "../../game/dom.js";
 import { GENDERS, SKILLS, SPECIAL, TRAITS, capital, checkText, fadeText, moodLimits, requirements } from "./fallout.js";
 import { SYMBOLS, ink, outKey, shownName } from "./render.js";
@@ -156,8 +157,8 @@ export class Panel {
     row("Mood", label("<"), least("mood_below", "Mood below"), label(">="), least("mood_min", "Mood at least"));
     row("Skill check", pick("check", SKILLS, "Skill check"));
     row("d100 roll modifier", amount("check_mod", -300, 300, "Roll modifier", { plus: true, title: "Added to the roll: + is harder, - is easier" }));
-    const other = typed("condition", "Anything else"), universal = el("button", { tabIndex: -1, title: "Universal context", "aria-label": "Universal context", onclick: () => this.#universal(universal, other) }, "▾");
-    row("Other", other, universal);
+    const other = typed("condition", "Anything else"), others = el("button", { title: "Written before", "aria-label": "Written before", "aria-haspopup": "menu", onclick: () => this.#others(others, other) }, "▾");
+    row("Other", other, others);
     const time = [Math.floor((c.fade ?? 60) / 60), (c.fade ?? 60) % 60], fade = tick("", c.fade != null, () => faded(), "Fade out and back in: time passes");
     const faded = () => { for (const b of [hours, minutes]) b.disabled = !fade.box.checked; this.#set(i, null, { fade: fade.box.checked ? time[0] * 60 + time[1] : null }); };
     const part = (k, unit, steps) => {
@@ -170,9 +171,11 @@ export class Panel {
     this.rows[i].context.classList.add("on");
     this.rows[i].body.append(form);
   }
-  async #universal(anchor, box) {
-    const all = await this.app.readUniversal();
-    if (anchor.isConnected) this.app.menu(anchor, [...all.map(text => [text, () => { box.value = text; box.oninput({ target: box }); }]), null, ["Edit universal context...", () => this.app.editUniversal()]]);
+  /** Choose what was written there before, in any response of this dialogue, or what is meant for all dialogues. */
+  async #others(anchor, box) {
+    const now = box.value.trim(), all = (await this.app.readUniversal("dialogue")).filter(t => t !== now), used = writtenContext(this.app.doc.d).filter(t => t !== now && !all.includes(t));
+    const some = (title, texts) => texts.length ? [title, ...texts.map(text => [text, () => { box.value = text; box.oninput({ target: box }); }]), null] : [];
+    if (anchor.isConnected) this.app.menu(anchor, [...some("In this dialogue", used), ...some("In all dialogues", all), ["Edit universal context...", () => this.app.editUniversal("dialogue")]], -1, "plain");
   }
 
   /* ---- edits ---- */

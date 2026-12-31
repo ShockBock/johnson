@@ -12,6 +12,7 @@ import { COLORS, DASH, HEX, KINDS, LONGEST, SHORTEST, prefs, set } from "./prefe
 import { dragging } from "./reorder.js";
 import { GROUP_HEAD, GROUP_PAD, drawWire, forget, groupFoot, titleWidth } from "./render.js";
 import { number } from "./widgets.js";
+import { SyncButton } from "../sync.js";
 
 const MAC = /^Mac/.test(navigator.platform ?? ""), CTRL = MAC ? "\u2318" : "Ctrl+", MOST_WARNINGS = 15, FLOATS = [80, 200];
 // Six across: three rows of hues from pale to dark, then grays and a few extras
@@ -33,7 +34,7 @@ class Flowchat {
   mac = MAC; ctrl = CTRL;
   doc = new Doc();
   page = "dialogue";              // or "floats"
-  universal = [];                 // the universal context, as last read
+  universal = [];                 // the universal context of float speech, as last read
   box = null; popup = null;       // an open window, and a menu
   bugs = null;                    // the list of problems, if it is open
   #shutBy = null; #back = null;
@@ -43,15 +44,17 @@ class Flowchat {
     const only = (page, ...buttons) => buttons.map(b => { b.dataset.page = page; return b; });
     this.name = el("span.file", {}); this.said = el("span.said", { role: "status" }); this.count = el("span.count", {});
     this.canvas = new Canvas(this); this.floats = new Floats(this);
+    this.sync = new SyncButton(() => this.doc.name && `dialogues/${this.doc.name}.txt`);
     this.bar = el(".toolbar.metal", {},
       this.#menuButton("File", () => [["New", () => this.newFile(), "Alt+N"], ["Open...", () => this.askOpen(), CTRL + "O"], null, ["Save", () => this.save(), CTRL + "S"], ["Save as...", () => this.saveAs(), CTRL + "Shift+S"]]),
-      this.#menuButton("Edit", () => [["Undo", this.doc.past.length && (() => this.undo()), CTRL + "Z"], ["Redo", this.doc.future.length && (() => this.redo()), CTRL + "Y"], null, ["Socket colors...", () => this.#socketColors()], ["Wire dash length...", () => this.#dashLength()]]),
+      this.#menuButton("Edit", () => [["Undo", this.doc.past.length && (() => this.undo()), CTRL + "Z"], ["Redo", this.doc.future.length && (() => this.redo()), CTRL + "Y"], null, ["Preferences", [["Socket colors...", () => this.#socketColors()], ["Wire dash length...", () => this.#dashLength()]]]]),
       this.#menuButton("Tools", () => this.page === "floats"
-        ? [["Sort by context", () => this.floats.sort()], ["Collapse all", () => this.floats.collapseAll(true)], ["Expand all", () => this.floats.collapseAll(false)], null, ["Debug", () => this.findBugs()]]
-        : [["Arrange", () => this.arrange()], ["Group selected", this.canvas.selection.size && (() => this.canvas.groupSelected()), CTRL + "J"], ["Group node rename", this.canvas.groups.size && (() => this.canvas.renameFromGroups())], null, ["Debug", () => this.findBugs()]]),
+        ? [["Sort by context", () => this.floats.sort()], ["Collapse all", () => this.floats.collapseAll(true)], ["Expand all", () => this.floats.collapseAll(false)], ["Debug", () => this.findBugs()]]
+        : [["Arrange", () => this.arrange()], ["Group selected", this.canvas.selection.size && (() => this.canvas.groupSelected()), CTRL + "J"], ["Group node rename", this.canvas.groups.size && (() => this.canvas.renameFromGroups())], ["Debug", () => this.findBugs()]]),
       ...only("dialogue", this.#tool("+ NPC node", () => this.canvas.addNode(), { title: "Shift+A" }), this.#tool("Test-run", () => this.testRun(), { title: "Play the dialogue" })),
-      ...only("floats", this.#tool("+ Float speech set", () => this.floats.add()), this.#tool("Universal context", () => this.editUniversal(), { title: "Shared by all dialogues" })),
-      this.name, this.said, this.count, this.#zoomer(), this.#tool("Help", () => this.help(), { title: "F1" }), button("EXIT", () => this.#leaving()));
+      ...only("floats", this.#tool("+ Float speech set", () => this.floats.add())),
+      this.#tool("Universal context", () => this.editUniversal(this.page), { title: "Shared by all dialogues" }),
+      this.name, this.said, this.count, this.sync.root, this.#zoomer(), this.#tool("Help", () => this.help(), { title: "F1" }), button("EXIT", () => this.#leaving()));
     const field = (key, name, size) => { const box = this.fields[key] = el("input.glass", { type: "text", size, spellcheck: false, oninput: () => { this.doc.checkpoint(key); this.doc.d[key] = box.value; this.changed(); }, onkeydown: e => { if (e.key === "Enter") this.focusPage(); } }); return el("label.field", {}, name, box); };
     this.fields = {};
     this.tabs = [["dialogue", "Dialogue"], ["floats", "Float speech"]].map(([page, name]) => Object.assign(el("button.tab", { role: "tab", onclick: () => this.showPage(page) }, el("span", {}, name)), { page }));
@@ -70,12 +73,13 @@ class Flowchat {
   dispose() {
     for (const [name, act] of this.listeners) window.removeEventListener(name, act, true);
     this.canvas.dispose();
+    this.sync.dispose();
   }
   key() {}                        // see #key
 
   /** Go on with the dialogue that was open last. */
   async #begin() {
-    this.readUniversal();
+    this.readUniversal("floats");
     await this.canvas.ready;
     if (prefs.last != null && await this.#open(prefs.last, true)) return;
     this.canvas.openNode(this.doc.d.start);
@@ -127,16 +131,50 @@ class Flowchat {
     this.shut();
     if (anchor instanceof Element && anchor.contains(e.target)) this.#shutBy = anchor; else if (this.canvas.root.contains(e.target)) e.stopPropagation();   // this press only closes the menu
   }
-  /** entries: [[text, act, note]], or null for a line between them. Without act it can't be chosen. on: the one to begin with. */
-  menu(anchor, entries, on = -1) {
-    const list = el(".entries", { role: "menu" }, ...entries.map(e => e ? el("button", { role: "menuitem", disabled: !e[1], onclick: () => { this.shut(); e[1](); }, onpointermove: x => x.currentTarget.focus({ preventScroll: true }) }, el("span", {}, e[0]), ...(e[2] ? [el("kbd", {}, e[2])] : [])) : el("hr", {})));
-    if (!this.pop(anchor, list)) return;
-    list.onkeydown = e => {
-      const all = [...list.querySelectorAll("button:enabled")], i = all.indexOf(document.activeElement), to = { ArrowDown: i + 1, ArrowUp: i < 0 ? all.length - 1 : i - 1, Home: 0, End: all.length - 1 }[e.key];
-      if (e.key === "Tab") { e.preventDefault(); this.shut(); }
-      if (to != null) { e.preventDefault(); all.at(to % all.length)?.focus(); }
+  /**
+   * entries: [text, act, note], a heading, or null for a line between them. Without act it can't be chosen; a list of entries in its place opens beside it.
+   * on: the one to begin with. look: "plain" for what the user wrote themself, which is shown as in a text box.
+   */
+  menu(anchor, entries, on = -1, look = "") {
+    let beside = null, begun = false;   // beside: the list that is open next to another
+    const fold = () => { beside?.list.remove(); beside?.from.setAttribute("aria-expanded", "false"); beside = null; };
+    const unfold = (from, entries) => {
+      if (beside?.from !== from) {
+        fold();
+        const list = make(entries, from), a = from.getBoundingClientRect();
+        list.classList.add("beside", "metal");
+        beside = { list, from };
+        from.setAttribute("aria-expanded", "true");
+        this.popup.append(list);
+        const { width: w, height: h } = list.getBoundingClientRect();
+        Object.assign(list.style, { left: (a.right + w < innerWidth - 4 ? a.right : Math.max(4, a.left - w)) + "px", top: Math.max(4, Math.min(a.top - 4, innerHeight - h - 4)) + "px" });
+      }
+      return beside.list;
     };
-    (list.children[on] ?? list.querySelector("button:enabled"))?.focus();
+    const first = list => list.querySelector("button:enabled")?.focus();
+    const item = ([text, act, note], nested) => {
+      const more = Array.isArray(act) ? act : null;
+      const b = el("button", { role: "menuitem", disabled: !act, onclick: () => { if (more) return first(unfold(b, more)); this.shut(); act(); }, onfocus: () => { if (!begun) return; if (more) unfold(b, more); else if (!nested) fold(); }, onpointermove: () => { if (document.activeElement !== b) b.focus({ preventScroll: true }); else if (more) unfold(b, more); } },
+        el("span", {}, text), ...(more ? [el("kbd", {}, "\u25b8")] : note ? [el("kbd", {}, note)] : []));
+      if (more) { b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", "false"); }
+      b.open = more && (() => first(unfold(b, more)));
+      return b;
+    };
+    const make = (entries, from = null) => {
+      const list = el(".entries" + (look && "." + look), { role: "menu" }, ...entries.map(e => !e ? el("hr", {}) : typeof e === "string" ? el("p", {}, e) : item(e, from)));
+      list.onkeydown = e => {
+        const all = [...list.querySelectorAll("button:enabled")], i = all.indexOf(document.activeElement), to = { ArrowDown: i + 1, ArrowUp: i < 0 ? all.length - 1 : i - 1, Home: 0, End: all.length - 1 }[e.key];
+        if (e.key === "Tab") { e.preventDefault(); this.shut(); }
+        if (e.key === "ArrowRight" && all[i]?.open) { e.preventDefault(); all[i].open(); }
+        if (e.key === "ArrowLeft" && from) { e.preventDefault(); from.focus(); fold(); }
+        if (to != null) { e.preventDefault(); all.at(to % all.length)?.focus(); }
+      };
+      return list;
+    };
+    const list = make(entries);
+    if (!this.pop(anchor, list)) return;
+    if (on >= 0) list.children[on]?.focus(); else first(list);
+    begun = true;
   }
   /** choose() gets "#rrggbb", or "" for the default. */
   colorMenu(anchor, current, choose) {
@@ -222,20 +260,22 @@ class Flowchat {
 
   /* ---- universal context ---- */
 
+  // There are two lists, one for each page: "dialogue" and "floats"
+  #lists = { dialogue: [], floats: [] };
   /** Read anew each time, so that edits made elsewhere show up. */
-  async readUniversal() { try { this.universal = parse(await loadContext()); } catch { /* as it was, then */ } return this.universal; }
-  async editUniversal() {
+  async readUniversal(page) { try { this.#lists[page] = parse(await loadContext(page)); } catch { /* as it was, then */ } this.universal = this.#lists.floats; return this.#lists[page]; }
+  async editUniversal(page) {
     let text;
-    try { text = await loadContext(); } catch (e) { return this.say(e.message); }
+    try { text = await loadContext(page); } catch (e) { return this.say(e.message); }
     const box = el("textarea.glass", { value: text, spellcheck: false, "aria-label": "Universal context" }), note = el("p.said", { role: "alert" });
     const save = async () => {
-      try { await saveContext(box.value.trimEnd() + "\n"); } catch (e) { note.textContent = e.message; return; }
+      try { await saveContext(page, box.value.trimEnd() + "\n"); } catch (e) { note.textContent = e.message; return; }
       this.close();
-      await this.readUniversal();
-      this.floats.rebuild();
+      await this.readUniversal(page);
+      if (page === "floats") this.floats.rebuild();
       this.say("Saved.");
     };
-    this.show(panel("UNIVERSAL CONTEXT", this.close, {}, box, note, el(".ends", {}, button("SAVE", save), button("CANCEL", this.close))));
+    this.show(panel(page === "floats" ? "FLOAT SPEECH CONTEXT" : "DIALOGUE CONTEXT", this.close, {}, box, note, el(".ends", {}, button("SAVE", save), button("CANCEL", this.close))));
   }
 
   /* ---- preferences: changes show at once and are kept ---- */

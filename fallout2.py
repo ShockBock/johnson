@@ -126,8 +126,13 @@ class Link:
     def set(self, path):
         game = Fallout2(path)   # raises when it isn't one
         os.makedirs(os.path.dirname(config_file()), exist_ok=True)
+        try:
+            with open(config_file(), encoding="utf-8") as f:
+                kept = dict(json.load(f))   # other settings stay
+        except (OSError, ValueError, TypeError):
+            kept = {}
         with open(config_file(), "w", encoding="utf-8") as f:
-            json.dump({"fallout2": path}, f)
+            json.dump({**kept, "fallout2": path}, f)
         self.game, self.path = game, path
 
 

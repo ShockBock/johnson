@@ -9,7 +9,7 @@ Dialogue editor. It runs in the browser, like the rest of the game, so there is 
 
 ## Files
 
-Dialogues are kept in `mod_tools/flowchat/dialogues/`. Git leaves yours out.
+Dialogues are kept in `mod_tools/flowchat/dialogues/`. Git leaves yours out. They can also be in a private repository; see Private files in the game's README.
 
 * **New** (Alt+N), **Open** (Ctrl+O), **Save** (Ctrl+S) and **Save as** (Ctrl+Shift+S) are in the File menu.
 * A `*` before the name means there are changes you have not saved. Nothing is saved by itself; you are asked
@@ -43,7 +43,7 @@ On a Mac, use Cmd where this page says Ctrl.
 | Open a node | Click its body |
 | Select a node | Click its name bar |
 | Rename a node | Double-click its name bar |
-| Close it | Esc, its ▾ button, or click empty space |
+| Close it | Esc, its ▾ button, or click outside it, on empty space or a group |
 | Next / new response | Enter in a response |
 | Move nodes | Drag; the top left corner snaps to the dots |
 | Reorder responses or situations | Drag the number; Esc puts it back |
@@ -97,7 +97,7 @@ be met. A summary shows beside the button.
 | Has tagged skill | A skill the player has tagged |
 | Mood | The NPC's mood must be below, or at least, a number; see below |
 | Skill check | Rolled when the response is chosen; see below. Green and red wires |
-| Other | Anything else, typed in, or picked from the universal context with ▾ |
+| Other | Anything else, typed in, or picked with ▾ from what is already written under Other in this dialogue, and from the universal context |
 | Fade-and-back | Not a requirement: the screen fades out and back when the response is chosen, and the game clock advances by the hours and minutes picked |
 
 Gender affects only that response. Unlike DUMB, it is not passed on to the nodes that follow. A
@@ -177,16 +177,16 @@ Its Tools menu has:
 
 ### Universal context
 
-A list of standard context entries for the whole project, kept in `dialogues/CONTEXT.md`. The
-Universal context button, on the Float speech tab, edits it: one entry per line; lines starting with `#` are notes. Until it is
-saved, a starter list is used.
+Standard context entries for the whole project. There are two lists, one for the responses in dialogues, in
+`dialogues/DIALOGUE_CONTEXT.md`, and one for float speech, in `dialogues/CONTEXT.md`. The Universal context button edits the one of
+the tab you are on: one entry per line; lines starting with `#` are notes. The one for float speech starts out with a few entries.
 
-The list is offered on both tabs. Dialogues store the entry's text, so changing the list does
+Dialogues store the entry's text, so changing a list does
 not change anything that already uses it.
 
 ## Preferences
 
-The Edit menu has the color of each kind of socket and wire, and the length of the dashes on
+Edit > Preferences has the color of each kind of socket and wire, and the length of the dashes on
 wires with more than one color. The browser remembers them; they are not in the dialogue.
 
 ## Tools
@@ -262,7 +262,7 @@ const { dialogue, warnings } = read(fs.readFileSync("mod_tools/flowchat/dialogue
 * `panel.js`, `widgets.js`: the open node and its controls
 * `canvas.js`: view, mouse and keyboard
 * `floats.js`, `reorder.js`: float speech, and dragging things into another order
-* `context.js`: the universal context file
+* `context.js`: the universal context files, and context written before
 * `fallout.js`: skill, SPECIAL and trait names, and context summaries
 * `preferences.js`: what the browser remembers
 * `play.js`: Test-run

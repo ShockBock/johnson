@@ -406,7 +406,7 @@ export class Canvas {
     if (d.kind === "move") {
       const { node, group } = d.hit;
       if (d.moved) this.app.changed();
-      else if (group != null) this.select([], [group]);
+      else if (group != null) { this.closeNode(); this.select([], [group]); }
       else if (d.onTitle) { if (!this.#isOpen(node)) this.closeNode(); this.select([node]); }
       else if (!this.#isOpen(node)) this.openNode(node);
     } else if (d.kind === "size") { if (d.moved) this.app.changed(); else { this.closeNode(); this.select([d.id]); } }

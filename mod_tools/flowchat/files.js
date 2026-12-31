@@ -1,6 +1,6 @@
 // Dialogues, by way of the local server (serve.py and mapfiles.py)
 import { ask } from "../../game/fallout2.js";
-import { STARTER } from "./context.js";
+import { STARTERS } from "./context.js";
 
 export const NAME = /^[A-Za-z0-9]([A-Za-z0-9 _-]{0,58}[A-Za-z0-9_-])?$/;   // of a file, as in mapfiles.py
 const at = (kind, name) => kind + "/" + encodeURIComponent(name);
@@ -36,6 +36,7 @@ export function findDialogue(link, paths) {
   return paths.find(p => p === link) ?? paths.find(p => p.toLowerCase() === want) ?? (named.length === 1 ? named[0] : null);
 }
 
-/** The universal context, as it is written down. */
-export const loadContext = async () => await text("dialogue_context", "CONTEXT") ?? STARTER;
-export const saveContext = body => ask(at("dialogue_context", "CONTEXT") + "?replace", { method: "POST", body });
+const CONTEXT = { dialogue: "DIALOGUE_CONTEXT", floats: "CONTEXT" };
+/** The universal context of a page, as it is written down. */
+export const loadContext = async page => await text("dialogue_context", CONTEXT[page]) ?? STARTERS[page];
+export const saveContext = (page, body) => ask(at("dialogue_context", CONTEXT[page]) + "?replace", { method: "POST", body });

@@ -5,6 +5,7 @@ import { warnings } from "../mod_tools/campaign_designer/checks.js";
 import { passes } from "../mod_tools/campaign_designer/questpage.js";
 import { fieldsOf, TYPES, QUEST_SKILLS, AREA_PAGES, CAMPAIGN_PAGES, INFO, ATTRIBUTES, pageFields } from "../mod_tools/campaign_designer/schema.js";
 import { attributes, rosterXp, readingTime, minutes } from "../mod_tools/campaign_designer/areapages.js";
+import { middle, moved, resized, toCrop, fromCrop } from "../mod_tools/campaign_designer/portrait.js";
 import { SKILLS } from "../game/rules.js";
 import { readFileSync } from "node:fs";
 
@@ -28,7 +29,7 @@ test("campaign: a file holds all of it", () => {
 
 test("campaign: damaged files lose only what is damaged", () => {
   const { s, quest, town } = sample(), data = JSON.parse(write(s));
-  data.cards.push(null, { id: "c1", type: "area" }, { id: "x", type: "area" }, { id: "c90", type: "constructor" }, { id: "c91", type: "quest", area: "c99" });
+  data.cards.push(null, { id: town, type: "area" }, { id: "x", type: "area" }, { id: "c90", type: "constructor" }, { id: "c91", type: "quest", area: "c99" });
   Object.assign(data.cards.find(c => c.id === quest), { ways: "none", xp: "many", initiator: "c77", flags: [3, { flag: 5, stage: 1 }] });
   const { state, lost } = read(data), q = cardOf(state, quest);
   assert.equal(lost, 5);
@@ -215,4 +216,38 @@ test("campaign: what the pages of an area work out", () => {
 test("campaign: an area has the pages of CLAUDE.md", () => {
   const pages = readFileSync(new URL("../mod_tools/campaign_designer/CLAUDE.md", import.meta.url), "utf8").split("\n").filter(l => l.startsWith("# ")).map(l => l.slice(2).trim());
   assert.deepEqual(AREA_PAGES.map(p => p.title), pages);
+});
+
+test("campaign: a species is human, or a creature that can be an NPC", () => {
+  let { s, town } = sample(), ghoul, rat, joe; [s, ghoul] = add(s, "creature", { name: "Ghoul", npc: true }); [s, rat] = add(s, "creature", { name: "Rat" }); [s, joe] = add(s, "character", { kind: "generic", area: town, species: ghoul });
+  const field = fieldsOf(cardOf(s, joe)).find(f => f.key === "species"), offered = () => field.options(cardOf(s, joe), { creatures: () => s.cards.filter(c => c.type === "creature") });
+  assert.deepEqual(offered(), ["Human", [ghoul, "Ghoul"]]);
+  assert.deepEqual(usesOf(s, ghoul).map(u => [u.from.id, u.label]), [[joe, "Species"]]);
+  assert.equal(cardOf(read(JSON.parse(write(s))).state, joe).species, ghoul);
+  assert.equal(cardOf(change(s, joe, ["species"], "Human"), joe).species, "Human");
+  assert.equal(cardOf(remove(s, ghoul), joe).species, undefined, "it goes with the creature");
+  s = change(s, ghoul, ["npc"], undefined);
+  assert.deepEqual(offered(), ["Human", [ghoul, "Ghoul (can't be NPC)"]]);
+  s = change(s, joe, ["species"], "Human");
+  assert.deepEqual([offered(), linksOf(cardOf(s, joe)).length], [["Human"], 0]);
+  assert.ok(rat);
+});
+
+test("campaign: portraits are square, and stay on their image", () => {
+  const [W, H] = [400, 200], start = middle(W, H);
+  assert.deepEqual([start, toCrop(start, W, H)], [{ x: 100, y: 0, side: 200 }, { x: 0.25, y: 0, w: 0.5, h: 1 }]);
+  assert.deepEqual(moved({ side: 100 }, 350, -20, W, H), { x: 300, y: 0, side: 100 });
+  const s = { x: 100, y: 50, side: 100 };
+  assert.deepEqual([resized(s, true, true, 230, 120, W, H), resized(s, true, true, 900, 900, W, H), resized(s, false, false, 80, 90, W, H), resized(s, false, false, -900, 0, W, H), resized(s, true, false, 100, 150, W, H)],
+    [{ x: 100, y: 50, side: 130 }, { x: 100, y: 50, side: 150 }, { x: 80, y: 30, side: 120 }, { x: 50, y: 0, side: 150 }, { x: 100, y: 140, side: 10 }]);
+  for (const w of [[400, 200], [333, 777], [3, 5]]) { const a = resized(middle(...w), true, true, w[0] / 2, w[1] / 2, ...w), b = fromCrop(toCrop(a, ...w), ...w); for (const k in a) assert.ok(Math.abs(a[k] - b[k]) < 0.02, k); }
+  let { s: c, town } = sample(), joe; const portrait = { image: "0123456789abcdef0123456789abcdef.png", x: 0.1, y: 0, w: 0.5, h: 1 }; [c, joe] = add(c, "character", { kind: "major", area: town, portrait });
+  const back = v => cardOf(read(JSON.parse(write(change(c, joe, ["portrait"], v)))).state, joe).portrait;
+  assert.deepEqual(back(portrait), portrait);
+  for (const bad of ["x", { ...portrait, image: "../x.png" }, { ...portrait, w: 0 }, { ...portrait, x: 2 }, { ...portrait, h: null }]) assert.equal(back(bad), undefined);
+});
+
+test("campaign: companions have no conditions for joining any more", () => {
+  let { s, town } = sample(), id; [s, id] = add(s, "character", { kind: "companion", area: town, join: [{ what: "Level", amount: 3 }] });
+  assert.ok(!("join" in cardOf(read(JSON.parse(write(s))).state, id)));
 });

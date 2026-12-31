@@ -49,7 +49,7 @@ Every new area has the same design: all pages and sections below. There are no t
   - Not every area needs a circle. Taking one off the map keeps the area.
 - Factions: name, goals, attitude to each other faction, areas they hold.
 - Quest flags: name, what it stands for, stages. *Auto:* where each is set and checked. Warns of flags that are set but never checked, or checked but never set.
-- Creatures: the campaign's own list, for every Monster Roster.
+- Creatures: the campaign's own list, for every Monster Roster. *Pick* whether one can be an NPC; those are offered as a character's species, next to Human.
 - All quests and all characters, with filters.
 
 **Limits for now**
@@ -97,6 +97,7 @@ Every new area has the same design: all pages and sections below. There are no t
 # Cast of Characters
 "The Cast of Characters section describes the major NPCs found in the location."
 - One card each, under the sub-section it belongs to. There is no drop-down for the kind of character.
+- Portrait: a square image, to the left of the name. It is cropped when it is added, and can be cropped anew.
 - *Pick:* role, faction, location by day and by night, sex, species, attitude to the player.
 - Random name button, from the game's own names.
 - Voiced or not. "What do they sound like? Name an actor to compare them with."
@@ -119,8 +120,7 @@ Every new area has the same design: all pages and sections below. There are no t
 ## Companions
 "Be sure to include potential companions here, too. Make a note of what they're good at, their stats, and so on, along with any things that would prevent them from joining the party (the player's Karma is too high or too low, his Reputation isn't high enough, the player needs to complete a quest first, and so on)."
 - Stats, *pick* tag skills, traits, weapons, armor and items they come with.
-- Joining conditions, built like those in Scripting: karma, reputation, flag, quest done, stat, skill, item.
-- "Make a quest of it" button: a quest for getting them to join, with the conditions filled in.
+- "Make a quest of it" button: a quest for getting them to join. What they ask for goes there; the card has no conditions of its own.
 
 # Scripting
 - Rows of **When** (trigger), **If** (conditions), **Then** (results), each from drop-downs, with a text box for anything that doesn't fit.

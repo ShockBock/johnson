@@ -247,13 +247,13 @@ class Images:
             whole(path, data)
         return name
 
-def stores(root):
-    """All kinds there are, by the name the page asks for them."""
+def stores(root, own=None):
+    """All kinds there are, by the name the page asks for them. own: a folder elsewhere for campaigns and dialogues, see sync.py."""
     at = lambda *parts: os.path.join(root, *parts)
     # Each mod tool keeps its files in its own folder
     made = lambda what, kind: at("mod_tools", "map_editor", what, kind)
-    dialogues = at("mod_tools", "flowchat", "dialogues")
-    campaigns = lambda kind: at("mod_tools", "campaign_designer", "campaigns", kind)
+    dialogues = os.path.join(own, "dialogues") if own else at("mod_tools", "flowchat", "dialogues")
+    campaigns = lambda kind: os.path.join(own, {"user": "campaigns", "backup": "backup"}[kind]) if own and kind != "official" else at("mod_tools", "campaign_designer", "campaigns", kind)
     talks = Tree(dialogues, "# DIALOGUE SCRIPT v1\n")
     return {"maps": Maps(made("maps", "user"), made("maps", "official")), "prefabs": Maps(made("prefabs", "user"), made("prefabs", "official")), "autosave": Maps(made("maps", "autosave")),
             "campaigns": Maps(campaigns("user"), campaigns("official"), "campaign"), "campaign_backups": Maps(campaigns("backup"), what="campaign"),

@@ -2,7 +2,8 @@ import { el } from "../../game/dom.js";
 import { grabbable } from "./form.js";
 import { saveImage, imageAt } from "./files.js";
 
-const STEP = 0.005, KINDS = "image/png, image/jpeg, image/gif, image/webp, image/avif, image/bmp", clamp = v => Math.round(Math.max(0, Math.min(1, v)) * 1e4) / 1e4;
+export const KINDS = "image/png, image/jpeg, image/gif, image/webp, image/avif, image/bmp";
+const STEP = 0.005, clamp = v => Math.round(Math.max(0, Math.min(1, v)) * 1e4) / 1e4;
 const spot = (e, { x, y }) => { e.style.left = clamp(x ?? 0.5) * 100 + "%"; e.style.top = clamp(y ?? 0.5) * 100 + "%"; };
 const known = (e, at) => { e.dataset.at = at; return e; };
 
