@@ -437,10 +437,23 @@ Campaigns and dialogues can be kept in a git repository of their own, to work on
 - "Changed elsewhere: reopen" means a newer version of the open file came in. Saving is still safe: it is merged, too.
 - Git doesn't keep empty folders.
 
+### Android
+
+`android/` is a web app with the campaign designer and the dialogue editor, for a phone or tablet. It works without a connection and without the game's server: the files are kept on the device and synced with the private repository on GitHub, by the same rules as above.
+
+1. Open the app's page in Chrome, then menu > Add to Home screen.
+2. Make a fine-grained token on GitHub for the private repository alone, with Contents: Read and write.
+3. Enter the repository (owner/name) and the token. The token stays on that device. If the device is lost, delete the token on GitHub.
+
+What is open is saved when the app goes out of sight. A dialogue without a name is then kept as "unsaved (date)". Sign out removes all files and the token from the device.
+
+`node tools/build_android.js <folder>` puts the website together, and `.github/workflows/android.yml` publishes it on GitHub Pages. It holds the tools only, no campaigns or dialogues.
+
 ## Code
 
 - `engine/`: renderer (matcap, cavity, outlines, wire figures), camera, input, textured tiles, grid world and collision, `walls.js` what walls are made of, pathfinding, particles, `effects.js` how blood, fire and smoke look, audio, and `acm.js` for
   Fallout 2's sound format.
+- `android/`: `app.js` its pages, `sw.js` the service worker, `device.js` the files on the device in place of `serve.py`, `github.js` GitHub's API, `merge.js` the same merging as in `sync.py`; change both together, a test compares them.
 - `sync.py`: keeps campaigns and dialogues in step with a private repository; `mod_tools/sync.js` is its button.
 - `serve.py`, `fallout2.py`, `mapfiles.py`: local server, folder browser, reader for Fallout 2's archives, and saved maps and campaigns. They answer only the game's own page.
 - `game/`: `rules.js` character sheet, to-hit and damage; `weapons.js` table and models;

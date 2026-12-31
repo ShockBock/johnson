@@ -54,7 +54,7 @@ class Flowchat {
       ...only("dialogue", this.#tool("+ NPC node", () => this.canvas.addNode(), { title: "Shift+A" }), this.#tool("Test-run", () => this.testRun(), { title: "Play the dialogue" })),
       ...only("floats", this.#tool("+ Float speech set", () => this.floats.add())),
       this.#tool("Universal context", () => this.editUniversal(this.page), { title: "Shared by all dialogues" }),
-      this.name, this.said, this.count, this.sync.root, this.#zoomer(), this.#tool("Help", () => this.help(), { title: "F1" }), button("EXIT", () => this.#leaving()));
+      this.name, this.said, this.count, this.sync.root, this.#zoomer(), this.#tool("Help", () => this.help(), { title: "F1" }), button("EXIT", () => this.exit()));
     const field = (key, name, size) => { const box = this.fields[key] = el("input.glass", { type: "text", size, spellcheck: false, oninput: () => { this.doc.checkpoint(key); this.doc.d[key] = box.value; this.changed(); }, onkeydown: e => { if (e.key === "Enter") this.focusPage(); } }); return el("label.field", {}, name, box); };
     this.fields = {};
     this.tabs = [["dialogue", "Dialogue"], ["floats", "Float speech"]].map(([page, name]) => Object.assign(el("button.tab", { role: "tab", onclick: () => this.showPage(page) }, el("span", {}, name)), { page }));
@@ -306,7 +306,15 @@ class Flowchat {
       this.show(box);
     });
   }
-  async #leaving() { if (await this.mayDiscard()) this.leave(); }
+  async exit() { if (await this.mayDiscard()) this.leave(); }
+  /** Save what isn't yet, as the program may be about to end. A new dialogue gets a name by the time. */
+  async keep() {
+    const { doc } = this, two = n => String(n).padStart(2, "0"), d = new Date();
+    if (!doc.dirty || this.#keeping) return;
+    this.#keeping = true;
+    try { if (await this.#write(doc, doc.name ?? `unsaved ${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`, true) && this.doc === doc) this.#showName(); } catch (e) { this.say(e.message); } finally { this.#keeping = false; }
+  }
+  #keeping = false;
   async newFile() {
     if (!await this.mayDiscard()) return;
     this.#replace(new Doc());

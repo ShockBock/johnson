@@ -54,7 +54,7 @@ class Designer {
     this.bar = el(".toolbar.metal", {},
       this.#menu("File", [["New", () => this.#leaving(() => this.#new())], ["Open", () => this.#leaving(() => this.#load())], ["Save", () => this.#save(true), CTRL + "S"], ["Save as...", () => this.#saveAs()]]),
       this.#menu("Edit", [["Undo", () => this.undo(), CTRL + "Z"], ["Redo", () => this.redo(), CTRL + "Y"], null, ["Fold all", () => { this.opened.clear(); this.render(); }]]),
-      find, this.title, this.said, this.sync.root, this.#zoomer(), button("EXIT", () => this.#leaving(this.leave)));
+      find, this.title, this.said, this.sync.root, this.#zoomer(), button("EXIT", () => this.exit()));
     this.tabs = el("nav.tabs", { "aria-label": "Areas" }); this.side = el("nav.side.metal", { "aria-label": "Pages" }); this.main = el("main.paper.glass", { tabIndex: -1 });
     this.root = el(".screen.designer.metal", { onkeydown: e => { if (e.key !== "Escape") e.stopPropagation(); }, onpointerdown: e => { if (this.popup && !this.popup.contains(e.target)) this.#shut(); if (!e.target.closest(".menu")) this.#closeMenus(); } }, this.bar, this.tabs, this.side, this.main);
     this.format = new FormatBar(this, CTRL);
@@ -74,6 +74,10 @@ class Designer {
     window.removeEventListener("keydown", this.onKey, true);
     window.removeEventListener("beforeunload", this.onUnload);
   }
+
+  exit() { return this.#leaving(this.leave); }
+  /** Save what isn't yet, as the program may be about to end. */
+  keep() { return this.#save(); }
 
   get state() { return this.history.state; }
   get unsaved() { return this.name != null && this.state !== this.#written; }

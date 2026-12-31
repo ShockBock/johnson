@@ -10,7 +10,13 @@ const FO2 = "Black Isle Studios, 1998", MORGAN = "Morgan, 1998", CE = "Batalov, 
  */
 export const CHANGES = [
   {
-    commit: null, date: "2026-12-31", title: "Context for dialogues, portraits and private files",
+    commit: null, date: "2026-12-31", title: "Android app",
+    Other: [
+      "The campaign designer and dialogue editor as an app for Android, which works offline and syncs with a private repository"
+    ]
+  },
+  {
+    commit: "4c45c77", date: "2026-12-31", title: "Context for dialogues, portraits and private files",
     UI: [
       "Dialogue editor: Other context offers what is already written in the dialogue, and has a universal list apart from float speech",
       "Dialogue editor: Preferences in the Edit menu; clicking a group closes the open node",

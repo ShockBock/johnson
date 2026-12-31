@@ -1,0 +1,13 @@
+/* The app's own two pages. The editors bring their style sheets along. */
+html, body { overscroll-behavior: none; }
+.home { background: #17130f; overflow: auto; }
+.home h1 { font-size: min(17vw, 20vh); }
+.home nav { gap: 14px; margin-top: 4vh; }
+.home button { min-height: 48px; font-size: max(24px, 4.5vh); }
+.home .small button { font-size: 20px; }
+.home .note { min-height: 3em; margin-top: 3vh; font: 14px/1.4 system-ui, sans-serif; padding: 0 12px; }
+.home form { display: grid; gap: 10px; width: min(420px, 90vw); margin-top: 3vh; text-align: left; color: var(--gold); font-size: 17px; }
+.home label { display: grid; gap: 4px; }
+.home input { height: 46px; padding: 0 10px; font: 16px system-ui, sans-serif; color: #ffff80; user-select: text; }
+.home ol { margin: 0; padding-left: 20px; color: #e9dcb8; font: 14px/1.5 system-ui, sans-serif; }
+.home a { color: var(--gold); }
